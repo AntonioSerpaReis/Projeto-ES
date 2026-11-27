@@ -8,7 +8,6 @@
     },
     "devDependencies": {
         "@headlessui/react": "^2.0.0",
-        "@inertiajs/react": "^2.0.0",
         "@tailwindcss/forms": "^0.5.3",
         "@tailwindcss/vite": "^4.0.0",
         "@vitejs/plugin-react": "^4.2.0",
@@ -24,7 +23,6 @@
     },
     "dependencies": {
         "@fullcalendar/react": "^7.1.4",
-        "@inertiajs/react": "^3.11.0",
         "temporal-polyfill": "^1.0.8"
     }
 }
