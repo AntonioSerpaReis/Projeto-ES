@@ -13,9 +13,10 @@ class User extends Authenticatable
     use HasFactory, Notifiable, SoftDeletes;
 
     protected $fillable = [
+        'auth0_id',
         'name',
         'email',
-        'password',
+        'password', // temporário: sai com o Breeze na Fase 1
         'role',
         'nif',
         'address',
@@ -27,9 +28,7 @@ class User extends Authenticatable
         'notify_reservations',
         'notify_reminders',
         'notify_promotions',
-        'password_reset_tokens',
-        'email_verified_at',
-        'remember_token',
+        'terms_accepted_at',
     ];
 
     protected $hidden = [
@@ -44,9 +43,8 @@ class User extends Authenticatable
             'notify_reservations' => 'boolean',
             'notify_reminders' => 'boolean',
             'notify_promotions' => 'boolean',
-            'password_reset_tokens' => 'array',
+            'terms_accepted_at' => 'datetime',
             'email_verified_at' => 'datetime',
-            'remember_token' => 'boolean',
         ];
     }
 
@@ -75,6 +73,11 @@ class User extends Authenticatable
         return $this->hasMany(Maintenance::class, 'staff_id');
     }
 
+    /**
+     * Notificações do domínio Notificacoes (tabela própria `notifications`).
+     * Substitui de propósito a relação do trait Notifiable: não usamos o canal
+     * `database` do Laravel, as notificações chegam por eventos do RabbitMQ.
+     */
     public function notifications(): HasMany
     {
         return $this->hasMany(Notification::class, 'users_id');

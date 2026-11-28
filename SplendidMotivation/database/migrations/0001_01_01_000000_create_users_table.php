@@ -10,9 +10,11 @@ return new class extends Migration
     {
         Schema::create('users', function (Blueprint $table) {
             $table->id();
+            $table->string('auth0_id')->nullable()->unique();
             $table->string('name');
             $table->string('email')->unique();
-            $table->string('password');
+            // Temporário: o login do Breeze ainda usa password. Sai na Fase 1 (Auth0).
+            $table->string('password')->nullable();
             $table->enum('role', ['admin', 'staff', 'user'])->default('user');
             $table->string('nif', 20)->nullable()->unique();
             $table->text('address')->nullable();
@@ -21,12 +23,12 @@ return new class extends Migration
             $table->string('postal_code', 20)->nullable();
             $table->string('city')->nullable();
             $table->string('country')->nullable();
-            $table->tinyInteger('notify_reservations')->default(1);
-            $table->tinyInteger('notify_reminders')->default(1);
-            $table->tinyInteger('notify_promotions')->default(0);
-            $table->json('password_reset_tokens')->nullable();
+            $table->boolean('notify_reservations')->default(true);
+            $table->boolean('notify_reminders')->default(true);
+            $table->boolean('notify_promotions')->default(false);
+            $table->timestamp('terms_accepted_at')->nullable();
             $table->timestamp('email_verified_at')->nullable();
-            $table->tinyInteger('remember_token')->nullable()->default(0);
+            $table->rememberToken();
             $table->softDeletes();
             $table->timestamps();
         });

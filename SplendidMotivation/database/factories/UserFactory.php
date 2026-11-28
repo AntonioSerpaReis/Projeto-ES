@@ -18,10 +18,11 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
+            'auth0_id' => 'auth0|'.fake()->unique()->regexify('[a-f0-9]{24}'),
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'password' => static::$password ??= Hash::make('password'),
-            'role' => fake()->randomElement(['user', 'user', 'user', 'staff', 'admin']),
+            'role' => 'user',
             'nif' => fake()->unique()->numerify('#########'),
             'address' => fake()->streetAddress(),
             'phone' => fake()->unique()->numerify('9########'),
@@ -32,9 +33,8 @@ class UserFactory extends Factory
             'notify_reservations' => true,
             'notify_reminders' => true,
             'notify_promotions' => fake()->boolean(30),
-            'password_reset_tokens' => null,
+            'terms_accepted_at' => now(),
             'email_verified_at' => now(),
-            'remember_token' => false,
         ];
     }
 
