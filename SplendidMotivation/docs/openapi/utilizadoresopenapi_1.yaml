@@ -3,10 +3,11 @@ info:
   title: SplendidMotivation Utilizadores API
   description: |
     API oficial da plataforma de aluguer de equipamentos Splendid Motivation de utilizadores.
-    Exposta pela Web EAPI e servida pela **Utilizadores API** (System API: contas, perfis e RBAC; passwords com bcrypt),
+    Exposta pela Web EAPI e servida pela **Utilizadores API** (System API: contas, perfis e RBAC; a identidade e a password estão no Auth0),
     que pertence ao microserviço de Autenticação e Notificações (schema próprio).
     Tabela: `users`. A remoção de contas é lógica (soft delete com `users.deleted_at`).
-  version: 1.1.0
+    A password altera-se no Auth0 (desde 1.2.0 deixou de existir `PUT /auth/password`): o botão "Alterar password" do perfil redireciona para o Auth0.
+  version: 1.2.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -107,52 +108,6 @@ paths:
           description: Não autenticado.
         '422':
           description: Erro de validação (ex. NIF inválido; email, NIF ou telefone já em uso — são únicos).
-
-  /auth/password:
-    put:
-      summary: Alterar Password do Utilizador
-      description: Permite ao utilizador autenticado alterar `users.password`, confirmando a password atual.
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                current_password:
-                  type: string
-                  format: password
-                  example: "oldpassword123"
-                password:
-                  type: string
-                  format: password
-                  minLength: 8
-                  example: "NovaPassword123"
-                password_confirmation:
-                  type: string
-                  format: password
-                  example: "NovaPassword123"
-              required:
-                - current_password
-                - password
-                - password_confirmation
-      responses:
-        '200':
-          description: Password alterada com sucesso.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "Password alterada com sucesso."
-        '401':
-          description: Não autenticado.
-        '422':
-          description: Erro de validação (password atual incorreta, nova password fraca ou campos não coincidentes).
 
   /utilizadores:
     get:
@@ -324,6 +279,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: Access token emitido pelo Auth0 (audience https://api.splendidmotivation.pt). Os pedidos do próprio site usam a sessão (cookie) criada no login pelo Auth0.
 
   schemas:
     User:
