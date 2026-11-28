@@ -16,7 +16,6 @@ class User extends Authenticatable
         'auth0_id',
         'name',
         'email',
-        'password', // temporário: sai com o Breeze na Fase 1
         'role',
         'nif',
         'address',
@@ -32,14 +31,12 @@ class User extends Authenticatable
     ];
 
     protected $hidden = [
-        'password',
         'remember_token',
     ];
 
     protected function casts(): array
     {
         return [
-            'password' => 'hashed',
             'notify_reservations' => 'boolean',
             'notify_reminders' => 'boolean',
             'notify_promotions' => 'boolean',
