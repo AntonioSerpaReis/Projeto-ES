@@ -13,7 +13,7 @@ return new class extends Migration
             $table->foreignId('reservations_id')
                 ->constrained('reservations');
             $table->string('invoice_number', 50)->unique();
-            $table->enum('status', ['issued', 'paid', 'cancelled'])->default('paid');
+            $table->enum('status', ['issued', 'paid', 'cancelled'])->default('issued');
             $table->decimal('subtotal', 10, 2);
             $table->decimal('tax_rate', 5, 2);
             $table->decimal('tax_amount', 10, 2);
