@@ -1,0 +1,198 @@
+# Ambiente de desenvolvimento da Splendid Motivation: uma só app Laravel (esta pasta).
+# O Compose lê as variáveis do .env desta pasta (o mesmo da app); os valores por omissão
+# servem só para o primeiro arranque, antes de existir .env.
+
+x-php: &php
+  build:
+    context: ./infra/docker/php
+    target: dev
+  image: splendid/php-dev:8.4
+  restart: unless-stopped
+  volumes:
+    - .:/var/www/html
+    - vendor:/var/www/html/vendor
+
+services:
+  app:
+    <<: *php
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    environment:
+      PHP_CLI_SERVER_WORKERS: 4
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 8000) ? 0 : 1);"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 180s
+
+  queue:
+    <<: *php
+    command: ["php", "artisan", "queue:work", "--tries=3", "--sleep=3"]
+    environment:
+      SKIP_SETUP: "1"
+    depends_on:
+      app:
+        condition: service_healthy
+
+  vite:
+    build:
+      context: ./infra/docker/node
+      target: dev
+    image: splendid/node-dev:22
+    restart: unless-stopped
+    ports:
+      - "${VITE_PORT:-5173}:5173"
+    volumes:
+      - .:/var/www/html
+      - node_modules:/var/www/html/node_modules
+      # O Tailwind lê as views de paginação e o ziggy-js vem do vendor/ da app.
+      - vendor:/var/www/html/vendor:ro
+    environment:
+      # Bind mounts no Windows não propagam eventos de ficheiros: o Vite faz polling.
+      VITE_DOCKER: "true"
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${DB_DATABASE:-splendid}
+      MYSQL_USER: ${DB_USERNAME:-splendid}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-splendid}
+    ports:
+      - "${DB_FORWARD_PORT:-3307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./infra/docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # Só para desenvolvimento: interface web para a base de dados (http://localhost:8081).
+  # Entrar com o servidor "mysql" e o utilizador/password de DB_USERNAME/DB_PASSWORD.
+  adminer:
+    image: adminer:latest
+    restart: unless-stopped
+    ports:
+      - "${ADMINER_PORT:-8081}:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-splendid}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-splendid}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-splendid}
+    ports:
+      - "${RABBITMQ_FORWARD_PORT:-5672}:5672"
+      - "${RABBITMQ_DASHBOARD_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  # Corre uma vez: declara a exchange splendid.events (topic, durável).
+  rabbitmq-init:
+    image: curlimages/curl:latest
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_USER: ${RABBITMQ_USER:-splendid}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-splendid}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-splendid}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-splendid.events}
+    volumes:
+      - ./infra/docker/rabbitmq/init.sh:/init.sh:ro
+    entrypoint: ["sh", "/init.sh"]
+    restart: "no"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_DASHBOARD_PORT:-8025}:8025"
+
+  # As imagens oficiais minio/minio e minio/mc deixaram de ser publicadas no Docker Hub;
+  # pgsty/minio é um build comunitário do mesmo servidor MinIO e já inclui o cliente mc.
+  minio:
+    image: pgsty/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-splendid}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-splendid-secret}
+    ports:
+      - "${MINIO_FORWARD_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Corre uma vez: cria o bucket e deixa-o com leitura pública (imagens do catálogo).
+  minio-init:
+    image: pgsty/minio:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-splendid}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-splendid-secret}
+      MINIO_BUCKET: ${AWS_BUCKET:-splendid}
+    entrypoint:
+      - sh
+      - -c
+      - >
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
+        mc mb --ignore-existing "local/$$MINIO_BUCKET" &&
+        mc anonymous set download "local/$$MINIO_BUCKET"
+    restart: "no"
+
+  # reverb: entra na Fase 6 (php artisan reverb:start, porta 8080).
+
+  # Testes E2E e comparação visual (Playwright). Só arranca a pedido:
+  #   docker compose run --rm playwright
+  # A versão da imagem tem de ser igual à do @playwright/test no package.json.
+  playwright:
+    image: mcr.microsoft.com/playwright:v1.65.1-noble
+    profiles: ["e2e"]
+    working_dir: /var/www/html
+    ipc: host
+    volumes:
+      - .:/var/www/html
+      - node_modules:/var/www/html/node_modules
+    environment:
+      PLAYWRIGHT_IN_DOCKER: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["npx", "playwright", "test"]
+
+volumes:
+  vendor:
+  node_modules:
+  mysql-data:
+  rabbitmq-data:
+  minio-data:
