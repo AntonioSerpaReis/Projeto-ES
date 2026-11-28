@@ -12,14 +12,15 @@ return new class extends Migration
             $table->id();
             $table->foreignId('user_id')
                 ->constrained('users')
-                ->cascadeOnDelete();
+                ->restrictOnDelete(); // histórico financeiro não se apaga em cascata
             $table->decimal('total_amount', 10, 2);
             $table->enum('status', ['pending', 'confirmed', 'cancelled', 'completed'])
-                ->nullable()
-                ->default('pending');
+                ->default('pending')
+                ->index();
             $table->enum('delivery_method', ['pickup', 'delivery'])->default('pickup');
             $table->dateTime('pickup_datetime')->nullable();
             $table->text('delivery_address')->nullable();
+            $table->timestamp('expires_at')->nullable()->index(); // bloqueio de checkout de 15 min
             $table->timestamps();
         });
     }

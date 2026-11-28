@@ -19,6 +19,7 @@ class Reservation extends Model
         'delivery_method',
         'pickup_datetime',
         'delivery_address',
+        'expires_at',
     ];
 
     protected function casts(): array
@@ -26,6 +27,7 @@ class Reservation extends Model
         return [
             'total_amount' => 'decimal:2',
             'pickup_datetime' => 'datetime',
+            'expires_at' => 'datetime',
         ];
     }
 

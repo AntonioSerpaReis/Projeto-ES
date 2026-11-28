@@ -15,12 +15,15 @@ return new class extends Migration
                 ->cascadeOnDelete();
             $table->foreignId('equipment_id')
                 ->constrained('equipment')
-                ->cascadeOnDelete();
+                ->restrictOnDelete();
             $table->integer('quantity')->default(1);
             $table->decimal('price_per_day', 10, 2);
             $table->date('start_date');
             $table->date('end_date');
             $table->timestamps();
+
+            // consulta anti double-booking
+            $table->index(['equipment_id', 'start_date', 'end_date']);
         });
     }
 

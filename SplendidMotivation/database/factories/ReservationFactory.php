@@ -16,14 +16,16 @@ class ReservationFactory extends Factory
     public function definition(): array
     {
         $method = fake()->randomElement(['pickup', 'delivery']);
+        $status = fake()->randomElement(['pending', 'confirmed', 'cancelled', 'completed']);
 
         return [
             'user_id' => User::factory(),
             'total_amount' => fake()->randomFloat(2, 25, 1500),
-            'status' => fake()->randomElement(['pending', 'confirmed', 'cancelled', 'completed']),
+            'status' => $status,
             'delivery_method' => $method,
             'pickup_datetime' => now()->addDays(fake()->numberBetween(1, 20)),
             'delivery_address' => $method === 'delivery' ? fake()->address() : null,
+            'expires_at' => $status === 'pending' ? now()->addMinutes(15) : null,
         ];
     }
 }
