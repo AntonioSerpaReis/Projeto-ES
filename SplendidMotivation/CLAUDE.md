@@ -67,6 +67,10 @@ Regras:
 | `reverb` | WebSocket (entra na Fase 6) | 8080 |
 
 - `infra/docker/` guarda só a configuração dos contentores (Dockerfiles, scripts de arranque do MySQL e do RabbitMQ). Não é código da aplicação.
+- **Um só `.env`:** o `.env` desta pasta é lido pela app **e** pelo Compose (credenciais, portas). Os hosts são os nomes dos serviços (`DB_HOST=mysql`, `RABBITMQ_HOST=rabbitmq`, ...). Variável nova → `.env.example`.
+- Só a `app` prepara o projeto no arranque (`composer install` no volume `vendor/`, `.env`, `APP_KEY`); o `queue` arranca depois de a `app` estar saudável. O `vite` instala o `node_modules/` no seu volume.
+- Endereços em local: app http://localhost:8000 · Adminer http://localhost:8081 · Mailpit http://localhost:8025 · RabbitMQ http://localhost:15672 · consola MinIO http://localhost:9001 (credenciais no `.env`).
+- Primeira vez depois de mudanças grandes no Compose (ou se a BD ficou num estado estranho): `docker compose down -v` e depois `up -d --build` + `migrate --seed` (apaga os dados locais).
 
 ```bash
 docker compose up -d --build                         # arrancar
@@ -74,12 +78,19 @@ docker compose ps                                    # estado dos serviços
 docker compose exec app php artisan migrate --seed   # base de dados
 docker compose exec app php artisan test             # testes backend
 docker compose exec app ./vendor/bin/pint --test     # formatação PHP
-docker compose exec vite npm run lint                # lint JS (configurar ESLint na Fase 0)
+docker compose exec vite npm run lint                # lint JS (ESLint 9, eslint.config.js)
 docker compose exec vite npm run test -- --run       # Vitest
 docker compose exec vite npm run build               # build de produção
 docker compose run --rm playwright                    # E2E e comparação visual (Playwright em contentor)
 stripe listen --forward-to localhost:8000/stripe/webhook   # webhooks do Stripe/Cashier em local
 ```
+
+### Particularidades deste ambiente (Windows)
+
+- O host tem Node 22 (preciso para o servidor MCP `playwright` via `npx`), mas o projeto **não** usa o `node_modules/` do host: `npm` corre sempre no contentor `vite`.
+- O GitHub CLI (`gh`) não está instalado e o repositório é privado: o Claude não consegue ver PRs nem o CI. Para isso: `winget install GitHub.cli` + `gh auth login`.
+- `php artisan tinker <ficheiro>` com `exec -T` fica à espera de input no fim; para scripts de verificação usa um teste ou `php artisan tinker --execute="..."`.
+- Pastas com `node_modules/` fora dos volumes (ex.: clones temporários) podem ter caminhos longos demais para o Windows apagar; apaga-as a partir de um contentor (`docker run --rm -v <pasta>:/x alpine rm -rf /x/...`).
 
 ## Estrutura (estrutura base do Laravel + subpastas por domínio)
 
@@ -110,9 +121,11 @@ resources/js/
   Components/ui/                     componentes base tirados do frame Componentes do Figma
   Components/<Dominio>/              componentes de domínio (EquipmentCard, CartSummary, ...)
   lib/                               cliente axios, helpers de datas e preços
-tests/Feature/<Dominio>/  tests/Unit/<Dominio>/  tests/e2e/ (Playwright)
+tests/Feature/<Dominio>/  tests/Unit/<Dominio>/  tests/e2e/ (Playwright)  tests/js/setup.js (Vitest)
+config/rabbitmq.php                  ligação AMQP e exchange splendid.events (php-amqplib)
 docs/openapi/                        os 8 contratos
 k8s/                                 manifests Kubernetes (base + overlays)
+../.github/workflows/ci.yml          CI (na raiz do repositório, corre com working-directory SplendidMotivation)
 ```
 
 - Mantém os ficheiros base do Laravel (`bootstrap/app.php`, `config/`, `User` model…) e altera só o necessário.
@@ -229,6 +242,9 @@ Para abrir um frame no Figma: `https://www.figma.com/design/C4jAkWcdpRTcAqksyAgT
 - Cada endpoint da API tem testes PHPUnit (`tests/Feature/<Dominio>`): sucesso, 401, 403 por papel, 404 e 422. Cada página Inertia tem um teste que confirma o componente e as props (`assertInertia`).
 - Componentes React com lógica: testes Vitest. Cada fluxo principal: um teste Playwright em `tests/e2e/`.
 - Em testes, o utilizador autenticado é simulado (`actingAs` com o papel certo, ou token de teste para a API); serviços externos (Stripe, LLM, mapas, Auth0 Management, RabbitMQ) são sempre mockados.
+- O PHPUnit corre em **MySQL**, na base `splendid_testing` (`phpunit.xml`), nunca em SQLite. O `tests/TestCase.php` chama `withoutVite()`: os testes PHP não precisam do Vite nem de build.
+- Vitest: testes ao lado do componente (`Componente.test.jsx`) ou em `tests/js/`; ambiente `jsdom` (`vitest.config.js`).
+- Playwright: corre no contentor `playwright` com os projetos `desktop` (1440×900), `tablet` (768) e `mobile` (390). Dentro do contentor só o **browser** encaminha `localhost` para o host: nos testes usa `page.goto(...)`, não o fixture `request` (falha a ligar). A versão da imagem no `docker-compose.yml` tem de ser igual à do `@playwright/test`.
 
 ## Definição de concluído (obrigatório depois de CADA tarefa)
 
@@ -250,6 +266,8 @@ Quando terminares qualquer alteração, testa antes de responder. Não digas que
 - `main` protegido; um branch por funcionalidade: `feat/<fase>-<tema>`, `fix/<tema>`.
 - Conventional Commits: `feat(reservas): bloqueio de 15 min`, `fix(auth): callback do Auth0`, `test(...)`, `chore(...)`, `docs(openapi): ...`.
 - Commits pequenos; Pull Request para `main` com o CI verde e 1 aprovação.
+- **Sem atribuição ao Claude:** os commits não levam `Co-Authored-By: Claude` e os PRs não levam "Generated with Claude Code". Os commits ficam só em nome do autor configurado no Git.
+- O CI (`.github/workflows/ci.yml`) corre em pull requests e em pushes para `main`: job **Backend** (Pint + PHPUnit com MySQL) e job **Frontend** (ESLint + Vitest + build). Os E2E ainda não correm no CI (Fase 10).
 
 ## Como trabalhar comigo (Claude)
 
@@ -261,8 +279,8 @@ Quando terminares qualquer alteração, testa antes de responder. Não digas que
 
 ## Fases de implementação
 
-- [x] **Fase 0 — Setup:** `docker-compose.yml` + `infra/docker/` para esta app (serviços da tabela acima); MySQL em vez de SQLite no `.env.example`; remover Bref e `serverless.yml`; resolver o conflito Tailwind 3 / `@tailwindcss/vite` 4 no `package.json` (fica um só); instalar ESLint, Vitest, Playwright; `APP_LOCALE=pt_PT`; CI no GitHub Actions. O Breeze só sai na Fase 1.
-- [ ] **Fase 1 — Auth0 e RBAC:** `auth0/login`, remover Breeze, `users.auth0_id` + `users.role`, middleware `role`, completar perfil, layouts com navbar e avatar.
+- [x] **Fase 0 — Setup:** `docker-compose.yml` + `infra/docker/` para esta app (serviços da tabela acima); MySQL em vez de SQLite no `.env.example`; remover Bref e `serverless.yml`; resolver o conflito Tailwind 3 / `@tailwindcss/vite` 4 no `package.json` (fica um só); instalar ESLint, Vitest, Playwright; `APP_LOCALE=pt_PT`; CI no GitHub Actions. O Breeze só sai na Fase 1. *Concluída a 2026-11-28 (PR #2). Ficou para depois: traduções em `lang/pt_PT` (Fase 1) e migrations do Cashier (Fase 5).*
+- [ ] **Fase 1 — Auth0 e RBAC:** `auth0/login`, remover Breeze, `users.auth0_id` + `users.role`, middleware `role`, completar perfil, layouts com navbar e avatar. *Antes de começar: o utilizador tem de criar no Auth0 o tenant, a aplicação Regular Web App (callback `http://localhost:8000/callback`), a aplicação Machine-to-Machine para a Management API e a Action Post Login com o claim de papéis.*
 - [ ] **Fase 2 — Equipamentos e categorias:** catálogo, detalhe, inventário do Admin (medialibrary + MinIO, query-builder).
 - [ ] **Fase 3 — Kubernetes local:** manifests em `k8s/`, Ingress, Job de migrations, HPA.
 - [ ] **Fase 4 — Carrinho e reservas:** bloqueio de 15 min, anti double-booking, histórico, cancelar, FullCalendar.
@@ -278,3 +296,5 @@ Atualiza esta lista quando uma fase ficar concluída.
 ## Servidores MCP
 
 Definidos em `.mcp.json` nesta pasta: `figma` (ler o mockup) e `playwright` (abrir o site e tirar screenshots). Se faltarem, avisa.
+
+- O `playwright` arranca com `npx` no host: precisa do Node instalado no Windows e de reiniciar o VS Code depois de instalar. Usa o Google Chrome do host e abre diretamente http://localhost:8000.
