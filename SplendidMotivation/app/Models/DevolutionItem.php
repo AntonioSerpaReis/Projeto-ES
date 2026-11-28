@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class DevolutionItem extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'equipment_id',
+        'devolutions_id',
+        'condition_status',
+        'quantity',
+        'damage_type',
+        'damage_notes',
+        'severity',
+        'damage_photo_url',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'quantity' => 'integer',
+        ];
+    }
+
+    public function equipment(): BelongsTo
+    {
+        return $this->belongsTo(Equipment::class);
+    }
+
+    public function devolution(): BelongsTo
+    {
+        return $this->belongsTo(Devolution::class, 'devolutions_id');
+    }
+}

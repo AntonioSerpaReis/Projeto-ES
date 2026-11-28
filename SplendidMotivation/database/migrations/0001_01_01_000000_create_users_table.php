@@ -6,18 +6,30 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('users', function (Blueprint $table) {
             $table->id();
+            $table->string('auth0_id')->nullable()->unique();
             $table->string('name');
             $table->string('email')->unique();
+            // Temporário: o login do Breeze ainda usa password. Sai na Fase 1 (Auth0).
+            $table->string('password')->nullable();
+            $table->enum('role', ['admin', 'staff', 'user'])->default('user');
+            $table->string('nif', 20)->nullable()->unique();
+            $table->text('address')->nullable();
+            $table->string('phone', 20)->nullable()->unique();
+            $table->string('avatar_url')->nullable();
+            $table->string('postal_code', 20)->nullable();
+            $table->string('city')->nullable();
+            $table->string('country')->nullable();
+            $table->boolean('notify_reservations')->default(true);
+            $table->boolean('notify_reminders')->default(true);
+            $table->boolean('notify_promotions')->default(false);
+            $table->timestamp('terms_accepted_at')->nullable();
             $table->timestamp('email_verified_at')->nullable();
-            $table->string('password');
             $table->rememberToken();
+            $table->softDeletes();
             $table->timestamps();
         });
 
@@ -37,9 +49,6 @@ return new class extends Migration
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('users');

@@ -5,41 +5,57 @@ namespace Database\Factories;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 /**
  * @extends Factory<User>
  */
 class UserFactory extends Factory
 {
-    /**
-     * The current password being used by the factory.
-     */
-    protected static ?string $password;
+    protected $model = User::class;
 
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
+    protected static ?string $password = null;
+
     public function definition(): array
     {
         return [
+            'auth0_id' => 'auth0|'.fake()->unique()->regexify('[a-f0-9]{24}'),
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
+            'role' => 'user',
+            'nif' => fake()->unique()->numerify('#########'),
+            'address' => fake()->streetAddress(),
+            'phone' => fake()->unique()->numerify('9########'),
+            'avatar_url' => null,
+            'postal_code' => fake()->postcode(),
+            'city' => fake()->city(),
+            'country' => 'Portugal',
+            'notify_reservations' => true,
+            'notify_reminders' => true,
+            'notify_promotions' => fake()->boolean(30),
+            'terms_accepted_at' => now(),
+            'email_verified_at' => now(),
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
     public function unverified(): static
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    public function admin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'admin',
+        ]);
+    }
+
+    public function staff(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'staff',
         ]);
     }
 }
