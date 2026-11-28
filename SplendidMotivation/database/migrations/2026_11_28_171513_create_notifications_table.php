@@ -18,8 +18,10 @@ return new class extends Migration
             $table->enum('type', ['reservation', 'reminder', 'deposit', 'catalog', 'delivery', 'pickup']);
             $table->string('title');
             $table->text('message');
-            $table->tinyInteger('is_read')->nullable()->default(0);
+            $table->boolean('is_read')->default(false);
             $table->timestamps();
+
+            $table->index(['users_id', 'is_read']);
         });
     }
 
