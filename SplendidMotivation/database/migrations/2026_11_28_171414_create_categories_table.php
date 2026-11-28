@@ -13,7 +13,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('slug')->unique();
             $table->text('description')->nullable();
-            $table->tinyInteger('is_visible')->default(1);
+            $table->boolean('is_visible')->default(true);
             $table->timestamps();
         });
     }
