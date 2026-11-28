@@ -1,0 +1,598 @@
+openapi: 3.1.0
+info:
+  title: SplendidMotivation Equipamentos API
+  description: |
+    API oficial da plataforma de aluguer de equipamentos Splendid Motivation.
+    Exposta pela Web EAPI (API Gateway + RBAC) e servida pela **Equipamentos API** (System API: catálogo, stock, fotos e manutenção).
+    As fotos ficam no Armazenamento de ficheiros (Object Storage).
+    Tabelas: `equipment` e `categories`.
+  version: 1.1.0
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Servidor de Desenvolvimento (Laravel)
+
+paths:
+  # ==========================================
+  # EQUIPAMENTOS
+  # ==========================================
+  /catalogo:
+    get:
+      summary: Listar Equipamentos do Catálogo
+      description: Retorna os equipamentos ativos (`is_active = 1`) de categorias visíveis, com filtros por categoria, preço máximo por dia, período de datas, disponibilidade, pesquisa e ordenação.
+      parameters:
+        - name: category
+          in: query
+          required: false
+          description: Filtrar por uma ou mais categorias, pelo `slug` (ex. `?category=som&category=iluminacao`)
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+            example: ["som", "iluminacao"]
+        - name: max_price
+          in: query
+          required: false
+          description: Preço máximo por dia em € (`equipment.daily_rate`)
+          schema:
+            type: number
+            format: double
+            minimum: 0
+            example: 300
+        - name: start_date
+          in: query
+          required: false
+          description: Data de início do aluguer (usada para calcular a disponibilidade)
+          schema:
+            type: string
+            format: date
+            example: "2026-12-12"
+        - name: end_date
+          in: query
+          required: false
+          description: Data de fim do aluguer
+          schema:
+            type: string
+            format: date
+            example: "2026-12-15"
+        - name: available_only
+          in: query
+          required: false
+          description: Mostrar apenas equipamentos com stock disponível no período indicado
+          schema:
+            type: boolean
+            default: false
+            example: true
+        - name: search
+          in: query
+          required: false
+          description: Pesquisa por nome, referência ou descrição
+          schema:
+            type: string
+        - name: sort_by
+          in: query
+          required: false
+          description: Critério de ordenação
+          schema:
+            type: string
+            enum: [most_popular, price_asc, price_desc, newest]
+            default: most_popular
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: per_page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 12
+      responses:
+        '200':
+          description: Lista de equipamentos retornada com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_found:
+                    type: integer
+                    example: 9
+                  current_page:
+                    type: integer
+                    example: 1
+                  last_page:
+                    type: integer
+                    example: 1
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Equipment'
+        '400':
+          description: Parâmetros de consulta inválidos (ex. `end_date` anterior a `start_date`).
+
+    post:
+      summary: Criar Novo Equipamento
+      description: Permite a um administrador registar um novo equipamento no catálogo.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentInput'
+      responses:
+        '201':
+          description: Equipamento criado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de administrador).
+        '422':
+          description: Erro de validação (ex. `slug` ou `reference` já existentes, `category_id` inexistente).
+
+  /catalogo/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ID único do equipamento (`equipment.id`)
+        schema:
+          type: integer
+          format: int64
+    get:
+      summary: Obter Detalhes de um Equipamento
+      description: Retorna os dados de um equipamento, incluindo a categoria e as especificações técnicas (`specs`).
+      parameters:
+        - name: start_date
+          in: query
+          required: false
+          description: Se indicado com `end_date`, devolve `available_quantity` para o período.
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Equipamento encontrado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '404':
+          description: Equipamento não encontrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Equipamento não encontrado."
+
+    put:
+      summary: Atualizar Equipamento
+      description: Permite a um administrador atualizar um equipamento existente (só os campos enviados são alterados).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentUpdate'
+      responses:
+        '200':
+          description: Equipamento atualizado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de administrador).
+        '404':
+          description: Equipamento não encontrado.
+        '422':
+          description: Erro de validação.
+
+    delete:
+      summary: Desativar Equipamento
+      description: |
+        Desativa o equipamento (`is_active = 0`), retirando-o do catálogo.
+        Não é feita eliminação física, porque `reservation_items` e `cart_items` têm `ON DELETE CASCADE` e o histórico de reservas seria apagado.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Equipamento desativado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Equipamento desativado com sucesso."
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de administrador).
+        '404':
+          description: Equipamento não encontrado.
+
+  # ==========================================
+  # CATEGORIAS
+  # ==========================================
+  /categorias:
+    get:
+      summary: Listar Categorias
+      description: Retorna as categorias. Visitantes e clientes só veem as categorias com `is_visible = 1`; o administrador vê todas.
+      responses:
+        '200':
+          description: Lista de categorias obtida com sucesso.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+
+    post:
+      summary: Criar Nova Categoria
+      description: Permite a um administrador criar uma nova categoria para agrupar equipamentos.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                  example: "Som profissional"
+                slug:
+                  type: string
+                  maxLength: 255
+                  description: Único. Se omitido, é gerado a partir do `name`.
+                  example: "som-profissional"
+                description:
+                  type: [string, "null"]
+                  example: "Colunas, mesas de mistura e microfones para eventos..."
+                is_visible:
+                  type: boolean
+                  default: true
+                  example: true
+              required:
+                - name
+      responses:
+        '201':
+          description: Categoria criada com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de administrador).
+        '422':
+          description: Erro de validação (ex. `slug` já existente).
+
+  /categorias/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ID único da categoria (`categories.id`)
+        schema:
+          type: integer
+          format: int64
+    put:
+      summary: Atualizar Categoria
+      description: Permite a um administrador atualizar o nome, slug, descrição ou visibilidade de uma categoria.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                  example: "Som"
+                slug:
+                  type: string
+                  maxLength: 255
+                  example: "som"
+                description:
+                  type: [string, "null"]
+                  example: "Colunas, mesas de mistura e microfones para eventos de todas as dimensões."
+                is_visible:
+                  type: boolean
+                  example: true
+      responses:
+        '200':
+          description: Categoria atualizada com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado.
+        '404':
+          description: Categoria não encontrada.
+        '422':
+          description: Erro de validação (ex. `slug` já existente).
+
+    delete:
+      summary: Eliminar Categoria
+      description: |
+        Elimina uma categoria sem equipamentos associados.
+        Como `equipment.category_id` tem `ON DELETE CASCADE`, a eliminação é recusada (409) se existirem equipamentos na categoria.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Categoria eliminada com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Categoria eliminada com sucesso."
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado.
+        '404':
+          description: Categoria não encontrada.
+        '409':
+          description: A categoria tem equipamentos associados.
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Equipment:
+      type: object
+      description: Tabela `equipment`
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        category_id:
+          type: integer
+          format: int64
+          example: 1
+        category:
+          $ref: '#/components/schemas/Category'
+        name:
+          type: string
+          example: "Coluna Line Array 2000W"
+        slug:
+          type: string
+          example: "coluna-line-array-2000w"
+        image_url:
+          type: [string, "null"]
+          format: uri
+          example: "http://localhost:8000/storage/equipamentos/coluna1.jpg"
+        description:
+          type: [string, "null"]
+          example: "Coluna profissional de alta potência para eventos de média e grande dimensão."
+        daily_rate:
+          type: number
+          format: double
+          example: 150.00
+        stock_total:
+          type: integer
+          example: 2
+        available_quantity:
+          type: [integer, "null"]
+          readOnly: true
+          description: Calculado (stock_total − reservas e manutenções no período); só presente quando há datas na consulta.
+          example: 1
+        security_deposit:
+          type: number
+          format: double
+          example: 300.00
+        is_active:
+          type: boolean
+          example: true
+        reference:
+          type: [string, "null"]
+          maxLength: 50
+          example: "REF-SO-001"
+        dimensions:
+          type: [string, "null"]
+          maxLength: 100
+          example: "600 × 400 × 500 mm"
+        weight:
+          type: [number, "null"]
+          format: double
+          example: 25.50
+        specs:
+          type: [object, "null"]
+          description: Especificações técnicas (coluna JSON)
+          additionalProperties: true
+          example: { "potencia": "2000W", "conectividade": "Bluetooth / XLR" }
+        created_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-01-10T10:00:00Z"
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-01-10T10:00:00Z"
+
+    EquipmentInput:
+      type: object
+      properties:
+        category_id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          maxLength: 255
+          example: "Coluna Line Array 2000W"
+        slug:
+          type: string
+          maxLength: 255
+          description: Único. Se omitido, é gerado a partir do `name`.
+          example: "coluna-line-array-2000w"
+        image_url:
+          type: [string, "null"]
+          format: uri
+          maxLength: 255
+          example: "http://localhost:8000/storage/equipamentos/coluna1.jpg"
+        description:
+          type: [string, "null"]
+          example: "Descreve o equipamento e o que está incluído..."
+        daily_rate:
+          type: number
+          format: double
+          minimum: 0
+          example: 150.00
+        stock_total:
+          type: integer
+          minimum: 0
+          default: 1
+          example: 2
+        security_deposit:
+          type: number
+          format: double
+          minimum: 0
+          default: 0
+          example: 300.00
+        is_active:
+          type: boolean
+          default: true
+          example: true
+        reference:
+          type: [string, "null"]
+          maxLength: 50
+          example: "REF-SO-001"
+        dimensions:
+          type: [string, "null"]
+          maxLength: 100
+          example: "600 × 400 × 500 mm"
+        weight:
+          type: [number, "null"]
+          format: double
+          example: 25.50
+        specs:
+          type: [object, "null"]
+          additionalProperties: true
+          example: { "potencia": "2000W", "conectividade": "Bluetooth / XLR" }
+      required:
+        - category_id
+        - name
+        - daily_rate
+
+    EquipmentUpdate:
+      description: Igual a `EquipmentInput`, mas todos os campos são opcionais.
+      type: object
+      properties:
+        category_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          maxLength: 255
+        slug:
+          type: string
+          maxLength: 255
+        image_url:
+          type: [string, "null"]
+          format: uri
+          maxLength: 255
+        description:
+          type: [string, "null"]
+        daily_rate:
+          type: number
+          format: double
+          minimum: 0
+        stock_total:
+          type: integer
+          minimum: 0
+        security_deposit:
+          type: number
+          format: double
+          minimum: 0
+        is_active:
+          type: boolean
+        reference:
+          type: [string, "null"]
+          maxLength: 50
+        dimensions:
+          type: [string, "null"]
+          maxLength: 100
+        weight:
+          type: [number, "null"]
+          format: double
+        specs:
+          type: [object, "null"]
+          additionalProperties: true
+
+    Category:
+      type: object
+      description: Tabela `categories`
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: "Som"
+        slug:
+          type: string
+          example: "som"
+        description:
+          type: [string, "null"]
+          example: "Colunas, mesas de mistura e microfones para eventos..."
+        is_visible:
+          type: boolean
+          example: true
+        created_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-01-10T10:00:00Z"
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-01-10T10:00:00Z"

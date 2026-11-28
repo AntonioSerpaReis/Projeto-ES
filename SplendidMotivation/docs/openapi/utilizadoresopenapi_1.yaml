@@ -1,0 +1,397 @@
+openapi: 3.1.0
+info:
+  title: SplendidMotivation Utilizadores API
+  description: |
+    API oficial da plataforma de aluguer de equipamentos Splendid Motivation de utilizadores.
+    Exposta pela Web EAPI e servida pela **Utilizadores API** (System API: contas, perfis e RBAC; passwords com bcrypt),
+    que pertence ao microserviço de Autenticação e Notificações (schema próprio).
+    Tabela: `users`. A remoção de contas é lógica (soft delete com `users.deleted_at`).
+  version: 1.1.0
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Servidor de Desenvolvimento (Laravel)
+
+paths:
+  /perfil:
+    get:
+      summary: Obter Perfil do Utilizador Autenticado
+      description: Retorna os dados do utilizador autenticado.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Dados do perfil retornados com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Não autenticado.
+
+    put:
+      summary: Atualizar Perfil do Utilizador
+      description: Permite ao utilizador autenticado atualizar os dados pessoais, de faturação e as preferências de notificação (só os campos enviados são alterados). O utilizador não pode alterar o seu `role`.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                # Dados pessoais
+                name:
+                  type: string
+                  maxLength: 255
+                  example: "João Silva"
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                  example: "joao.silva@exemplo.pt"
+                phone:
+                  type: [string, "null"]
+                  maxLength: 20
+                  example: "+351912345678"
+                avatar_url:
+                  type: [string, "null"]
+                  format: uri
+                  maxLength: 255
+                  example: "http://localhost:8000/storage/avatars/1.jpg"
+                # Dados de faturação
+                nif:
+                  type: [string, "null"]
+                  maxLength: 20
+                  example: "123456789"
+                address:
+                  type: [string, "null"]
+                  example: "Rua Exemplo 12, 2.º Esq."
+                postal_code:
+                  type: [string, "null"]
+                  maxLength: 20
+                  example: "9500-000"
+                city:
+                  type: [string, "null"]
+                  maxLength: 255
+                  example: "Ponta Delgada"
+                country:
+                  type: [string, "null"]
+                  maxLength: 255
+                  example: "Portugal"
+                # Notificações
+                notify_reservations:
+                  type: boolean
+                  example: true
+                notify_reminders:
+                  type: boolean
+                  example: true
+                notify_promotions:
+                  type: boolean
+                  example: false
+      responses:
+        '200':
+          description: Perfil atualizado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Perfil atualizado com sucesso."
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Erro de validação (ex. NIF inválido; email, NIF ou telefone já em uso — são únicos).
+
+  /auth/password:
+    put:
+      summary: Alterar Password do Utilizador
+      description: Permite ao utilizador autenticado alterar `users.password`, confirmando a password atual.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                  example: "oldpassword123"
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  example: "NovaPassword123"
+                password_confirmation:
+                  type: string
+                  format: password
+                  example: "NovaPassword123"
+              required:
+                - current_password
+                - password
+                - password_confirmation
+      responses:
+        '200':
+          description: Password alterada com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Password alterada com sucesso."
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Erro de validação (password atual incorreta, nova password fraca ou campos não coincidentes).
+
+  /utilizadores:
+    get:
+      summary: Listar Todos os Utilizadores
+      description: Retorna os utilizadores registados, com filtros por papel, pesquisa e inclusão de contas desativadas (requer administrador).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: role
+          in: query
+          required: false
+          description: Filtrar por papel (`users.role`)
+          schema:
+            type: string
+            enum: [admin, staff, user]
+        - name: search
+          in: query
+          required: false
+          description: Pesquisar por nome, email ou NIF
+          schema:
+            type: string
+        - name: include_deleted
+          in: query
+          required: false
+          description: Incluir contas desativadas (`deleted_at` preenchido)
+          schema:
+            type: boolean
+            default: false
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: Lista de utilizadores retornada com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    example: 54
+                  current_page:
+                    type: integer
+                    example: 1
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de administrador).
+
+  /utilizadores/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ID único do utilizador (`users.id`)
+        schema:
+          type: integer
+          format: int64
+    get:
+      summary: Obter Detalhes de um Utilizador
+      description: Retorna os dados de um utilizador (requer administrador).
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Utilizador encontrado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de administrador).
+        '404':
+          description: Utilizador não encontrado.
+
+    put:
+      summary: Atualizar Dados de um Utilizador
+      description: Permite ao administrador atualizar os dados ou o papel (`role`) de um utilizador. Para reativar uma conta desativada, enviar `restore = true` (limpa `deleted_at`).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                  example: "João Silva"
+                email:
+                  type: string
+                  format: email
+                  example: "joao.silva@exemplo.pt"
+                phone:
+                  type: [string, "null"]
+                  maxLength: 20
+                  example: "+351912345678"
+                role:
+                  type: string
+                  enum: [admin, staff, user]
+                  example: staff
+                restore:
+                  type: boolean
+                  description: Reativa a conta (põe `deleted_at` a null)
+                  example: false
+      responses:
+        '200':
+          description: Utilizador atualizado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Utilizador atualizado com sucesso."
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de administrador).
+        '404':
+          description: Utilizador não encontrado.
+        '422':
+          description: Erro de validação (ex. email ou telefone já em uso).
+
+    delete:
+      summary: Desativar Utilizador
+      description: Desativa a conta (soft delete — preenche `users.deleted_at`). Não é feita eliminação física, porque `reservations` e `cart_items` têm `ON DELETE CASCADE`.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Utilizador desativado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Utilizador desativado com sucesso."
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de administrador).
+        '404':
+          description: Utilizador não encontrado.
+        '409':
+          description: Não é possível desativar (o utilizador tem reservas ativas ou é a própria conta do administrador).
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      description: Tabela `users` (nunca expõe `password`, `password_reset_tokens` nem `remember_token`)
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: "João Silva"
+        email:
+          type: string
+          format: email
+          example: "joao.silva@exemplo.pt"
+        role:
+          type: string
+          enum: [admin, staff, user]
+          example: user
+        nif:
+          type: [string, "null"]
+          maxLength: 20
+          example: "123456789"
+        address:
+          type: [string, "null"]
+          example: "Rua Exemplo 12, 2.º Esq."
+        phone:
+          type: [string, "null"]
+          maxLength: 20
+          example: "+351912345678"
+        avatar_url:
+          type: [string, "null"]
+          format: uri
+          example: "http://localhost:8000/storage/avatars/1.jpg"
+        postal_code:
+          type: [string, "null"]
+          example: "9500-000"
+        city:
+          type: [string, "null"]
+          example: "Ponta Delgada"
+        country:
+          type: [string, "null"]
+          example: "Portugal"
+        notify_reservations:
+          type: boolean
+          example: true
+        notify_reminders:
+          type: boolean
+          example: true
+        notify_promotions:
+          type: boolean
+          example: false
+        email_verified_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-01-10T10:05:00Z"
+        deleted_at:
+          type: [string, "null"]
+          format: date-time
+          description: Preenchido quando a conta está desativada
+          example: null
+        created_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-01-10T10:00:00Z"
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-01-10T10:00:00Z"

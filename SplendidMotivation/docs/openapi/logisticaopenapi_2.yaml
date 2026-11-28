@@ -1,0 +1,997 @@
+openapi: 3.1.0
+info:
+  title: SplendidMotivation Logistica API
+  description: |
+    API oficial da plataforma de aluguer de equipamentos Splendid Motivation de logística.
+    Os nomes e valores dos campos seguem as tabelas da base de dados `monte_verde_equip`
+    (maintenances, devolutions, devolution_items, deliveries, rentals).
+    Exposta pela Web EAPI e servida pela **Gerir Logística** (Process API), que usa a Equipamentos API (manutenções),
+    a Reservas API (levantamentos, entregas, devoluções) e a Pagamentos API (caução). Publica `delivery.*` e `equipment.damaged`
+    e consome `reservation.*`. O mapa e a rota de entrega são desenhados no frontend (não há API de mapas no backend).
+    As entregas são criadas no `POST /checkout` (API de Pagamentos); aqui é feita a sua gestão pelo Staff.
+  version: 1.2.0
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Servidor de Desenvolvimento (Laravel)
+
+paths:
+  /manutencoes:
+    get:
+      summary: Listar Manutenções de Equipamentos
+      description: Retorna a lista de manutenções (tabela `maintenances`), com métricas agregadas e filtros por tipo ou estado (requer privilégios de administrador/staff).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Pesquisar pelo nome do equipamento ou pela descrição da manutenção
+          schema:
+            type: string
+        - name: type
+          in: query
+          required: false
+          description: Filtrar por tipo de manutenção (`maintenances.type`)
+          schema:
+            type: string
+            enum: [preventive, corrective]
+        - name: status
+          in: query
+          required: false
+          description: Filtrar por estado da manutenção (`maintenances.status`)
+          schema:
+            type: string
+            enum: [scheduled, in_progress, completed]
+      responses:
+        '200':
+          description: Lista de manutenções e estatísticas obtida com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  metrics:
+                    type: object
+                    properties:
+                      under_maintenance:
+                        type: integer
+                        description: Soma de `quantity` das manutenções com status `in_progress`
+                        example: 17
+                      scheduled:
+                        type: integer
+                        description: Número de manutenções com status `scheduled`
+                        example: 6
+                      unresolved_breakdowns:
+                        type: integer
+                        description: Itens devolvidos com `condition_status = damaged` sem manutenção concluída
+                        example: 4
+                  maintenance_list:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Maintenance'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado.
+
+    post:
+      summary: Agendar Manutenção de Equipamento
+      description: Agenda uma nova manutenção (preventiva ou corretiva). O `staff_id` é obtido a partir do utilizador autenticado.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                equipment_id:
+                  type: integer
+                  format: int64
+                  example: 3
+                quantity:
+                  type: integer
+                  minimum: 1
+                  default: 1
+                  example: 1
+                type:
+                  type: string
+                  enum: [preventive, corrective]
+                  default: corrective
+                  example: preventive
+                description:
+                  type: string
+                  example: "Revisão semestral"
+                status:
+                  type: string
+                  enum: [scheduled, in_progress]
+                  default: scheduled
+                  example: scheduled
+                started_at:
+                  type: string
+                  format: date-time
+                  example: "2026-11-20T09:00:00Z"
+              required:
+                - equipment_id
+                - type
+                - description
+                - started_at
+      responses:
+        '201':
+          description: Manutenção agendada com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Manutenção agendada com sucesso."
+                  maintenance:
+                    $ref: '#/components/schemas/Maintenance'
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Erro de validação nos dados submetidos.
+
+  /manutencoes/{id}/concluir:
+    post:
+      summary: Concluir Manutenção
+      description: Define `status = completed` e preenche `completed_at`, repondo o equipamento como disponível no catálogo e calendário de reservas.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID único da manutenção (`maintenances.id`)
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                completed_at:
+                  type: string
+                  format: date-time
+                  description: Se omitido, assume a data/hora atual.
+                  example: "2026-11-21T16:30:00Z"
+      responses:
+        '200':
+          description: Manutenção concluída com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Manutenção concluída com sucesso. Equipamento disponível."
+                  maintenance:
+                    $ref: '#/components/schemas/Maintenance'
+        '401':
+          description: Não autenticado.
+        '404':
+          description: Registo de manutenção não encontrado.
+        '422':
+          description: A manutenção já se encontra concluída.
+
+  /movimentos:
+    get:
+      summary: Obter Resumo e Lista de Movimentos Diários
+      description: Retorna as estatísticas do dia (levantamentos, devoluções, atrasos e avarias) e as listas de reservas agendadas para levantamento ou devolução (requer privilégios de staff/admin).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Data de referência (formato AAAA-MM-DD). Se omitido, assume a data atual.
+          schema:
+            type: string
+            format: date
+            example: "2026-11-09"
+      responses:
+        '200':
+          description: Dados operacionais obtidos com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  date:
+                    type: string
+                    format: date
+                    example: "2026-11-09"
+                  metrics:
+                    type: object
+                    properties:
+                      pickups_today:
+                        type: integer
+                        example: 4
+                      pickups_completed:
+                        type: integer
+                        example: 1
+                      returns_today:
+                        type: integer
+                        example: 3
+                      overdue:
+                        type: integer
+                        example: 1
+                      damages_reported_month:
+                        type: integer
+                        description: Número de `devolution_items` com `condition_status = damaged` no mês corrente
+                        example: 4
+                  levantamentos_hoje:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        reservation_id:
+                          type: integer
+                          format: int64
+                          example: 421
+                        reference:
+                          type: string
+                          example: "#0421"
+                        client_name:
+                          type: string
+                          example: "Produtora Atlântico Lda"
+                        equipment_summary:
+                          type: string
+                          example: "Painel LED Wall 3×2 m ×1"
+                        pickup_datetime:
+                          type: string
+                          format: date-time
+                          example: "2026-11-09T09:00:00Z"
+                        status:
+                          type: string
+                          enum: [picked_up, pending]
+                          example: picked_up
+                  devolucoes_hoje:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        reservation_id:
+                          type: integer
+                          format: int64
+                          example: 388
+                        rental_id:
+                          type: integer
+                          format: int64
+                          example: 120
+                        reference:
+                          type: string
+                          example: "#0388"
+                        client_name:
+                          type: string
+                          example: "Associação Cultural Nordeste"
+                        equipment_summary:
+                          type: string
+                          example: "Mesa de Mistura + Microfones"
+                        end_date:
+                          type: string
+                          format: date
+                          description: Data prevista de devolução (`reservation_items.end_date`)
+                          example: "2026-11-08"
+                        status:
+                          type: string
+                          enum: [overdue, due]
+                          example: overdue
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de staff ou administrador).
+
+  /reservas/{id}/levantamento:
+    post:
+      summary: Registar Levantamento de Equipamento (Staff)
+      description: Regista o levantamento físico dos equipamentos pelo cliente, criando o registo em `rentals` (`picked_up_at`, documento de identificação e notas). O `staff_id` é obtido a partir do utilizador autenticado.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID único da reserva (`reservations.id`)
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items_verification:
+                  type: array
+                  description: Lista de verificação por cada item da reserva (não persistida; todos os itens têm de estar verificados)
+                  items:
+                    type: object
+                    properties:
+                      equipment_id:
+                        type: integer
+                        format: int64
+                        example: 3
+                      checked:
+                        type: boolean
+                        example: true
+                    required:
+                      - equipment_id
+                      - checked
+                id_document_type:
+                  type: string
+                  enum: [cc, passport]
+                  example: cc
+                id_document_number:
+                  type: string
+                  maxLength: 50
+                  example: "12345678 9 ZZ1"
+                pickup_notes:
+                  type: [string, "null"]
+                  example: "Estado visual do equipamento, acessórios entregues..."
+              required:
+                - items_verification
+                - id_document_type
+                - id_document_number
+      responses:
+        '200':
+          description: Levantamento registado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Levantamento registado com sucesso."
+                  rental:
+                    $ref: '#/components/schemas/Rental'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de staff ou administrador).
+        '404':
+          description: Reserva não encontrada.
+        '422':
+          description: Erro de validação ou a reserva já se encontra levantada/cancelada.
+
+  /reservas/{id}/devolucao:
+    post:
+      summary: Registar Devolução de Equipamento
+      description: |
+        Regista a devolução física dos itens. Cria um registo em `devolutions` (associado ao `rental` da reserva)
+        e um registo em `devolution_items` por cada equipamento devolvido. O `staff_id` é obtido a partir do utilizador autenticado.
+        Os itens com `send_to_maintenance = true` geram automaticamente uma manutenção corretiva na Equipamentos API e é publicado `equipment.damaged`.
+        O acerto da caução é feito pela Pagamentos API (ver o diagrama Processar Acerto).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID único da reserva (`reservations.id`); o servidor obtém o `rental` associado
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                returned_at:
+                  type: string
+                  format: date-time
+                  description: Se omitido, assume a data/hora atual.
+                  example: "2026-11-08T14:30:00Z"
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    properties:
+                      equipment_id:
+                        type: integer
+                        format: int64
+                        example: 3
+                      quantity:
+                        type: integer
+                        minimum: 1
+                        example: 1
+                      condition_status:
+                        type: string
+                        enum: [good, damaged]
+                        default: good
+                        example: damaged
+                      damage_type:
+                        type: [string, "null"]
+                        example: "Microfone sem sinal"
+                      damage_notes:
+                        type: [string, "null"]
+                        maxLength: 255
+                        example: "O microfone n.º 2 deixou de emitir sinal."
+                      severity:
+                        type: [string, "null"]
+                        enum: [low, medium, high, null]
+                        example: medium
+                      damage_photo_url:
+                        type: [string, "null"]
+                        format: uri
+                        maxLength: 255
+                        example: "http://localhost:8000/storage/damages/mic2.jpg"
+                      send_to_maintenance:
+                        type: boolean
+                        default: false
+                        description: Ação (não persistida em `devolution_items`) que cria uma manutenção corretiva para o equipamento.
+                        example: true
+                    required:
+                      - equipment_id
+                      - quantity
+                      - condition_status
+                late_fee:
+                  type: number
+                  format: double
+                  minimum: 0
+                  default: 0.00
+                  example: 15.00
+                damage_fee:
+                  type: [number, "null"]
+                  format: double
+                  minimum: 0
+                  example: 40.00
+                deposit_returned:
+                  type: boolean
+                  default: true
+                  description: "`true` se a caução for devolvida (total ou parcialmente)."
+                  example: true
+                deposit_retained_amount:
+                  type: [number, "null"]
+                  format: double
+                  minimum: 0
+                  description: Valor da caução retido (0 ou null = devolução total).
+                  example: 55.00
+              required:
+                - items
+      responses:
+        '200':
+          description: Devolução registada com sucesso, stock restituído e caução processada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Devolução registada com sucesso."
+                  devolution:
+                    $ref: '#/components/schemas/Devolution'
+        '401':
+          description: Não autenticado.
+        '404':
+          description: Reserva ou aluguer não encontrado.
+        '422':
+          description: Erro de validação nos dados de devolução.
+
+  /staff/entregas:
+    get:
+      summary: Listar Entregas e Rota do Dia (Staff)
+      description: Retorna o painel diário do colaborador autenticado com as entregas (`deliveries`) atribuídas a ele (`staff_id`), os KPIs, as paragens do dia (com coordenadas para o mapa do frontend) e a agenda dos próximos dias.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Data para consulta (formato AAAA-MM-DD). Se omitido, assume a data atual.
+          schema:
+            type: string
+            format: date
+            example: "2026-12-12"
+      responses:
+        '200':
+          description: Dados do painel de entregas obtidos com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kpis:
+                    type: object
+                    properties:
+                      deliveries_today:
+                        type: integer
+                        example: 3
+                      deliveries_completed_today:
+                        type: integer
+                        description: Entregas do dia com `is_delivered = 1`
+                        example: 1
+                      next_7_days_total:
+                        type: integer
+                        example: 9
+                  route:
+                    type: object
+                    description: Paragens do dia ordenadas por `scheduled_at`. O mapa e o percurso são desenhados no frontend a partir das coordenadas.
+                    properties:
+                      total_stops:
+                        type: integer
+                        example: 5
+                      stops:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            stop_number:
+                              type: integer
+                              example: 1
+                            delivery_id:
+                              type: integer
+                              format: int64
+                              example: 57
+                            reservations_id:
+                              type: integer
+                              format: int64
+                              example: 418
+                            reference:
+                              type: string
+                              example: "#0418"
+                            is_delivered:
+                              type: boolean
+                              example: false
+                            scheduled_at:
+                              type: string
+                              format: date-time
+                              example: "2026-12-12T09:00:00Z"
+                            completed_at:
+                              type: [string, "null"]
+                              format: date-time
+                              example: null
+                            client_name:
+                              type: string
+                              example: "João Silva"
+                            address:
+                              type: string
+                              example: "Parque Urbano de Ponta Delgada"
+                            postal_code:
+                              type: string
+                              example: "9500-000"
+                            city:
+                              type: string
+                              example: "Ponta Delgada"
+                            latitude:
+                              type: number
+                              format: double
+                              example: 37.7412
+                            longitude:
+                              type: number
+                              format: double
+                              example: -25.6756
+                            equipment_summary:
+                              type: string
+                              example: "Coluna Line Array ×2 · Painel LED · Mesa de Mistura"
+                  upcoming_days:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date:
+                          type: string
+                          format: date
+                          example: "2026-12-13"
+                        deliveries_count:
+                          type: integer
+                          example: 2
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (permissões de staff necessárias).
+
+  /staff/entregas/{id}:
+    get:
+      summary: Obter Detalhes da Entrega (Staff)
+      description: Retorna os dados de uma entrega (`deliveries`) atribuída ao colaborador, os contactos do cliente e os equipamentos da reserva. A navegação é feita no mapa do frontend com as coordenadas.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID da entrega (`deliveries.id`)
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Detalhes da entrega obtidos com sucesso.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Delivery'
+                  - type: object
+                    properties:
+                      order_reference:
+                        type: string
+                        example: "#0418"
+                      stop_info:
+                        type: object
+                        properties:
+                          current_stop:
+                            type: integer
+                            example: 1
+                          total_stops:
+                            type: integer
+                            example: 5
+                      client:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                            example: "João Silva"
+                          phone:
+                            type: string
+                            example: "+351 912 345 678"
+                      items_to_deliver:
+                        type: array
+                        description: Itens da reserva (`reservation_items`)
+                        items:
+                          type: object
+                          properties:
+                            equipment_id:
+                              type: integer
+                              format: int64
+                              example: 3
+                            name:
+                              type: string
+                              example: "Coluna Line Array 2000W"
+                            quantity:
+                              type: integer
+                              example: 2
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (permissões de staff necessárias).
+        '404':
+          description: Entrega não encontrada.
+
+  /staff/entregas/{id}/concluido:
+    post:
+      summary: Marcar Entrega como Entregue (Staff)
+      description: Define `is_delivered = 1` e preenche `completed_at` com a data/hora atual.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID da entrega (`deliveries.id`)
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Entrega marcada como concluída com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Entrega concluída com sucesso."
+                  delivery:
+                    $ref: '#/components/schemas/Delivery'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (a entrega não está atribuída a este colaborador).
+        '404':
+          description: Entrega não encontrada.
+        '422':
+          description: A entrega já se encontra concluída.
+
+  /staff/entregas/{id}/problema:
+    post:
+      summary: Reportar Problema na Entrega (Staff)
+      description: Regista um incidente durante a entrega. O texto é acrescentado a `deliveries.notes` e é publicado `delivery.problem`; o Alertar Utilizador notifica o administrador.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID da entrega (`deliveries.id`)
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                issue_description:
+                  type: string
+                  example: "Cliente ausente na morada indicada e sem resposta ao telefone."
+              required:
+                - issue_description
+      responses:
+        '200':
+          description: Problema reportado e registado com sucesso para análise do administrador.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Problema reportado com sucesso."
+        '401':
+          description: Não autenticado.
+        '404':
+          description: Entrega não encontrada.
+        '422':
+          description: Erro de validação.
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Maintenance:
+      type: object
+      description: Tabela `maintenances`
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 12
+        staff_id:
+          type: integer
+          format: int64
+          example: 2
+        equipment_id:
+          type: integer
+          format: int64
+          example: 3
+        equipment_name:
+          type: string
+          readOnly: true
+          description: Obtido de `equipment.name`
+          example: "Coluna Line Array 2000W"
+        quantity:
+          type: integer
+          example: 1
+        type:
+          type: string
+          enum: [preventive, corrective]
+          example: preventive
+        description:
+          type: string
+          example: "Revisão semestral"
+        status:
+          type: string
+          enum: [scheduled, in_progress, completed]
+          example: scheduled
+        started_at:
+          type: string
+          format: date-time
+          example: "2026-11-20T09:00:00Z"
+        completed_at:
+          type: [string, "null"]
+          format: date-time
+          example: null
+        created_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-11-16T10:00:00Z"
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-11-16T10:00:00Z"
+
+    Rental:
+      type: object
+      description: Tabela `rentals` (criada no levantamento)
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 120
+        staff_id:
+          type: integer
+          format: int64
+          example: 2
+        reservation_id:
+          type: integer
+          format: int64
+          example: 421
+        picked_up_at:
+          type: string
+          format: date-time
+          example: "2026-11-09T09:05:00Z"
+        status:
+          type: [string, "null"]
+          enum: [active, returned, overdue, null]
+          example: active
+        id_document_type:
+          type: [string, "null"]
+          enum: [cc, passport, null]
+          example: cc
+        id_document_number:
+          type: [string, "null"]
+          maxLength: 50
+          example: "12345678 9 ZZ1"
+        pickup_notes:
+          type: [string, "null"]
+          example: "Acessórios entregues."
+        created_at:
+          type: [string, "null"]
+          format: date-time
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+
+    Devolution:
+      type: object
+      description: Tabela `devolutions`
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 88
+        staff_id:
+          type: integer
+          format: int64
+          example: 2
+        rental_id:
+          type: integer
+          format: int64
+          example: 120
+        returned_at:
+          type: string
+          format: date-time
+          example: "2026-11-08T14:30:00Z"
+        late_fee:
+          type: number
+          format: double
+          example: 0.00
+        deposit_returned:
+          type: boolean
+          example: true
+        damage_fee:
+          type: [number, "null"]
+          format: double
+          example: 40.00
+        deposit_retained_amount:
+          type: [number, "null"]
+          format: double
+          example: 55.00
+        created_at:
+          type: [string, "null"]
+          format: date-time
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+        items:
+          type: array
+          description: Itens devolvidos (tabela `devolution_items`)
+          items:
+            $ref: '#/components/schemas/DevolutionItem'
+
+    DevolutionItem:
+      type: object
+      description: Tabela `devolution_items`
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 12
+        equipment_id:
+          type: integer
+          format: int64
+          example: 3
+        devolutions_id:
+          type: integer
+          format: int64
+          example: 88
+        condition_status:
+          type: string
+          enum: [good, damaged]
+          example: good
+        quantity:
+          type: integer
+          example: 1
+        damage_type:
+          type: [string, "null"]
+          example: "Microfone sem sinal"
+        damage_notes:
+          type: [string, "null"]
+          maxLength: 255
+          example: "O microfone n.º 2 deixou de emitir sinal."
+        severity:
+          type: [string, "null"]
+          enum: [low, medium, high, null]
+          example: medium
+        damage_photo_url:
+          type: [string, "null"]
+          format: uri
+          maxLength: 255
+          example: "http://localhost:8000/storage/damages/mic2.jpg"
+        created_at:
+          type: [string, "null"]
+          format: date-time
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+
+    Delivery:
+      type: object
+      description: Tabela `deliveries`
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 57
+        reservations_id:
+          type: integer
+          format: int64
+          example: 418
+        staff_id:
+          type: integer
+          format: int64
+          example: 2
+        is_delivered:
+          type: boolean
+          example: false
+        address:
+          type: string
+          example: "Parque Urbano de Ponta Delgada"
+        postal_code:
+          type: string
+          example: "9500-000"
+        city:
+          type: string
+          example: "Ponta Delgada"
+        latitude:
+          type: number
+          format: double
+          example: 37.7412
+        longitude:
+          type: number
+          format: double
+          example: -25.6756
+        scheduled_at:
+          type: string
+          format: date-time
+          example: "2026-12-12T09:00:00Z"
+        completed_at:
+          type: [string, "null"]
+          format: date-time
+          example: null
+        delivery_fee:
+          type: number
+          format: double
+          example: 30.00
+        notes:
+          type: [string, "null"]
+          example: "Entrada pelo portão norte, perto do palco principal."
+        created_at:
+          type: [string, "null"]
+          format: date-time
+        updated_at:
+          type: [string, "null"]
+          format: date-time
