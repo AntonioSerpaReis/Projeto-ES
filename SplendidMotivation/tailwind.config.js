@@ -27,6 +27,7 @@ export default {
                 'text-muted': '#a3a3a3',
                 primary: '#ffffff',
                 'on-primary': '#000000',
+                'chart-4': '#4a4a4a',
             },
             fontFamily: {
                 sans: ['Inter', ...defaultTheme.fontFamily.sans],

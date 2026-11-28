@@ -1,6 +1,6 @@
 <?php
 
+use App\Http\Controllers\Web\Equipamentos\HomeController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
-Route::get('/', fn () => Inertia::render('Publico/Home'))->name('home');
+Route::get('/', HomeController::class)->name('home');
