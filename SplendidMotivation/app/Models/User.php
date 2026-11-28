@@ -45,6 +45,14 @@ class User extends Authenticatable
         ];
     }
 
+    /**
+     * Perfil completo = NIF, telemóvel e Termos aceites (pedido em /completar-perfil).
+     */
+    public function hasCompletedProfile(): bool
+    {
+        return filled($this->nif) && filled($this->phone) && $this->terms_accepted_at !== null;
+    }
+
     public function cartItems(): HasMany
     {
         return $this->hasMany(CartItem::class);

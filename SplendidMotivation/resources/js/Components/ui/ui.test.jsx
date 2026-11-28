@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Button from './Button';
+import Checkbox from './Checkbox';
 import CountBadge from './CountBadge';
 import Input from './Input';
 import Navbar from './Navbar';
@@ -52,6 +53,18 @@ describe('Input', () => {
         expect(field).toHaveAttribute('aria-invalid', 'true');
         expect(screen.getByText('NIF inválido.')).toBeInTheDocument();
         expect(field).toHaveAccessibleDescription('NIF inválido.');
+    });
+});
+
+describe('Checkbox', () => {
+    it('clicar no texto marca a caixa e o erro fica associado', async () => {
+        render(<Checkbox label="Aceito os Termos" error="Obrigatório." />);
+
+        const box = screen.getByRole('checkbox', { name: 'Aceito os Termos' });
+        await userEvent.click(screen.getByText('Aceito os Termos'));
+
+        expect(box).toBeChecked();
+        expect(box).toHaveAccessibleDescription('Obrigatório.');
     });
 });
 

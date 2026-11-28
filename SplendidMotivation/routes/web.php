@@ -6,3 +6,4 @@
 */
 
 require __DIR__.'/web/publico.php';
+require __DIR__.'/web/utilizadores.php';
