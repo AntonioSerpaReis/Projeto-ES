@@ -60,12 +60,12 @@ export default function Navbar({ cartCount = 0, notificationsCount = 0 }) {
 
     return (
         <Disclosure as="header" className="border-b border-border bg-bg">
-            <div className="mx-auto flex max-w-site items-center justify-between gap-6 px-5 py-5 md:px-10 xl:px-20">
+            <div className="mx-auto flex max-w-site items-center justify-between gap-3 px-5 py-5 sm:gap-6 md:px-10 xl:px-20">
                 <Logo href="/" />
 
                 <NavLinks url={url} className="hidden items-center gap-10 lg:flex" />
 
-                <div className="flex items-center gap-5">
+                <div className="flex items-center gap-3 sm:gap-5">
                     {user && (
                         <IconLink href="/notificacoes" label="Notificações" count={notificationsCount}>
                             <BellIcon />
