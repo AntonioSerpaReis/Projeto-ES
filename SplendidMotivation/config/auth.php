@@ -1,5 +1,6 @@
 <?php
 
+use App\Integrations\Auth0\Auth0UserRepository;
 use App\Models\User;
 
 return [
@@ -37,8 +38,17 @@ return [
     */
 
     'guards' => [
+        // Páginas: sessão do Auth0 (Universal Login, rotas /login /logout /callback do SDK).
         'web' => [
-            'driver' => 'session',
+            'driver' => 'auth0.authenticator',
+            'configuration' => 'web',
+            'provider' => 'users',
+        ],
+
+        // API externa: Bearer token (access token) emitido pelo Auth0.
+        'api' => [
+            'driver' => 'auth0.authorizer',
+            'configuration' => 'api',
             'provider' => 'users',
         ],
     ],
@@ -61,15 +71,11 @@ return [
     */
 
     'providers' => [
+        // O SDK do Auth0 valida a sessão/token; o nosso repositório devolve o App\Models\User.
         'users' => [
-            'driver' => 'eloquent',
-            'model' => env('AUTH_MODEL', User::class),
+            'driver' => 'auth0.provider',
+            'repository' => Auth0UserRepository::class,
         ],
-
-        // 'users' => [
-        //     'driver' => 'database',
-        //     'table' => 'users',
-        // ],
     ],
 
     // Sem "passwords" nem "password_timeout": login, registo e recuperação de

@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'auth0' => [
+        // Claim com os papéis, adicionado pela Action Post Login do Auth0.
+        'roles_claim' => env('AUTH0_ROLES_CLAIM', 'https://splendidmotivation.pt/roles'),
+    ],
+
 ];
