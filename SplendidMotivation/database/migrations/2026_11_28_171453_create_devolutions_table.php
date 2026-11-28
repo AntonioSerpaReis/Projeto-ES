@@ -14,10 +14,11 @@ return new class extends Migration
                 ->constrained('users');
             $table->foreignId('rental_id')
                 ->constrained('rentals')
-                ->cascadeOnDelete();
+                ->cascadeOnDelete()
+                ->unique(); // uma devolução por aluguer (hasOne)
             $table->timestamp('returned_at');
             $table->decimal('late_fee', 10, 2)->default(0.00);
-            $table->tinyInteger('deposit_returned')->default(1);
+            $table->boolean('deposit_returned')->default(true);
             $table->decimal('damage_fee', 10, 2)->nullable();
             $table->decimal('deposit_retained_amount', 10, 2)->nullable();
             $table->timestamps();

@@ -14,7 +14,8 @@ return new class extends Migration
                 ->constrained('users');
             $table->foreignId('reservation_id')
                 ->constrained('reservations')
-                ->cascadeOnDelete();
+                ->cascadeOnDelete()
+                ->unique(); // um levantamento por reserva (hasOne)
             $table->timestamp('picked_up_at')->nullable();
             $table->enum('status', ['active', 'returned', 'overdue'])
                 ->nullable()

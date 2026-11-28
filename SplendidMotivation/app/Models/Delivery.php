@@ -31,8 +31,8 @@ class Delivery extends Model
     {
         return [
             'is_delivered' => 'boolean',
-            'latitude' => 'decimal:2',
-            'longitude' => 'decimal:2',
+            'latitude' => 'float',
+            'longitude' => 'float',
             'scheduled_at' => 'datetime',
             'completed_at' => 'datetime',
             'delivery_fee' => 'decimal:2',

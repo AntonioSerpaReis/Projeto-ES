@@ -13,14 +13,15 @@ return new class extends Migration
             $table->foreignId('reservations_id')
                 ->constrained('reservations');
             $table->foreignId('staff_id')
+                ->nullable() // atribuído pelo Admin depois do checkout
                 ->constrained('users');
-            $table->tinyInteger('is_delivered')->default(0);
+            $table->boolean('is_delivered')->default(false);
             $table->text('address');
             $table->string('postal_code', 20);
             $table->string('city');
-            $table->decimal('latitude', 10, 2);
-            $table->decimal('longitude', 10, 2);
-            $table->dateTime('scheduled_at');
+            $table->decimal('latitude', 10, 7);
+            $table->decimal('longitude', 10, 7);
+            $table->dateTime('scheduled_at')->index();
             $table->dateTime('completed_at')->nullable();
             $table->decimal('delivery_fee', 10, 2);
             $table->text('notes')->nullable();

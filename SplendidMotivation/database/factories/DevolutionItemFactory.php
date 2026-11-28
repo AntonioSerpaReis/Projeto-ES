@@ -26,7 +26,7 @@ class DevolutionItemFactory extends Factory
             'damage_type' => $damaged ? fake()->randomElement(['Risco profundo', 'Falta de peça', 'Mau funcionamento']) : null,
             'damage_notes' => $damaged ? fake()->sentence() : null,
             'severity' => $damaged ? fake()->randomElement(['low', 'medium', 'high']) : null,
-            'damage_photo_url' => $damaged ? null : null,
+            'damage_photo_url' => null,
         ];
     }
 }
