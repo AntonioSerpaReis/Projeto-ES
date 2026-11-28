@@ -1,0 +1,673 @@
+openapi: 3.1.0
+info:
+  title: SplendidMotivation Pagamentos API
+  description: |
+    API oficial da plataforma de aluguer de equipamentos Splendid Motivation de carrinho, checkout e pagamentos.
+    Exposta pela Web EAPI, que orquestra diretamente as System APIs (não existe Process API de checkout):
+    - carrinho e criação da reserva → **Reservas API** (`cart_items`, `reservations`, `reservation_items`, `deliveries`), com verificação de stock na **Equipamentos API**;
+    - pagamento, caução e faturas → **Pagamentos API** (`payments`, `bills`), que fala com o Gateway de pagamentos (Stripe / Eupago) e recebe a confirmação por webhook assinado.
+    A Pagamentos API publica `payment.*`; a Reservas API consome `payment.*` e confirma a reserva, publicando `reservation.*`.
+    O `POST /checkout` é o único endpoint que cria reservas (a partir do carrinho).
+  version: 1.1.0
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Servidor de Desenvolvimento (Laravel)
+
+paths:
+  # ==========================================
+  # CARRINHO DE COMPRAS
+  # ==========================================
+  /carrinho:
+    get:
+      summary: Obter Itens do Carrinho
+      description: Retorna os itens de `cart_items` do utilizador autenticado, com as datas, quantidades e o resumo financeiro (subtotal, caução, IVA e total).
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Carrinho retornado com sucesso.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    properties:
+                      total_items:
+                        type: integer
+                        example: 3
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CartItem'
+                  - $ref: '#/components/schemas/FinancialSummary'
+        '401':
+          description: Não autenticado.
+
+    post:
+      summary: Adicionar Item ao Carrinho
+      description: Adiciona um equipamento ao carrinho (`cart_items`) para um intervalo de datas, depois de verificar o stock.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                equipment_id:
+                  type: integer
+                  format: int64
+                  example: 3
+                quantity:
+                  type: integer
+                  minimum: 1
+                  default: 1
+                  example: 1
+                start_date:
+                  type: string
+                  format: date
+                  example: "2026-12-12"
+                end_date:
+                  type: string
+                  format: date
+                  example: "2026-12-15"
+              required:
+                - equipment_id
+                - start_date
+                - end_date
+      responses:
+        '201':
+          description: Equipamento adicionado ao carrinho com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Item adicionado ao carrinho."
+                  cart_item:
+                    $ref: '#/components/schemas/CartItem'
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Erro de validação ou stock indisponível para as datas selecionadas.
+
+  /carrinho/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ID do item no carrinho (`cart_items.id`)
+        schema:
+          type: integer
+          format: int64
+    patch:
+      summary: Atualizar Item do Carrinho
+      description: Altera a quantidade ou as datas de um item do carrinho.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quantity:
+                  type: integer
+                  minimum: 1
+                  example: 2
+                start_date:
+                  type: string
+                  format: date
+                  example: "2026-12-12"
+                end_date:
+                  type: string
+                  format: date
+                  example: "2026-12-16"
+      responses:
+        '200':
+          description: Item atualizado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartItem'
+        '401':
+          description: Não autenticado.
+        '404':
+          description: Item não encontrado no carrinho.
+        '422':
+          description: Erro de validação ou stock indisponível.
+
+    delete:
+      summary: Remover Item do Carrinho
+      description: Remove um registo de `cart_items` do utilizador autenticado.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Item removido com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Item removido do carrinho com sucesso."
+        '401':
+          description: Não autenticado.
+        '404':
+          description: Item não encontrado no carrinho.
+
+  # ==========================================
+  # CHECKOUT E PAGAMENTOS
+  # ==========================================
+  /checkout:
+    get:
+      summary: Obter Resumo do Checkout
+      description: Valida a disponibilidade dos itens do carrinho e retorna o resumo financeiro antes da finalização.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: delivery_method
+          in: query
+          required: false
+          description: Se `delivery`, o resumo inclui a taxa de entrega.
+          schema:
+            type: string
+            enum: [pickup, delivery]
+            default: pickup
+      responses:
+        '200':
+          description: Resumo do checkout calculado com sucesso.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CartItem'
+                  - $ref: '#/components/schemas/FinancialSummary'
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Carrinho vazio ou algum equipamento deixou de ter stock para as datas selecionadas.
+
+    post:
+      summary: Processar Checkout (Criar Reserva)
+      description: |
+        Converte o carrinho numa reserva: cria `reservations` (status `pending`), um `reservation_items` por item do carrinho
+        (com o `price_per_day` atual), o registo em `deliveries` quando `delivery_method = delivery` (com um membro do Staff atribuído automaticamente)
+        e esvazia o carrinho. A reserva `pending` funciona como bloqueio de stock durante 15 min. Atualiza o NIF e o telefone na Utilizadores API, se enviados. Publica `reservation.created`.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                contact_details:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                      maxLength: 255
+                      example: "João Silva"
+                    email:
+                      type: string
+                      format: email
+                      example: "joao.silva@exemplo.pt"
+                    phone:
+                      type: string
+                      maxLength: 20
+                      example: "+351912345678"
+                    nif:
+                      type: string
+                      maxLength: 20
+                      example: "123456789"
+                  required:
+                    - name
+                    - email
+                    - phone
+                    - nif
+                delivery_method:
+                  type: string
+                  enum: [pickup, delivery]
+                  description: "`reservations.delivery_method`"
+                  example: pickup
+                pickup_datetime:
+                  type: [string, "null"]
+                  format: date-time
+                  description: Obrigatório quando `delivery_method = pickup` (`reservations.pickup_datetime`)
+                  example: "2026-12-12T10:00:00Z"
+                delivery:
+                  oneOf:
+                    - type: "null"
+                    - $ref: '#/components/schemas/DeliveryInput'
+                  description: Obrigatório quando `delivery_method = delivery`
+                payment_method:
+                  type: string
+                  enum: [mbway, reference, credit_card]
+                  description: "`payments.payment_method`"
+                  example: credit_card
+                terms_accepted:
+                  type: boolean
+                  description: Apenas validado; tem de ser `true`.
+                  example: true
+                deposit_authorized:
+                  type: boolean
+                  description: Apenas validado; tem de ser `true`.
+                  example: true
+              required:
+                - contact_details
+                - delivery_method
+                - payment_method
+                - terms_accepted
+                - deposit_authorized
+      responses:
+        '201':
+          description: Reserva criada; segue-se o pagamento.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Reserva criada com sucesso. Prossiga para o pagamento."
+                  reservation:
+                    $ref: '#/components/schemas/Reservation'
+                  financial_summary:
+                    $ref: '#/components/schemas/FinancialSummary'
+                  next_step:
+                    type: string
+                    example: "payment"
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Carrinho vazio, stock indisponível, dados de entrega/levantamento em falta ou termos não aceites.
+
+  /checkout/pagamento:
+    post:
+      summary: Processar Pagamento e Caução
+      description: |
+        Comunica com o gateway de pagamentos externo e regista em `payments` o pagamento do aluguer (`type = payment`)
+        e a caução (`type = deposit`). Os dados do cartão nunca chegam ao servidor: o frontend envia apenas o token
+        gerado pelo gateway (conformidade PCI-DSS). Com sucesso, a reserva passa a `confirmed`, é emitida a fatura (`bills`)
+        e a Pagamentos API publica `payment.confirmed`; a Reservas API consome-o e publica `reservation.confirmed`.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reservations_id:
+                  type: integer
+                  format: int64
+                  example: 424
+                payment_method:
+                  type: string
+                  enum: [mbway, reference, credit_card]
+                  example: credit_card
+                card_token:
+                  type: [string, "null"]
+                  description: Token do cartão gerado pelo gateway. Obrigatório para `credit_card`.
+                  example: "tok_1PqXyZ2eZvKYlo2C"
+                mbway_phone:
+                  type: [string, "null"]
+                  maxLength: 20
+                  description: Obrigatório para `mbway`.
+                  example: "+351912345678"
+              required:
+                - reservations_id
+                - payment_method
+      responses:
+        '200':
+          description: Pagamento processado (ou referência Multibanco gerada, com estado `pending`).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Pagamento processado com sucesso."
+                  payments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Payment'
+                  multibanco:
+                    type: [object, "null"]
+                    description: Só para `payment_method = reference`.
+                    properties:
+                      entity:
+                        type: string
+                        example: "12345"
+                      reference:
+                        type: string
+                        example: "123 456 789"
+                      amount:
+                        type: number
+                        format: double
+                        example: 2643.15
+        '401':
+          description: Não autenticado.
+        '402':
+          description: Pagamento recusado pelo gateway (`payments.status = failed`).
+        '404':
+          description: Reserva não encontrada.
+        '422':
+          description: Erro de validação ou reserva já paga/cancelada.
+
+  /checkout/sucesso/{id}:
+    get:
+      summary: Obter Comprovativo de Reserva Confirmada
+      description: Retorna os dados da reserva paga para o ecrã de confirmação (referência, período, método de pagamento, caução e total pago).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID único da reserva (`reservations.id`)
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Detalhes de confirmação obtidos com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order_reference:
+                    type: string
+                    example: "#0418"
+                  status_message:
+                    type: string
+                    example: "Enviámos o recibo e os detalhes da reserva para joao.silva@exemplo.pt."
+                  start_date:
+                    type: string
+                    format: date
+                    example: "2026-12-12"
+                  end_date:
+                    type: string
+                    format: date
+                    example: "2026-12-15"
+                  payment_method:
+                    type: string
+                    enum: [mbway, reference, credit_card]
+                    example: credit_card
+                  deposit_amount:
+                    type: number
+                    format: double
+                    example: 300.00
+                  total_paid:
+                    type: number
+                    format: double
+                    example: 2643.15
+                  reservation:
+                    $ref: '#/components/schemas/Reservation'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (a reserva pertence a outro utilizador).
+        '404':
+          description: Reserva não encontrada.
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    FinancialSummary:
+      type: object
+      properties:
+        subtotal:
+          type: number
+          format: double
+          description: Soma de price_per_day × quantity × n.º de dias
+          example: 1905.00
+        delivery_fee:
+          type: number
+          format: double
+          example: 0.00
+        deposit_amount:
+          type: number
+          format: double
+          description: Soma de security_deposit × quantity (não sujeita a IVA)
+          example: 300.00
+        tax_rate:
+          type: number
+          format: double
+          example: 23.00
+        vat_amount:
+          type: number
+          format: double
+          example: 438.15
+        total_amount:
+          type: number
+          format: double
+          example: 2643.15
+
+    CartItem:
+      type: object
+      description: Tabela `cart_items` (com dados do equipamento)
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 10
+        user_id:
+          type: integer
+          format: int64
+          example: 5
+        equipment_id:
+          type: integer
+          format: int64
+          example: 3
+        equipment_name:
+          type: string
+          readOnly: true
+          example: "Coluna Line Array 2000W"
+        quantity:
+          type: integer
+          example: 1
+        daily_rate:
+          type: number
+          format: double
+          readOnly: true
+          example: 120.00
+        security_deposit:
+          type: number
+          format: double
+          readOnly: true
+          example: 300.00
+        start_date:
+          type: string
+          format: date
+          example: "2026-12-12"
+        end_date:
+          type: string
+          format: date
+          example: "2026-12-15"
+        created_at:
+          type: [string, "null"]
+          format: date-time
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+
+    DeliveryInput:
+      type: object
+      description: Dados de entrega (colunas de `deliveries`)
+      properties:
+        address:
+          type: string
+          example: "Parque Urbano de Ponta Delgada"
+        postal_code:
+          type: string
+          maxLength: 20
+          example: "9500-000"
+        city:
+          type: string
+          maxLength: 255
+          example: "Ponta Delgada"
+        latitude:
+          type: number
+          format: double
+          example: 37.7412
+        longitude:
+          type: number
+          format: double
+          example: -25.6756
+        scheduled_at:
+          type: string
+          format: date-time
+          example: "2026-12-12T09:00:00Z"
+        notes:
+          type: [string, "null"]
+          example: "Entrada pelo portão norte."
+      required:
+        - address
+        - postal_code
+        - city
+        - latitude
+        - longitude
+        - scheduled_at
+
+    Reservation:
+      type: object
+      description: Tabela `reservations`
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 418
+        reference:
+          type: string
+          readOnly: true
+          description: Gerada a partir do id
+          example: "#0418"
+        user_id:
+          type: integer
+          format: int64
+          example: 5
+        total_amount:
+          type: number
+          format: double
+          example: 2643.15
+        status:
+          type: [string, "null"]
+          enum: [pending, confirmed, cancelled, completed, null]
+          example: pending
+        delivery_method:
+          type: string
+          enum: [pickup, delivery]
+          example: pickup
+        pickup_datetime:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-12-12T10:00:00Z"
+        delivery_address:
+          type: [string, "null"]
+          example: null
+        created_at:
+          type: [string, "null"]
+          format: date-time
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReservationItem'
+
+    ReservationItem:
+      type: object
+      description: Tabela `reservation_items`
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 10
+        reservation_id:
+          type: integer
+          format: int64
+          example: 418
+        equipment_id:
+          type: integer
+          format: int64
+          example: 3
+        quantity:
+          type: integer
+          example: 1
+        price_per_day:
+          type: number
+          format: double
+          example: 150.00
+        start_date:
+          type: string
+          format: date
+          example: "2026-12-12"
+        end_date:
+          type: string
+          format: date
+          example: "2026-12-15"
+
+    Payment:
+      type: object
+      description: Tabela `payments`
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 502
+        reservations_id:
+          type: integer
+          format: int64
+          example: 424
+        type:
+          type: string
+          enum: [payment, deposit, refund]
+          example: payment
+        amount:
+          type: number
+          format: double
+          example: 2343.15
+        status:
+          type: string
+          enum: [pending, completed, failed, refunded]
+          example: completed
+        payment_method:
+          type: string
+          enum: [mbway, reference, credit_card]
+          example: credit_card
+        transaction_reference:
+          type: [string, "null"]
+          maxLength: 255
+          example: "TXN-99887766"
+        created_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-11-16T10:05:00Z"
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-11-16T10:05:00Z"

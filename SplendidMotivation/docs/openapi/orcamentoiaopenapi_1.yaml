@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  title: SplendidMotivation Orcamento IA API
+  description: |
+    API oficial da plataforma de aluguer de equipamentos Splendid Motivation de orçamentos.
+    Exposta pela Web EAPI e servida pelo **Chatbot IA (Assistente de Orçamento)** (Process API), que usa a **IA API**
+    (adaptador do LLM com guardrails, não guarda dados), a **Equipamentos API** (catálogo e stock) e a **Reservas API** (carrinho).
+    No site a conversa decorre em tempo real pelo WebSocket da Web EAPI; este endpoint REST é o contrato equivalente.
+    A base de dados não tem tabela de conversas, por isso o assistente é stateless: o frontend envia o histórico da conversa
+    em cada pedido. As recomendações usam apenas equipamentos reais da tabela `equipment`, e o pacote é adicionado a `cart_items`.
+  version: 1.1.0
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Servidor de Desenvolvimento (Laravel)
+
+paths:
+  /assistente-ia/conversas:
+    post:
+      summary: Enviar Mensagem para o Assistente de IA
+      description: Envia a descrição do evento (e o histórico da conversa) ao assistente, que devolve uma recomendação de equipamentos do catálogo com preços estimados e disponibilidade verificada para as datas indicadas.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+                  maxLength: 2000
+                  description: Texto enviado pelo utilizador
+                  example: "É um concerto ao ar livre para cerca de 300 pessoas em Ponta Delgada, dia 12 de dezembro, das 18h às 24h."
+                history:
+                  type: array
+                  description: Mensagens anteriores da conversa (vazio para iniciar uma nova)
+                  maxItems: 20
+                  items:
+                    $ref: '#/components/schemas/ChatMessage'
+                start_date:
+                  type: [string, "null"]
+                  format: date
+                  description: Opcional; se omitido, o assistente tenta extrair a data da mensagem.
+                  example: "2026-12-12"
+                end_date:
+                  type: [string, "null"]
+                  format: date
+                  example: "2026-12-12"
+              required:
+                - message
+      responses:
+        '200':
+          description: Resposta e recomendação da IA geradas com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ai_response_message:
+                    type: string
+                    example: "Com base nisso, recomendo este conjunto. Está tudo disponível a 12 de dezembro:"
+                  suggested_package:
+                    oneOf:
+                      - type: "null"
+                      - $ref: '#/components/schemas/SuggestedPackage'
+                    description: "`null` enquanto o assistente ainda precisa de mais informação."
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Erro de validação nos dados enviados.
+        '503':
+          description: Serviço externo de IA indisponível.
+
+  /assistente-ia/adicionar-carrinho:
+    post:
+      summary: Adicionar Pacote Recomendado pela IA ao Carrinho
+      description: Cria um registo em `cart_items` por cada equipamento do pacote, depois de voltar a verificar o stock para as datas.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                package_items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    properties:
+                      equipment_id:
+                        type: integer
+                        format: int64
+                        example: 3
+                      quantity:
+                        type: integer
+                        minimum: 1
+                        example: 4
+                      start_date:
+                        type: string
+                        format: date
+                        example: "2026-12-12"
+                      end_date:
+                        type: string
+                        format: date
+                        example: "2026-12-12"
+                    required:
+                      - equipment_id
+                      - quantity
+                      - start_date
+                      - end_date
+              required:
+                - package_items
+      responses:
+        '201':
+          description: Pacote adicionado ao carrinho com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Pacote adicionado ao carrinho com sucesso."
+                  cart_total_items:
+                    type: integer
+                    example: 10
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Erro de validação ou stock indisponível para algum dos itens sugeridos.
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ChatMessage:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+          example: user
+        content:
+          type: string
+          example: "Preciso de som e luz para um concerto."
+      required:
+        - role
+        - content
+
+    SuggestedPackage:
+      type: object
+      properties:
+        tags:
+          type: array
+          items:
+            type: string
+          example: ["Concerto", "300 pessoas", "Exterior", "12 dez", "6 horas"]
+        start_date:
+          type: string
+          format: date
+          example: "2026-12-12"
+        end_date:
+          type: string
+          format: date
+          example: "2026-12-12"
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SuggestedItem'
+        subtotal_estimated:
+          type: number
+          format: double
+          example: 1265.00
+        deposit_estimated:
+          type: number
+          format: double
+          description: Soma de `security_deposit × quantity`
+          example: 1200.00
+        vat_23:
+          type: number
+          format: double
+          example: 290.95
+        total_estimated:
+          type: number
+          format: double
+          example: 1555.95
+
+    SuggestedItem:
+      type: object
+      properties:
+        equipment_id:
+          type: integer
+          format: int64
+          example: 3
+        equipment_name:
+          type: string
+          example: "Coluna Line Array 2000W"
+        quantity:
+          type: integer
+          example: 4
+        daily_rate:
+          type: number
+          format: double
+          description: "`equipment.daily_rate`"
+          example: 120.00
+        line_total:
+          type: number
+          format: double
+          description: daily_rate × quantity × n.º de dias
+          example: 480.00
+        available:
+          type: boolean
+          example: true

@@ -1,0 +1,455 @@
+openapi: 3.1.0
+info:
+  title: SplendidMotivation Auth&Notificacoes API
+  description: |
+    API oficial da plataforma de aluguer de equipamentos Splendid Motivation de autenticação e notificações.
+    Exposta pela Web EAPI e servida pelo **microserviço de Autenticação e Notificações** (schema de BD próprio):
+    a **API Autenticação e Notificações** (Process) usa a **Utilizadores API** (`users`) e a **Notificações API** (`notifications`, envio de email).
+    O **Alertar Utilizador** consome os eventos da fila e cria as notificações; a Notificações API publica `notification.created`,
+    que a Web EAPI envia ao browser por WebSocket.
+  version: 1.1.0
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Servidor de Desenvolvimento (Laravel)
+
+paths:
+  /auth/login:
+    post:
+      summary: Autenticação de Utilizador
+      description: Efetua o login do utilizador e retorna um token de acesso Bearer. Com `remember_me = true`, a sessão é lembrada (`users.remember_token`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                  example: "nome@exemplo.pt"
+                password:
+                  type: string
+                  format: password
+                  example: "password123"
+                remember_me:
+                  type: boolean
+                  default: false
+                  example: false
+              required:
+                - email
+                - password
+      responses:
+        '200':
+          description: Login efetuado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Credenciais inválidas.
+        '403':
+          description: Conta desativada (`users.deleted_at` preenchido).
+        '422':
+          description: Erro de validação.
+
+  /auth/register:
+    post:
+      summary: Registar Nova Conta
+      description: Permite a um visitante criar uma conta (`users.role = user`), com validação dos termos e condições. Publica `user.registered`. Retorna o utilizador criado e o token de acesso para autenticação imediata.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                  example: "João Silva"
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                  example: "joao.silva@exemplo.pt"
+                phone:
+                  type: [string, "null"]
+                  maxLength: 20
+                  example: "+351912345678"
+                nif:
+                  type: [string, "null"]
+                  maxLength: 20
+                  example: "123456789"
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  example: "Secret123!"
+                password_confirmation:
+                  type: string
+                  format: password
+                  example: "Secret123!"
+                terms_accepted:
+                  type: boolean
+                  description: Apenas validado (não é guardado na base de dados); tem de ser `true`.
+                  example: true
+              required:
+                - name
+                - email
+                - password
+                - password_confirmation
+                - terms_accepted
+      responses:
+        '201':
+          description: Conta criada com sucesso e utilizador autenticado.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AuthResponse'
+                  - type: object
+                    properties:
+                      message:
+                        type: string
+                        example: "Conta criada com sucesso."
+        '422':
+          description: Erro de validação (ex. email, NIF ou telefone já registados, password fraca, passwords não coincidentes ou termos não aceites).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /auth/logout:
+    post:
+      summary: Terminar Sessão
+      description: Revoga o token de acesso atual.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Sessão terminada com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '401':
+          description: Não autenticado.
+
+  /auth/forgot-password:
+    post:
+      summary: Solicitar Recuperação de Password
+      description: Gera um token de recuperação (guardado em `users.password_reset_tokens`) e envia-o por email num link seguro (válido por 30 minutos).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: "nome@exemplo.pt"
+              required:
+                - email
+      responses:
+        '200':
+          description: Link de recuperação enviado (ou simulado por razões de segurança).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Se o email estiver registado, receberá um link de recuperação em breve."
+        '422':
+          description: Erro de validação (ex. formato de email inválido).
+
+  /auth/reset-password:
+    post:
+      summary: Redefinir Nova Password
+      description: Atualiza `users.password` usando o token de recuperação recebido por email e invalida o token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  example: "a3f9c1e7b2d84f0e9c6a"
+                email:
+                  type: string
+                  format: email
+                  example: "nome@exemplo.pt"
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  example: "Password123"
+                password_confirmation:
+                  type: string
+                  format: password
+                  example: "Password123"
+              required:
+                - token
+                - email
+                - password
+                - password_confirmation
+      responses:
+        '200':
+          description: Password alterada com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Password redefinida com sucesso. Já pode iniciar sessão."
+        '422':
+          description: Token inválido/expirado (mais de 30 minutos) ou password que não cumpre os requisitos.
+
+  /notificacoes:
+    get:
+      summary: Listar Notificações do Utilizador
+      description: |
+        Retorna as notificações (`notifications`) do utilizador autenticado (`users_id`).
+        Clientes recebem os tipos `reservation`, `reminder`, `deposit` e `catalog`; o Staff recebe também `delivery` e `pickup`.
+        As novas notificações chegam também em tempo real pelo WebSocket da Web EAPI (evento `notification.created`).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: type
+          in: query
+          required: false
+          description: Filtrar por tipo (`notifications.type`)
+          schema:
+            type: string
+            enum: [reservation, reminder, deposit, catalog, delivery, pickup]
+        - name: is_read
+          in: query
+          required: false
+          description: Filtrar por estado de leitura (`false` = só não lidas)
+          schema:
+            type: boolean
+            example: false
+      responses:
+        '200':
+          description: Lista de notificações obtida com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  unread_count:
+                    type: integer
+                    example: 2
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+        '401':
+          description: Não autenticado.
+
+  /notificacoes/{id}/ler:
+    patch:
+      summary: Marcar Notificação como Lida
+      description: Define `is_read = 1` numa notificação do utilizador autenticado.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID da notificação (`notifications.id`)
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Notificação atualizada com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: A notificação pertence a outro utilizador.
+        '404':
+          description: Notificação não encontrada.
+
+  /notificacoes/ler-todas:
+    post:
+      summary: Marcar Todas as Notificações como Lidas
+      description: Define `is_read = 1` em todas as notificações por ler do utilizador autenticado.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Todas as notificações foram marcadas como lidas.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Todas as notificações foram marcadas como lidas."
+                  updated_count:
+                    type: integer
+                    example: 2
+        '401':
+          description: Não autenticado.
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Message:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Operação concluída com sucesso."
+
+    ValidationError:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "O email fornecido já se encontra registado."
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        token_type:
+          type: string
+          example: "Bearer"
+        user:
+          $ref: '#/components/schemas/User'
+
+    User:
+      type: object
+      description: Tabela `users` (nunca expõe `password`, `password_reset_tokens` nem `remember_token`)
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: "João Silva"
+        email:
+          type: string
+          format: email
+          example: "joao.silva@exemplo.pt"
+        role:
+          type: string
+          enum: [admin, staff, user]
+          example: user
+        nif:
+          type: [string, "null"]
+          maxLength: 20
+          example: "123456789"
+        address:
+          type: [string, "null"]
+          example: "Rua Exemplo 12, 2.º Esq."
+        phone:
+          type: [string, "null"]
+          maxLength: 20
+          example: "+351912345678"
+        avatar_url:
+          type: [string, "null"]
+          format: uri
+          maxLength: 255
+          example: "http://localhost:8000/storage/avatars/1.jpg"
+        postal_code:
+          type: [string, "null"]
+          maxLength: 20
+          example: "9500-000"
+        city:
+          type: [string, "null"]
+          example: "Ponta Delgada"
+        country:
+          type: [string, "null"]
+          example: "Portugal"
+        notify_reservations:
+          type: boolean
+          example: true
+        notify_reminders:
+          type: boolean
+          example: true
+        notify_promotions:
+          type: boolean
+          example: false
+        email_verified_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-01-10T10:05:00Z"
+        created_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-01-10T10:00:00Z"
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-01-10T10:00:00Z"
+
+    Notification:
+      type: object
+      description: Tabela `notifications`
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 412
+        users_id:
+          type: integer
+          format: int64
+          example: 2
+        reservations_id:
+          type: [integer, "null"]
+          format: int64
+          example: 433
+        type:
+          type: string
+          enum: [reservation, reminder, deposit, catalog, delivery, pickup]
+          example: delivery
+        title:
+          type: string
+          maxLength: 255
+          example: "Nova entrega atribuída"
+        message:
+          type: string
+          example: "Entrega #0433 · Ana Ribeiro · 12 dez, 16:00 · Fajã de Baixo."
+        is_read:
+          type: boolean
+          example: false
+        created_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-12-10T10:30:00Z"
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2026-12-10T10:30:00Z"

@@ -1,0 +1,280 @@
+# Splendid Motivation — Projeto ES (Grupo 4)
+
+Plataforma web B2B de aluguer e gestão de equipamentos audiovisuais (som, iluminação, LED walls, mobiliário, decoração) da Splendid Motivation, Ponta Delgada. Fase 3 do Projeto de Engenharia de Software: implementação.
+
+Esta pasta (`SplendidMotivation/`) é a aplicação. O repositório Git é a pasta de cima (`Projeto-ES/`).
+
+Fonte de verdade, por esta ordem:
+1. Contratos OpenAPI em `docs/openapi/` (rotas da API, nomes de campos, códigos HTTP)
+2. Solution Design Document (SDD) da Fase 2
+3. Mockup Figma (UI) e diagrama de arquitetura Figma
+
+Se o código e um contrato divergirem, pergunta antes de mudar o contrato. Se mudares um contrato, atualiza o `.yaml` no mesmo commit.
+
+## Stack (uma só aplicação Laravel)
+
+| Peça | Tecnologia |
+| --- | --- |
+| Aplicação | Laravel 12 (PHP 8.4), monólito modular por domínio |
+| Frontend | React 18 + Inertia 2 dentro do Laravel (`resources/js`), Tailwind CSS, Ziggy (`route()` no React) |
+| Autenticação | Auth0 com o SDK oficial `auth0/login` (sessão para as páginas, Bearer token para chamadas externas à API) |
+| Base de dados | MySQL 8 (Docker Compose) — não usar SQLite |
+| Eventos | RabbitMQ (Docker Compose), vhost `splendid`, exchange `splendid.events` do tipo topic |
+| Filas internas | Laravel Queues |
+| Tempo real | Laravel Reverb (WebSocket) + Laravel Echo no React |
+| Ficheiros | `spatie/laravel-medialibrary` no disco `s3` (MinIO em local, AWS S3 em produção) |
+| Filtros do catálogo | `spatie/laravel-query-builder` |
+| Calendário | FullCalendar (`@fullcalendar/react`) |
+| Pagamentos | Stripe através do Laravel Cashier (test mode); Eupago depois, atrás da mesma interface |
+| Email | Mailpit em local, Amazon SES em produção |
+| Mapas | Leaflet + OpenStreetMap, Nominatim (geocoding), OpenRouteService (rotas) |
+| IA | LLM via `app/Integrations/Llm` (chave só no servidor) |
+| Testes | PHPUnit (backend), Vitest + Testing Library (componentes React), Playwright (E2E e comparação visual) |
+| Desenvolvimento | Docker Compose próprio (`docker-compose.yml` + `infra/docker/`) — não usamos Sail |
+| Deploy | Imagem Docker + Kubernetes (Kustomize em `k8s/`) |
+
+Não usamos: Breeze (login próprio), Sanctum para login, Bref/`serverless.yml` (o deploy é Docker + Kubernetes), SQLite.
+
+## Instalação de dependências: tens autorização
+
+Podes instalar sozinho tudo o que precisares para cumprir a tarefa, sem pedir autorização:
+- packages Composer e npm, serviços novos no `docker-compose.yml`, extensões PHP no `infra/docker/php/Dockerfile`, ferramentas de teste, browsers do Playwright, `php artisan install:*`, `vendor:publish`.
+
+Regras:
+- Usa versões estáveis e compatíveis com Laravel 12, React 18 e PHP 8.4. Prefere packages oficiais do Laravel ou da Spatie quando existirem.
+- Corre os comandos dentro dos contentores (`docker compose exec app composer require ...`, `docker compose exec vite npm install ...`) para as versões baterem com o ambiente.
+- Cada variável nova vai para o `.env.example` (com valor de exemplo, nunca segredos reais).
+- No fim da tarefa, lista o que instalaste e porquê.
+- Só perguntas antes de: trocar uma tecnologia da tabela da Stack, remover um package que outra parte do código usa, ou algo que custe dinheiro.
+- Se a instalação exigir algo fora do projeto que não consegues fazer (Docker Desktop, contas Auth0/Stripe/Figma), para e diz-me exatamente o que tenho de fazer.
+
+## Ambiente de desenvolvimento
+
+- Windows com Docker Desktop. **Uma só app Laravel nesta pasta**: não existem nem se criam pastas `backend/`, `frontend/` ou `auth-notificacoes/`.
+- `docker-compose.yml` (nesta pasta) com os serviços:
+
+| Serviço | O que é | Portas |
+| --- | --- | --- |
+| `app` | Esta app Laravel (PHP 8.4, `infra/docker/php/Dockerfile`), código por bind mount de `.`, `vendor/` num volume | 8000 |
+| `vite` | Node 22 a correr `npm run dev` desta mesma pasta (Inertia + React), `node_modules/` num volume, polling ativo | 5173 |
+| `queue` | Mesma imagem da `app`, corre `php artisan queue:work` (e mais tarde o consumidor do RabbitMQ) | — |
+| `mysql` | MySQL 8.4, uma base `splendid` | 3307 no host (3306 no Docker); testes em `splendid_testing` |
+| `rabbitmq` | RabbitMQ 4 com painel, vhost `splendid`, exchange `splendid.events` | 5672 / 15672 |
+| `mailpit` | Caixa de email falsa | 1025 / 8025 |
+| `adminer` | Interface web do MySQL, só para desenvolvimento (servidor `mysql`, credenciais `DB_USERNAME`/`DB_PASSWORD`) | 8081 |
+| `minio` (+ `minio-init`) | Object storage compatível com S3, bucket `splendid` (imagem `pgsty/minio`: a oficial deixou de ser publicada) | 9000 / 9001 |
+| `playwright` | Perfil `e2e`, só a pedido (`docker compose run --rm playwright`); versão da imagem = `@playwright/test` | — |
+| `reverb` | WebSocket (entra na Fase 6) | 8080 |
+
+- `infra/docker/` guarda só a configuração dos contentores (Dockerfiles, scripts de arranque do MySQL e do RabbitMQ). Não é código da aplicação.
+
+```bash
+docker compose up -d --build                         # arrancar
+docker compose ps                                    # estado dos serviços
+docker compose exec app php artisan migrate --seed   # base de dados
+docker compose exec app php artisan test             # testes backend
+docker compose exec app ./vendor/bin/pint --test     # formatação PHP
+docker compose exec vite npm run lint                # lint JS (configurar ESLint na Fase 0)
+docker compose exec vite npm run test -- --run       # Vitest
+docker compose exec vite npm run build               # build de produção
+docker compose run --rm playwright                    # E2E e comparação visual (Playwright em contentor)
+stripe listen --forward-to localhost:8000/stripe/webhook   # webhooks do Stripe/Cashier em local
+```
+
+## Estrutura (estrutura base do Laravel + subpastas por domínio)
+
+Usamos as pastas normais do Laravel. A separação por domínio faz-se com uma subpasta (e namespace) por domínio dentro de cada pasta base. Domínios: `Equipamentos`, `Reservas`, `Pagamentos`, `Logistica`, `Relatorios`, `Orcamento` (IA), `Utilizadores`, `Notificacoes`.
+
+```
+app/
+  Http/
+    Controllers/Web/<Dominio>/       controllers Inertia (devolvem páginas)
+    Controllers/Api/V1/<Dominio>/    controllers JSON que implementam os contratos OpenAPI
+    Requests/<Dominio>/              Form Requests (validação)
+    Resources/<Dominio>/             API Resources (formato do OpenAPI)
+    Middleware/                      HandleInertiaRequests, EnsureRole
+  Models/                            Eloquent (Equipment, Category, Reservation, ...)
+  Services/<Dominio>/                lógica de negócio (Process APIs) — usada pelos controllers Web e Api
+  Contracts/                         interfaces de integrações externas (PaymentGateway, RouteProvider, LlmClient)
+  Integrations/<Fornecedor>/         implementações (Stripe/Cashier, OpenRouteService, Llm, Auth0Management)
+  Events/<Dominio>/  Listeners/<Dominio>/  Jobs/<Dominio>/
+  Policies/
+database/migrations/  database/factories/  database/seeders/
+routes/
+  web.php                            só faz require de routes/web/<dominio>.php
+  api.php                            prefixo /api/v1, require de routes/api/<dominio>.php
+  channels.php                       canais privados do Reverb
+resources/js/
+  Pages/<Area>/                      Publico, Cliente, Staff, Admin (uma página por ecrã do Figma)
+  Layouts/                           PublicLayout, AppLayout (navbar com carrinho e avatar), AdminLayout, StaffLayout
+  Components/ui/                     componentes base tirados do frame Componentes do Figma
+  Components/<Dominio>/              componentes de domínio (EquipmentCard, CartSummary, ...)
+  lib/                               cliente axios, helpers de datas e preços
+tests/Feature/<Dominio>/  tests/Unit/<Dominio>/  tests/e2e/ (Playwright)
+docs/openapi/                        os 8 contratos
+k8s/                                 manifests Kubernetes (base + overlays)
+```
+
+- Mantém os ficheiros base do Laravel (`bootstrap/app.php`, `config/`, `User` model…) e altera só o necessário.
+- Cria classes com `php artisan make:...` dentro do contentor `app` (ex.: `docker compose exec app php artisan make:controller Api/V1/Equipamentos/CatalogoController --api`).
+- Middlewares, aliases (`role`) e exceções registam-se em `bootstrap/app.php`.
+
+### Páginas (Inertia) e API (JSON)
+
+- **Páginas:** cada ecrã do Figma é uma página Inertia, renderizada por um controller `Web/<Dominio>` que passa os dados iniciais como props.
+- **API `/api/v1`:** implementa os contratos OpenAPI. O React usa-a por axios para as partes dinâmicas (filtros do catálogo, carrinho, disponibilidade por datas, chatbot, notificações). Os pedidos do browser autenticam-se pela sessão do Auth0; pedidos externos usam Bearer token do Auth0.
+- Os dois tipos de controller chamam os mesmos `Services`; nunca dupliques lógica de negócio.
+
+## Arquitetura (regras a respeitar)
+
+- **API-led dentro do monólito:** Controllers (Experience) finos → `Services/<Dominio>` (Process) → Models do domínio e `Integrations` (System).
+- **Cada domínio só lê e escreve as suas tabelas.** Para dados de outro domínio, chama o Service desse domínio ou reage a um evento. Nada de joins entre domínios.
+- **Integrações externas isoladas:** cada serviço externo fica atrás de uma interface em `app/Contracts`, ligada no `AppServiceProvider`, para poder trocar de fornecedor e fazer mock nos testes.
+- **Event-driven:** efeitos assíncronos (notificações, emails, inventário) vão por eventos no RabbitMQ, nunca por chamadas diretas.
+  - Eventos: `user.*`, `reservation.*`, `payment.*`, `delivery.*`, `equipment.damaged`, `schedule.*`, `notification.created`
+  - Payload: `{ "id": uuid, "type": "reservation.confirmed", "occurred_at": ISO8601, "data": {...} }`
+  - Consumidores idempotentes (guardam o `id` dos eventos já processados). O consumidor "Alertar Utilizador" vive em `Listeners/Notificacoes`.
+  - Scheduler (`routes/console.php`) a cada 10 minutos publica `schedule.*` (devolução a vencer, véspera de entrega).
+- **Disponibilidade:** a falha dos mapas ou da IA nunca pode partir o catálogo nem o checkout (degradar com mensagem).
+
+## Autenticação e autorização (Auth0)
+
+- Login, registo, logout e recuperação de password são feitos pelo **Auth0 Universal Login** através do `auth0/login`. Remove o Breeze: `routes/auth.php`, `Controllers/Auth`, `Requests/Auth`, `Pages/Auth`, `tests/Feature/Auth`. **Não guardamos passwords.**
+- Rotas: `/login` e `/logout` e `/callback` do SDK. O botão "Criar conta" abre o Universal Login com `screen_hint=signup`.
+- A tabela `users` tem `auth0_id` (único) e `role` (`admin`, `staff`, `user`); sem coluna `password`. É a chave estrangeira das outras tabelas.
+- No login, o utilizador local é criado ou atualizado (nome, email, papel) a partir do token; na criação publica `user.registered`. Se faltar NIF, telefone ou aceitação dos termos, redireciona para `/completar-perfil`.
+- Papéis vêm do claim `https://splendidmotivation.pt/roles` (Auth0 Action Post Login); sem papel = `user`. Middleware `role:admin`, `role:staff,admin`.
+- O utilizador autenticado e o papel são partilhados com o React pelo `HandleInertiaRequests` (`auth.user`).
+- Mudar o papel de um utilizador (Admin) faz-se pela Auth0 Management API (aplicação Machine-to-Machine) em `Integrations/Auth0Management`.
+- Respostas da API: 401 sem sessão/token, 403 papel insuficiente ou recurso de outro utilizador. Nas páginas: redirecionar para login ou mostrar página 403.
+
+## Regras de negócio críticas
+
+- **Total do aluguer** = `daily_rate × dias × quantidade`, calculado sempre no servidor. `reservation_items` guarda o preço diário do momento.
+- **Anti double-booking:** a criação de reserva corre numa transação com `SELECT ... FOR UPDATE`; há conflito quando `start_date < fim_pedido AND end_date > inicio_pedido` e a soma das quantidades ultrapassa `stock_total` menos as manutenções. Mantém um teste de concorrência.
+- **Bloqueio de checkout:** reserva `pending` com `expires_at` = +15 min; job agendado liberta as expiradas.
+- **Estados da reserva:** `pending` → `confirmed` → `in_progress` → `completed`, ou `cancelled`.
+- **Equipamentos:** DELETE só desativa (`is_active = 0`). Categoria com equipamentos → 409.
+- **Pagamentos (Cashier/Stripe):** o cartão nunca passa pelo nosso servidor (PCI-DSS). Webhooks com assinatura validada. Caução cativada no checkout (captura manual); acerto final com 3 cenários: libertação total, captura parcial, ou captura total + cobrança do excedente.
+- **RGPD:** a morada de entrega só é visível ao Staff atribuído. Nunca se enviam dados pessoais ao LLM.
+- **IA:** só recomenda equipamentos que existem e estão disponíveis (tool calling sobre a BD); a disponibilidade volta a ser validada antes de adicionar ao carrinho.
+
+## Convenções de código
+
+- **Idioma:** textos da interface, mensagens de erro e notificações em **português de Portugal** (`APP_LOCALE=pt_PT`, ficheiros em `lang/pt_PT`). Nomes de código (classes, variáveis, colunas) em inglês, como nas tabelas do SDD (`equipment`, `reservations`, `daily_rate`). Rotas da API como no OpenAPI (`/catalogo`, `/notificacoes`); URLs das páginas em português (`/catalogo`, `/carrinho`, `/admin/inventario`).
+- **Laravel:** validação em Form Requests; respostas JSON com API Resources; nada de lógica em rotas; migrations nunca editadas depois de irem para `main` (cria uma nova).
+- **React:** componentes funcionais em JSX; chamadas à API só através de `resources/js/lib/api.js`; links com `route()` do Ziggy; formulários com `useForm` do Inertia.
+- **UI:** igual ao mockup Figma (secção seguinte). Responsivo e acessível: contraste, `alt` nas imagens, navegação por teclado.
+- **Desempenho:** a listagem do catálogo responde em menos de 2 s (cache + paginação + eager loading).
+- **Segredos:** nunca no código nem no Git. Usa `.env` e mantém `.env.example` atualizado; no Kubernetes, `Secret`.
+
+## Frontend: tem de ficar igual ao Figma
+
+O mockup é a especificação visual. **Não inventes layout, cores, tamanhos, textos nem ícones**: tira tudo do Figma.
+
+- Mockup: https://www.figma.com/design/C4jAkWcdpRTcAqksyAgTOM/Splendi-Motivation---Mockup--Projeto-ES- (página `Mockups`, node `0:1`)
+- Arquitetura: https://www.figma.com/design/fAiyxuESO9Fa4v6da4RIYP/Splendid-Motivation---Arquitetura--Projeto-ES-
+- Os frames estão desenhados a 1440 px de largura (desktop). Para mobile e tablet, adapta mantendo cores, tipografia, espaçamentos e componentes.
+
+### Como implementar um ecrã
+
+1. Antes de escrever código, abre o frame pelo servidor MCP do Figma: `get_design_context` (estrutura e estilos), `get_screenshot` (imagem de referência) e `get_variable_defs` (tokens).
+2. Na primeira vez, extrai do frame **Componentes** (`1:15`) as cores, tipografia, espaçamentos, raios e sombras para o `tailwind.config.js`, e cria os componentes base em `resources/js/Components/ui/` (Navbar, Footer, Button, Input, EquipmentCard, StatusBadge, Modal, Table). Substitui os componentes default do Breeze por estes. Os ecrãs usam sempre estes componentes e tokens, nunca valores soltos.
+3. O código devolvido pelo Figma MCP é uma referência: adapta-o a React (JSX) + Inertia + Tailwind e aos componentes do projeto.
+4. Textos exatamente como no mockup. Imagens e ícones: exporta do Figma para `resources/images/` ou `public/images/`; ícones da mesma família do mockup.
+5. Compara o resultado com o screenshot do Figma (ver "Definição de concluído") e corrige as diferenças antes de dar o ecrã como pronto.
+
+### Mapa de ecrãs (node-id no ficheiro do mockup)
+
+| Ecrã | Node | URL / página Inertia | Papel |
+| --- | --- | --- | --- |
+| Componentes (design system) | `1:15` | — | — |
+| 1 · Página Inicial | `2:11` | `/` → `Publico/Home` | público |
+| 2 · Login | `2:188` | Auth0 Universal Login (aplicar branding) | público |
+| 3 · Registo | `2:266` | Auth0 signup + `/completar-perfil` → `Cliente/CompletarPerfil` | público |
+| 16 · Recuperar Password | `44:1246` | Auth0 (aplicar branding) | público |
+| 4 · Catálogo | `4:212` | `/catalogo` → `Publico/Catalogo` | público |
+| 11 · Detalhe do Equipamento | `12:835` | `/catalogo/{equipment}` → `Publico/EquipamentoDetalhe` | público |
+| 5 · Carrinho | `4:466` | `/carrinho` → `Cliente/Carrinho` | cliente |
+| 12 · Checkout | `41:896` | `/checkout` → `Cliente/Checkout` | cliente |
+| 12b · Checkout (Entrega ao local) | `55:1733` | `/checkout` (opção entrega) | cliente |
+| 13 · Pagamento | `41:1081` | `/checkout/pagamento` → `Cliente/Pagamento` | cliente |
+| 14 · Pedido Confirmado | `41:1257` | `/checkout/confirmado` → `Cliente/PedidoConfirmado` | cliente |
+| 15 · Fatura | `44:1103` | `/reservas/{reservation}/fatura` → `Cliente/Fatura` | cliente |
+| 7 · Histórico de Reservas | `9:454` | `/reservas` → `Cliente/Historico` | cliente |
+| 17 · Cancelar Reserva | `44:1342` | modal em `Cliente/Historico` | cliente |
+| 8 · Perfil | `9:754` | `/perfil` → `Cliente/Perfil` | cliente |
+| 18 · Alterar Password | `44:1410` | redireciona para Auth0 | cliente |
+| 9 · Menu do Utilizador | `9:951` | dropdown do avatar no `AppLayout` | cliente |
+| 10 · Notificações | `12:704` | `/notificacoes` → `Cliente/Notificacoes` | cliente |
+| 28 · Assistente de Orçamento (IA) | `54:1671` | `/orcamento` → `Cliente/Orcamento` | cliente |
+| 6 · Admin · Dashboard | `5:417` | `/admin` → `Admin/Dashboard` | admin |
+| 19 · Admin · Inventário | `46:1301` | `/admin/inventario` → `Admin/Inventario` | admin |
+| Popup · Adicionar / Editar / Eliminar equipamento | `78:1950` / `78:2017` / `78:2089` | modais em `Admin/Inventario` | admin |
+| Popup · Criar / Editar / Eliminar categoria | `78:1913` / `80:2077` / `80:2117` | modais em `Admin/Inventario` | admin |
+| 22 · Admin · Manutenção | `47:1440` | `/admin/manutencao` → `Admin/Manutencao` | admin |
+| 23 · Admin · Relatórios Financeiros | `47:1643` | `/admin/relatorios` → `Admin/Relatorios` | admin |
+| 24 · Admin · Utilizadores | `47:1859` | `/admin/utilizadores` → `Admin/Utilizadores` | admin |
+| 25 · Staff · Levantamentos e Devoluções | `48:1541` | `/ops/levantamentos` → `Staff/Levantamentos` | staff |
+| 26 · Staff · Registar Levantamento | `48:1724` | `/ops/levantamentos/{reservation}` → `Staff/RegistarLevantamento` | staff |
+| 27 · Staff · Registar Devolução | `48:1866` | `/ops/devolucoes/{rental}` → `Staff/RegistarDevolucao` | staff |
+| 29 · Staff · Entregas | `56:1813` | `/ops/entregas` → `Staff/Entregas` | staff |
+| 30 · Staff · Entrega em Curso | `56:2088` | `/ops/entregas/{delivery}` → `Staff/EntregaEmCurso` | staff |
+| 31 · Staff · Notificações | `59:1910` | `/ops/notificacoes` → `Staff/Notificacoes` | staff |
+
+Para abrir um frame no Figma: `https://www.figma.com/design/C4jAkWcdpRTcAqksyAgTOM/?node-id=<node com - em vez de :>`.
+
+## Testes
+
+- Cada endpoint da API tem testes PHPUnit (`tests/Feature/<Dominio>`): sucesso, 401, 403 por papel, 404 e 422. Cada página Inertia tem um teste que confirma o componente e as props (`assertInertia`).
+- Componentes React com lógica: testes Vitest. Cada fluxo principal: um teste Playwright em `tests/e2e/`.
+- Em testes, o utilizador autenticado é simulado (`actingAs` com o papel certo, ou token de teste para a API); serviços externos (Stripe, LLM, mapas, Auth0 Management, RabbitMQ) são sempre mockados.
+
+## Definição de concluído (obrigatório depois de CADA tarefa)
+
+Quando terminares qualquer alteração, testa antes de responder. Não digas que está feito sem ter corrido isto e mostrado o resultado:
+
+1. **Backend** (se mexeste em PHP):
+   - `docker compose exec app php artisan test`
+   - `docker compose exec app ./vendor/bin/pint --test`
+   - Pelo menos um pedido real ao endpoint novo (`curl` ou teste) para confirmar o formato da resposta contra o OpenAPI.
+2. **Frontend** (se mexeste em `resources/js` ou CSS):
+   - `docker compose exec vite npm run lint`, `... npm run test -- --run`, `... npm run build` (sem erros)
+   - **Comparação visual com o Figma:** abre a página no browser (Playwright MCP, 1440 × 900), tira screenshot e compara com o `get_screenshot` do frame correspondente. Verifica layout, cores, tipografia, espaçamentos, textos e ícones. Corrige e repete até ficar igual.
+   - Verifica também a 768 px e 390 px que nada parte.
+3. **Se algum passo falhar:** corrige e volta a correr tudo. Se não conseguires resolver, para e explica o erro (nunca apagues, comentes ou saltes testes para passar).
+4. **No fim, responde com:** o que mudou, o que instalaste, os comandos que correste e o resultado (passou/falhou), e as diferenças para o Figma que ainda existam.
+
+## Git
+
+- `main` protegido; um branch por funcionalidade: `feat/<fase>-<tema>`, `fix/<tema>`.
+- Conventional Commits: `feat(reservas): bloqueio de 15 min`, `fix(auth): callback do Auth0`, `test(...)`, `chore(...)`, `docs(openapi): ...`.
+- Commits pequenos; Pull Request para `main` com o CI verde e 1 aprovação.
+
+## Como trabalhar comigo (Claude)
+
+- Antes de uma tarefa grande, apresenta um plano curto e espera aprovação.
+- Trabalha por fatias verticais: migration → model → service → controller (Api e Web) → testes → página a partir do Figma.
+- Lê o `.yaml` do domínio antes de criar ou alterar endpoints, e o frame do Figma antes de criar ou alterar uma página.
+- Instala o que precisares (secção "Instalação de dependências").
+- Termina sempre com a "Definição de concluído".
+
+## Fases de implementação
+
+- [x] **Fase 0 — Setup:** `docker-compose.yml` + `infra/docker/` para esta app (serviços da tabela acima); MySQL em vez de SQLite no `.env.example`; remover Bref e `serverless.yml`; resolver o conflito Tailwind 3 / `@tailwindcss/vite` 4 no `package.json` (fica um só); instalar ESLint, Vitest, Playwright; `APP_LOCALE=pt_PT`; CI no GitHub Actions. O Breeze só sai na Fase 1.
+- [ ] **Fase 1 — Auth0 e RBAC:** `auth0/login`, remover Breeze, `users.auth0_id` + `users.role`, middleware `role`, completar perfil, layouts com navbar e avatar.
+- [ ] **Fase 2 — Equipamentos e categorias:** catálogo, detalhe, inventário do Admin (medialibrary + MinIO, query-builder).
+- [ ] **Fase 3 — Kubernetes local:** manifests em `k8s/`, Ingress, Job de migrations, HPA.
+- [ ] **Fase 4 — Carrinho e reservas:** bloqueio de 15 min, anti double-booking, histórico, cancelar, FullCalendar.
+- [ ] **Fase 5 — Pagamentos:** Cashier/Stripe, caução, webhooks, faturas PDF.
+- [ ] **Fase 6 — Eventos e notificações:** RabbitMQ, Alertar Utilizador, Reverb, email.
+- [ ] **Fase 7 — Logística (Staff):** entregas, mapa e rotas, levantamentos, devoluções, avarias, acerto.
+- [ ] **Fase 8 — Assistente de IA no Pedir Orçamento.**
+- [ ] **Fase 9 — Dashboard e relatórios do Admin, Gerir Utilizadores.**
+- [ ] **Fase 10 — Testes E2E, acessibilidade, desempenho, deploy final.**
+
+Atualiza esta lista quando uma fase ficar concluída.
+
+## Servidores MCP
+
+Definidos em `.mcp.json` nesta pasta: `figma` (ler o mockup) e `playwright` (abrir o site e tirar screenshots). Se faltarem, avisa.
