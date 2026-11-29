@@ -56,7 +56,11 @@ class Auth0ManagementClient implements Auth0Management
 
         if ($role !== 'user') {
             if (! isset($roleIds[$role])) {
-                throw new Auth0ManagementException("O role \"{$role}\" não existe no Auth0 (User Management > Roles).");
+                throw new Auth0ManagementException(
+                    "O role \"{$role}\" não existe no Auth0 (User Management > Roles).",
+                    Auth0ManagementException::ROLE_MISSING,
+                    $role,
+                );
             }
 
             $this->ensureOk(
@@ -76,6 +80,21 @@ class Auth0ManagementClient implements Auth0Management
             $this->send(fn () => $this->management()->patch('/api/v2/users/'.rawurlencode($user->auth0_id), ['blocked' => $blocked])),
             $blocked ? 'bloquear' : 'desbloquear',
         );
+    }
+
+    public function deleteUser(User $user): void
+    {
+        if (! $user->auth0_id) {
+            return; // conta local sem Auth0 (ex.: seeder)
+        }
+
+        $response = $this->send(fn () => $this->management()->delete('/api/v2/users/'.rawurlencode($user->auth0_id)));
+
+        if ($response->status() === 404) {
+            return; // já não existe no Auth0
+        }
+
+        $this->ensureOk($response, 'apagar utilizador');
     }
 
     /**
@@ -110,10 +129,13 @@ class Auth0ManagementClient implements Auth0Management
     private function managementToken(): string
     {
         if (! $this->managementClientId || ! $this->managementClientSecret) {
-            throw new Auth0ManagementException('A aplicação Machine-to-Machine do Auth0 não está configurada (AUTH0_MANAGEMENT_CLIENT_ID/SECRET).');
+            throw new Auth0ManagementException(
+                'A aplicação Machine-to-Machine do Auth0 não está configurada (AUTH0_MANAGEMENT_CLIENT_ID/SECRET).',
+                Auth0ManagementException::NOT_CONFIGURED,
+            );
         }
 
-        $key = "auth0.management_token.{$this->domain}";
+        $key = $this->tokenKey();
 
         if ($token = Cache::get($key)) {
             return $token;
@@ -136,16 +158,42 @@ class Auth0ManagementClient implements Auth0Management
     private function send(callable $request): Response
     {
         try {
-            return $request();
+            $response = $request();
+
+            // Token em cache emitido antes de se darem novas permissões à app M2M (ou revogado):
+            // descarta-o e repete uma vez com um token novo, que já traz as permissões atuais.
+            if ($this->isStaleToken($response) && Cache::has($this->tokenKey())) {
+                Cache::forget($this->tokenKey());
+                $response = $request();
+            }
+
+            return $response;
         } catch (ConnectionException $e) {
-            throw new Auth0ManagementException('Auth0 indisponível: '.$e->getMessage(), previous: $e);
+            throw new Auth0ManagementException('Auth0 indisponível: '.$e->getMessage(), Auth0ManagementException::UNAVAILABLE, previous: $e);
         }
+    }
+
+    private function isStaleToken(Response $response): bool
+    {
+        return $response->status() === 401
+            || ($response->status() === 403 && $response->json('errorCode') === 'insufficient_scope');
+    }
+
+    private function tokenKey(): string
+    {
+        return "auth0.management_token.{$this->domain}";
     }
 
     private function ensureOk(Response $response, string $operation): void
     {
         if ($response->failed()) {
-            throw new Auth0ManagementException("Auth0 recusou {$operation} ({$response->status()}): {$response->body()}");
+            $reason = match (true) {
+                in_array($response->status(), [401, 403], true) => Auth0ManagementException::NOT_AUTHORIZED,
+                $response->serverError() => Auth0ManagementException::UNAVAILABLE,
+                default => Auth0ManagementException::REJECTED,
+            };
+
+            throw new Auth0ManagementException("Auth0 recusou {$operation} ({$response->status()}): {$response->body()}", $reason);
         }
     }
 }

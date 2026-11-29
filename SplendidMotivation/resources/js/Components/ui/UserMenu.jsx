@@ -1,20 +1,16 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { Link } from '@inertiajs/react';
-import { accountLinks } from '@/Components/Utilizadores/accountLinks';
+import { linksForRole } from '@/Components/Utilizadores/accountLinks';
 import Avatar, { roleLabels } from './Avatar';
+import { HelpIcon, LogOutIcon } from './Icons';
 
 /**
  * Avatar com dropdown (Figma 8:470 Avatar/Menu + 8:475 UserMenu; ecrã 9 · Menu do Utilizador).
  * Navegável por teclado (Headless UI Menu).
  */
 
-function MenuIcon({ active }) {
-    return (
-        <span
-            aria-hidden="true"
-            className={`size-4 shrink-0 rounded-[4px] border ${active ? 'border-primary' : 'border-text-muted'}`}
-        />
-    );
+function MenuIcon({ icon: Component, active }) {
+    return <Component className={`size-[18px] ${active ? 'text-primary' : 'text-text-muted'}`} />;
 }
 
 function Separator() {
@@ -25,7 +21,7 @@ function Separator() {
     );
 }
 
-function Item({ href, label, external = false, emphasis = false }) {
+function Item({ href, label, icon, external = false, emphasis = false }) {
     const Component = external ? 'a' : Link;
 
     if (href === null) {
@@ -35,7 +31,7 @@ function Item({ href, label, external = false, emphasis = false }) {
                     title="Disponível em breve"
                     className="flex w-full cursor-not-allowed items-center gap-3 rounded px-3 py-[11px] text-sm+ font-medium text-text-muted opacity-70"
                 >
-                    <MenuIcon active={false} />
+                    <MenuIcon icon={icon} active={false} />
                     {label}
                     <span className="sr-only">(disponível em breve)</span>
                 </span>
@@ -52,7 +48,7 @@ function Item({ href, label, external = false, emphasis = false }) {
                         focus ? 'bg-surface-2 font-semibold text-text' : 'font-medium'
                     } ${emphasis || focus ? 'text-text' : 'text-text-muted'}`}
                 >
-                    <MenuIcon active={focus} />
+                    <MenuIcon icon={icon} active={focus} />
                     {label}
                 </Component>
             )}
@@ -89,13 +85,13 @@ export default function UserMenu({ user, logoutHref }) {
                     </div>
                 </div>
                 <Separator />
-                {accountLinks.map((item) => (
-                    <Item key={item.key} label={item.label} href={item.href} />
+                {linksForRole(user.role).map((item) => (
+                    <Item key={item.key} label={item.label} href={item.href} icon={item.icon} />
                 ))}
                 <Separator />
-                <Item label="Centro de ajuda" href="/#contactos" />
+                <Item label="Centro de ajuda" href="#contactos" icon={HelpIcon} external />
                 <Separator />
-                <Item label="Terminar sessão" href={logoutHref} external emphasis />
+                <Item label="Terminar sessão" href={logoutHref} icon={LogOutIcon} external emphasis />
             </MenuItems>
         </Menu>
     );

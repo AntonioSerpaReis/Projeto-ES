@@ -31,11 +31,15 @@ class UtilizadoresController extends Controller
 
     public function show(User $user): UserResource
     {
+        abort_if($user->anonymized_at !== null, 404); // removido pelo Admin: já não existe
+
         return new UserResource($user);
     }
 
     public function update(AdminUpdateUserRequest $request, User $user): JsonResponse
     {
+        abort_if($user->anonymized_at !== null, 404);
+
         $user = $this->users->update($request->user(), $user, $request->validated());
 
         return response()->json([
@@ -46,8 +50,13 @@ class UtilizadoresController extends Controller
 
     public function destroy(Request $request, User $user): JsonResponse
     {
-        $this->users->deactivate($request->user(), $user);
+        abort_if($user->anonymized_at !== null, 404);
 
-        return response()->json(['message' => __('Utilizador desativado com sucesso.')]);
+        $anonymized = $this->users->remove($request->user(), $user);
+
+        return response()->json([
+            'message' => __('Utilizador removido com sucesso.'),
+            'anonymized' => $anonymized,
+        ]);
     }
 }

@@ -6,6 +6,7 @@ use App\Exceptions\Auth0ManagementException;
 use App\Integrations\Auth0Management\Auth0ManagementClient;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -106,5 +107,98 @@ class Auth0ManagementClientTest extends TestCase
         $this->expectException(Auth0ManagementException::class);
 
         $this->client()->setBlocked($this->user(), true);
+    }
+
+    public function test_delete_user_calls_management_api_and_ignores_404(): void
+    {
+        $this->fakeAuth0();
+
+        $this->client()->deleteUser($this->user());
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE'
+            && $r->url() === 'https://'.self::DOMAIN.'/api/v2/users/auth0%7Cabc');
+
+        Http::fake([
+            self::DOMAIN.'/oauth/token' => Http::response(['access_token' => 'tok-123', 'expires_in' => 86400]),
+            self::DOMAIN.'/api/v2/users/*' => Http::response(['message' => 'not found'], 404),
+        ]);
+        $this->client()->deleteUser($this->user()); // já não existe no Auth0: não falha
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_stale_cached_token_without_new_scope_is_renewed_once(): void
+    {
+        // Token antigo em cache (emitido antes de se dar delete:users à app M2M).
+        Cache::put('auth0.management_token.'.self::DOMAIN, 'tok-antigo', 3600);
+
+        Http::fake([
+            self::DOMAIN.'/oauth/token' => Http::response(['access_token' => 'tok-novo', 'expires_in' => 86400]),
+            self::DOMAIN.'/api/v2/users/*' => Http::sequence()
+                ->push(['statusCode' => 403, 'errorCode' => 'insufficient_scope'], 403)
+                ->push(null, 204),
+        ]);
+
+        $this->client()->deleteUser($this->user());
+
+        $deletes = Http::recorded(fn (Request $r) => $r->method() === 'DELETE')->values();
+        $this->assertCount(2, $deletes);
+        $this->assertSame('Bearer tok-antigo', $deletes[0][0]->header('Authorization')[0]);
+        $this->assertSame('Bearer tok-novo', $deletes[1][0]->header('Authorization')[0]);
+    }
+
+    public function test_insufficient_scope_with_fresh_token_still_fails(): void
+    {
+        Http::fake([
+            self::DOMAIN.'/oauth/token' => Http::response(['access_token' => 'tok-novo', 'expires_in' => 86400]),
+            self::DOMAIN.'/api/v2/users/*' => Http::response(['errorCode' => 'insufficient_scope'], 403),
+        ]);
+
+        $this->assertSame(
+            Auth0ManagementException::NOT_AUTHORIZED,
+            $this->reasonOf(fn () => $this->client()->deleteUser($this->user())),
+        );
+    }
+
+    private function reasonOf(callable $call): ?string
+    {
+        try {
+            $call();
+        } catch (Auth0ManagementException $e) {
+            return $e->reason;
+        }
+
+        return null;
+    }
+
+    public function test_classifies_the_failure_reason(): void
+    {
+        $this->assertSame(
+            Auth0ManagementException::NOT_CONFIGURED,
+            $this->reasonOf(fn () => $this->client(null, null)->setRole($this->user(), 'admin')),
+        );
+
+        // App M2M sem "client grant" na Management API (o erro real do Auth0 é 403 access_denied).
+        Http::fake([self::DOMAIN.'/oauth/token' => Http::response(['error' => 'access_denied'], 403)]);
+        $this->assertSame(
+            Auth0ManagementException::NOT_AUTHORIZED,
+            $this->reasonOf(fn () => $this->client()->setRole($this->user(), 'admin')),
+        );
+    }
+
+    public function test_classifies_missing_role(): void
+    {
+        Http::fake([
+            self::DOMAIN.'/oauth/token' => Http::response(['access_token' => 'tok-123', 'expires_in' => 86400]),
+            self::DOMAIN.'/api/v2/roles*' => Http::response([['id' => 'rol_admin', 'name' => 'admin']]),
+            self::DOMAIN.'/api/v2/users/*' => Http::response(null, 204),
+        ]);
+
+        try {
+            $this->client()->setRole($this->user(), 'staff');
+            $this->fail('Devia ter lançado Auth0ManagementException.');
+        } catch (Auth0ManagementException $e) {
+            $this->assertSame(Auth0ManagementException::ROLE_MISSING, $e->reason);
+            $this->assertSame('staff', $e->role);
+        }
     }
 }

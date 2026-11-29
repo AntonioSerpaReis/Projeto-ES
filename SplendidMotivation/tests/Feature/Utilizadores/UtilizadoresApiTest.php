@@ -4,6 +4,9 @@ namespace Tests\Feature\Utilizadores;
 
 use App\Contracts\Auth0Management;
 use App\Exceptions\Auth0ManagementException;
+use App\Models\CartItem;
+use App\Models\Notification;
+use App\Models\Rental;
 use App\Models\Reservation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -139,6 +142,29 @@ class UtilizadoresApiTest extends TestCase
         $this->assertSame('user', $user->fresh()->role);
     }
 
+    public static function auth0Problems(): array
+    {
+        return [
+            'sem app M2M' => [Auth0ManagementException::NOT_CONFIGURED, null, 'AUTH0_MANAGEMENT_CLIENT_ID'],
+            'app M2M sem autorização' => [Auth0ManagementException::NOT_AUTHORIZED, null, 'Auth0 Management API'],
+            'role inexistente' => [Auth0ManagementException::ROLE_MISSING, 'staff', 'O role "staff" não existe no Auth0'],
+        ];
+    }
+
+    #[DataProvider('auth0Problems')]
+    public function test_admin_sees_what_to_fix_in_auth0(string $reason, ?string $role, string $expected): void
+    {
+        $user = User::factory()->create();
+        $this->mockAuth0(fn (MockInterface $m) => $m->shouldReceive('setRole')
+            ->andThrow(new Auth0ManagementException('x', $reason, $role)));
+
+        $response = $this->actingAs($this->admin)->putJson("/api/v1/utilizadores/{$user->id}", ['role' => 'staff'])
+            ->assertStatus(503);
+
+        $this->assertStringContainsString($expected, $response->json('message'));
+        $this->assertSame('user', $user->fresh()->role);
+    }
+
     public function test_admin_cannot_change_own_role(): void
     {
         $this->mockAuth0(fn (MockInterface $m) => $m->shouldNotReceive('setRole'));
@@ -178,37 +204,93 @@ class UtilizadoresApiTest extends TestCase
 
     // ---------- DELETE /utilizadores/{id} ----------
 
-    public function test_deactivate_soft_deletes_and_blocks_in_auth0(): void
+    public function test_remove_without_history_deletes_in_auth0_and_database(): void
     {
         $user = User::factory()->create();
-        $this->mockAuth0(fn (MockInterface $m) => $m->shouldReceive('setBlocked')->once()->withArgs(
-            fn ($u, $blocked) => $u->is($user) && $blocked === true
-        ));
+        CartItem::factory()->create(['user_id' => $user->id]);
+        Notification::factory()->create(['users_id' => $user->id]);
+        $this->mockAuth0(fn (MockInterface $m) => $m->shouldReceive('deleteUser')->once()->withArgs(fn ($u) => $u->is($user)));
 
         $this->actingAs($this->admin)->deleteJson("/api/v1/utilizadores/{$user->id}")
-            ->assertOk()->assertExactJson(['message' => 'Utilizador desativado com sucesso.']);
+            ->assertOk()
+            ->assertExactJson(['message' => 'Utilizador removido com sucesso.', 'anonymized' => false]);
 
-        $this->assertSoftDeleted($user);
+        $this->assertDatabaseMissing('users', ['id' => $user->id]);
+        $this->assertDatabaseMissing('cart_items', ['user_id' => $user->id]);
+        $this->assertDatabaseMissing('notifications', ['users_id' => $user->id]);
     }
 
-    public function test_deactivate_still_works_if_auth0_block_fails(): void
+    public function test_remove_with_reservations_anonymizes_and_keeps_history(): void
+    {
+        $user = User::factory()->create(['name' => 'João Silva', 'nif' => '123456789', 'phone' => '+351912345678']);
+        $reservation = Reservation::factory()->for($user)->create(['status' => 'completed']);
+        $this->mockAuth0(fn (MockInterface $m) => $m->shouldReceive('deleteUser')->once());
+
+        $this->actingAs($this->admin)->deleteJson("/api/v1/utilizadores/{$user->id}")
+            ->assertOk()
+            ->assertJsonPath('anonymized', true);
+
+        $row = User::withTrashed()->find($user->id);
+        $this->assertNotNull($row->anonymized_at);
+        $this->assertSoftDeleted($row);
+        $this->assertSame('Utilizador removido', $row->name);
+        $this->assertSame("removido-{$user->id}@anonimo.invalid", $row->email);
+        $this->assertNull($row->nif);
+        $this->assertNull($row->phone);
+        $this->assertNull($row->auth0_id);
+        $this->assertDatabaseHas('reservations', ['id' => $reservation->id, 'user_id' => $user->id]);
+
+        // Já não aparece na gestão de utilizadores.
+        $this->actingAs($this->admin)->getJson('/api/v1/utilizadores?include_deleted=1&search=removido')
+            ->assertJsonPath('total', 0);
+        $this->actingAs($this->admin)->getJson("/api/v1/utilizadores/{$user->id}")->assertNotFound();
+    }
+
+    public function test_remove_staff_with_operations_anonymizes(): void
+    {
+        $staff = User::factory()->staff()->create();
+        Rental::factory()->create(['staff_id' => $staff->id]);
+        $this->mockAuth0(fn (MockInterface $m) => $m->shouldReceive('deleteUser')->once());
+
+        $this->actingAs($this->admin)->deleteJson("/api/v1/utilizadores/{$staff->id}")
+            ->assertOk()
+            ->assertJsonPath('anonymized', true);
+
+        $this->assertNotNull(User::withTrashed()->find($staff->id)->anonymized_at);
+    }
+
+    public function test_remove_also_works_for_account_deactivated_in_profile(): void
     {
         $user = User::factory()->create();
-        $this->mockAuth0(fn (MockInterface $m) => $m->shouldReceive('setBlocked')->andThrow(new Auth0ManagementException('x')));
+        $user->delete();
+        $this->mockAuth0(fn (MockInterface $m) => $m->shouldReceive('deleteUser')->once());
 
         $this->actingAs($this->admin)->deleteJson("/api/v1/utilizadores/{$user->id}")->assertOk();
 
-        $this->assertSoftDeleted($user);
+        $this->assertDatabaseMissing('users', ['id' => $user->id]);
     }
 
-    public function test_cannot_deactivate_self_or_user_with_active_reservations(): void
+    public function test_nothing_changes_when_auth0_delete_fails(): void
     {
-        $this->mockAuth0();
+        $user = User::factory()->create();
+        $this->mockAuth0(fn (MockInterface $m) => $m->shouldReceive('deleteUser')
+            ->andThrow(new Auth0ManagementException('x', Auth0ManagementException::NOT_AUTHORIZED)));
+
+        $response = $this->actingAs($this->admin)->deleteJson("/api/v1/utilizadores/{$user->id}")
+            ->assertStatus(503);
+
+        $this->assertStringContainsString('delete:users', $response->json('message'));
+        $this->assertNotSoftDeleted($user);
+    }
+
+    public function test_cannot_remove_self_or_user_with_active_reservations(): void
+    {
+        $this->mockAuth0(fn (MockInterface $m) => $m->shouldNotReceive('deleteUser'));
         $client = User::factory()->create();
         Reservation::factory()->for($client)->create(['status' => 'pending']);
 
         $this->actingAs($this->admin)->deleteJson("/api/v1/utilizadores/{$this->admin->id}")
-            ->assertStatus(409)->assertJsonPath('message', 'Não podes desativar a tua própria conta.');
+            ->assertStatus(409)->assertJsonPath('message', 'Não podes remover a tua própria conta.');
 
         $this->actingAs($this->admin)->deleteJson("/api/v1/utilizadores/{$client->id}")
             ->assertStatus(409)->assertJsonPath('message', 'O utilizador tem reservas ativas.');
@@ -216,7 +298,7 @@ class UtilizadoresApiTest extends TestCase
         $this->assertNotSoftDeleted($client);
     }
 
-    public function test_deactivate_returns_404_for_unknown_user(): void
+    public function test_remove_returns_404_for_unknown_user(): void
     {
         $this->actingAs($this->admin)->deleteJson('/api/v1/utilizadores/99999')->assertNotFound();
     }

@@ -1,20 +1,14 @@
 import Avatar, { roleLabels } from '@/Components/ui/Avatar';
 import { Link, usePage } from '@inertiajs/react';
-import { accountLinks, securityLink } from './accountLinks';
+import { LogOutIcon } from '@/Components/ui/Icons';
+import { linksForRole, securityLink } from './accountLinks';
 
 /**
  * Menu da área pessoal (Figma 9:776), usado no Perfil e nas outras páginas do cliente.
  * `active` = chave do item da página atual.
  */
-const items = [...accountLinks, securityLink];
-
-function Icon({ active }) {
-    return (
-        <span
-            aria-hidden="true"
-            className={`size-4 shrink-0 rounded-[4px] border ${active ? 'border-primary' : 'border-text-muted'}`}
-        />
-    );
+function Icon({ icon: Component, active }) {
+    return <Component className={`size-[18px] ${active ? 'text-primary' : 'text-text-muted'}`} />;
 }
 
 const itemClasses = 'flex w-full items-center gap-3 rounded border px-3.5 py-3 text-sm+';
@@ -22,6 +16,7 @@ const itemClasses = 'flex w-full items-center gap-3 rounded border px-3.5 py-3 t
 export default function AccountMenu({ active }) {
     const { auth } = usePage().props;
     const user = auth.user;
+    const items = [...linksForRole(user.role), securityLink];
 
     return (
         <nav
@@ -53,7 +48,7 @@ export default function AccountMenu({ active }) {
                                     title="Disponível em breve"
                                     className={`${itemClasses} cursor-not-allowed border-transparent font-medium text-text-muted`}
                                 >
-                                    <Icon active={false} />
+                                    <Icon icon={item.icon} active={false} />
                                     {item.label}
                                     <span className="sr-only">(disponível em breve)</span>
                                 </span>
@@ -72,7 +67,7 @@ export default function AccountMenu({ active }) {
                                         : 'border-transparent font-medium text-text-muted hover:text-text'
                                 }`}
                             >
-                                <Icon active={isActive} />
+                                <Icon icon={item.icon} active={isActive} />
                                 {item.label}
                             </Link>
                         </li>
@@ -84,7 +79,7 @@ export default function AccountMenu({ active }) {
 
             {/* Logout do Auth0: <a> normal (redireciona para fora, não pode ir por XHR do Inertia) */}
             <a href={route('logout')} className={`${itemClasses} border-transparent font-medium text-text hover:bg-surface-2`}>
-                <Icon active={false} />
+                <Icon icon={LogOutIcon} active={false} />
                 Terminar sessão
             </a>
         </nav>

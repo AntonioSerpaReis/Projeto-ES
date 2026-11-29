@@ -55,3 +55,26 @@ describe('UserMenu (menu do avatar)', () => {
         expect(screen.getByRole('menuitem', { name: 'Terminar sessão' })).toHaveAttribute('href', '/logout');
     });
 });
+
+describe('UserMenu por papel', () => {
+    it('o staff vê as operações e não vê o histórico de reservas de cliente', async () => {
+        render(<UserMenu user={{ ...user, role: 'staff' }} logoutHref="/logout" />);
+        await userEvent.click(screen.getByRole('button', { name: 'Menu de João Silva' }));
+
+        expect(await screen.findByRole('menuitem', { name: 'Levantamentos e devoluções' })).toHaveAttribute(
+            'href',
+            '/ops/levantamentos',
+        );
+        expect(screen.queryByRole('menuitem', { name: 'Histórico de reservas' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Dashboard' })).not.toBeInTheDocument();
+    });
+
+    it('o admin vê o dashboard e as operações', async () => {
+        render(<UserMenu user={{ ...user, role: 'admin' }} logoutHref="/logout" />);
+        await userEvent.click(screen.getByRole('button', { name: 'Menu de João Silva' }));
+
+        expect(await screen.findByRole('menuitem', { name: 'Dashboard' })).toHaveAttribute('href', '/admin');
+        expect(screen.getByRole('menuitem', { name: 'Inventário' })).toHaveAttribute('href', '/admin/inventario');
+        expect(screen.getByRole('menuitem', { name: 'Entregas' })).toHaveAttribute('href', '/ops/entregas');
+    });
+});

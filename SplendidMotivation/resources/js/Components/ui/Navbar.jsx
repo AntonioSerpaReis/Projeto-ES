@@ -13,8 +13,6 @@ import UserMenu from './UserMenu';
 const links = [
     { label: 'Início', href: '/', match: (url) => url === '/' },
     { label: 'Catálogo', href: '/catalogo', match: (url) => url.startsWith('/catalogo') },
-    { label: 'Sobre nós', href: '/#sobre', match: () => false },
-    { label: 'Contactos', href: '/#contactos', match: () => false },
 ];
 
 function NavLinks({ url, className }) {
@@ -53,6 +51,9 @@ export default function Navbar({ cartCount = 0, notificationsCount = 0 }) {
     const { auth } = usePage().props;
     const url = usePage().url.split('?')[0];
     const user = auth?.user ?? null;
+    // Carrinho só para visitantes e clientes; staff/admin recebem as notificações em /ops.
+    const isClient = !user || user.role === 'user';
+    const notificationsHref = isClient ? '/notificacoes' : '/ops/notificacoes';
 
     const loginHref = route('login');
     const signupHref = route('login', { screen_hint: 'signup' });
@@ -67,13 +68,15 @@ export default function Navbar({ cartCount = 0, notificationsCount = 0 }) {
 
                 <div className="flex items-center gap-3 sm:gap-5">
                     {user && (
-                        <IconLink href="/notificacoes" label="Notificações" count={notificationsCount}>
+                        <IconLink href={notificationsHref} label="Notificações" count={notificationsCount}>
                             <BellIcon />
                         </IconLink>
                     )}
-                    <IconLink href="/carrinho" label="Carrinho" count={cartCount}>
-                        <CartIcon />
-                    </IconLink>
+                    {isClient && (
+                        <IconLink href="/carrinho" label="Carrinho" count={cartCount}>
+                            <CartIcon />
+                        </IconLink>
+                    )}
 
                     <div className="hidden items-center gap-5 lg:flex">
                         {user ? (
