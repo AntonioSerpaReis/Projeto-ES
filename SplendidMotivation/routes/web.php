@@ -15,3 +15,4 @@
 require __DIR__.'/web/publico.php';
 require __DIR__.'/web/utilizadores.php';
 require __DIR__.'/web/cliente.php';
+require __DIR__.'/web/staff.php';
