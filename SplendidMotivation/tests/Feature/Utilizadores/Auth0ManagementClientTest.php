@@ -107,4 +107,47 @@ class Auth0ManagementClientTest extends TestCase
 
         $this->client()->setBlocked($this->user(), true);
     }
+
+    private function reasonOf(callable $call): ?string
+    {
+        try {
+            $call();
+        } catch (Auth0ManagementException $e) {
+            return $e->reason;
+        }
+
+        return null;
+    }
+
+    public function test_classifies_the_failure_reason(): void
+    {
+        $this->assertSame(
+            Auth0ManagementException::NOT_CONFIGURED,
+            $this->reasonOf(fn () => $this->client(null, null)->setRole($this->user(), 'admin')),
+        );
+
+        // App M2M sem "client grant" na Management API (o erro real do Auth0 é 403 access_denied).
+        Http::fake([self::DOMAIN.'/oauth/token' => Http::response(['error' => 'access_denied'], 403)]);
+        $this->assertSame(
+            Auth0ManagementException::NOT_AUTHORIZED,
+            $this->reasonOf(fn () => $this->client()->setRole($this->user(), 'admin')),
+        );
+    }
+
+    public function test_classifies_missing_role(): void
+    {
+        Http::fake([
+            self::DOMAIN.'/oauth/token' => Http::response(['access_token' => 'tok-123', 'expires_in' => 86400]),
+            self::DOMAIN.'/api/v2/roles*' => Http::response([['id' => 'rol_admin', 'name' => 'admin']]),
+            self::DOMAIN.'/api/v2/users/*' => Http::response(null, 204),
+        ]);
+
+        try {
+            $this->client()->setRole($this->user(), 'staff');
+            $this->fail('Devia ter lançado Auth0ManagementException.');
+        } catch (Auth0ManagementException $e) {
+            $this->assertSame(Auth0ManagementException::ROLE_MISSING, $e->reason);
+            $this->assertSame('staff', $e->role);
+        }
+    }
 }

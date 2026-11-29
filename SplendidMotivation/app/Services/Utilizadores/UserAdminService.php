@@ -109,7 +109,7 @@ class UserAdminService
         } catch (Auth0ManagementException $e) {
             report($e);
 
-            throw UserAdminException::identityProviderUnavailable();
+            throw UserAdminException::fromAuth0($e);
         }
     }
 }

@@ -139,6 +139,29 @@ class UtilizadoresApiTest extends TestCase
         $this->assertSame('user', $user->fresh()->role);
     }
 
+    public static function auth0Problems(): array
+    {
+        return [
+            'sem app M2M' => [Auth0ManagementException::NOT_CONFIGURED, null, 'AUTH0_MANAGEMENT_CLIENT_ID'],
+            'app M2M sem autorização' => [Auth0ManagementException::NOT_AUTHORIZED, null, 'Auth0 Management API'],
+            'role inexistente' => [Auth0ManagementException::ROLE_MISSING, 'staff', 'O role "staff" não existe no Auth0'],
+        ];
+    }
+
+    #[DataProvider('auth0Problems')]
+    public function test_admin_sees_what_to_fix_in_auth0(string $reason, ?string $role, string $expected): void
+    {
+        $user = User::factory()->create();
+        $this->mockAuth0(fn (MockInterface $m) => $m->shouldReceive('setRole')
+            ->andThrow(new Auth0ManagementException('x', $reason, $role)));
+
+        $response = $this->actingAs($this->admin)->putJson("/api/v1/utilizadores/{$user->id}", ['role' => 'staff'])
+            ->assertStatus(503);
+
+        $this->assertStringContainsString($expected, $response->json('message'));
+        $this->assertSame('user', $user->fresh()->role);
+    }
+
     public function test_admin_cannot_change_own_role(): void
     {
         $this->mockAuth0(fn (MockInterface $m) => $m->shouldNotReceive('setRole'));

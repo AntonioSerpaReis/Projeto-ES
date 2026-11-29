@@ -56,7 +56,11 @@ class Auth0ManagementClient implements Auth0Management
 
         if ($role !== 'user') {
             if (! isset($roleIds[$role])) {
-                throw new Auth0ManagementException("O role \"{$role}\" não existe no Auth0 (User Management > Roles).");
+                throw new Auth0ManagementException(
+                    "O role \"{$role}\" não existe no Auth0 (User Management > Roles).",
+                    Auth0ManagementException::ROLE_MISSING,
+                    $role,
+                );
             }
 
             $this->ensureOk(
@@ -110,7 +114,10 @@ class Auth0ManagementClient implements Auth0Management
     private function managementToken(): string
     {
         if (! $this->managementClientId || ! $this->managementClientSecret) {
-            throw new Auth0ManagementException('A aplicação Machine-to-Machine do Auth0 não está configurada (AUTH0_MANAGEMENT_CLIENT_ID/SECRET).');
+            throw new Auth0ManagementException(
+                'A aplicação Machine-to-Machine do Auth0 não está configurada (AUTH0_MANAGEMENT_CLIENT_ID/SECRET).',
+                Auth0ManagementException::NOT_CONFIGURED,
+            );
         }
 
         $key = "auth0.management_token.{$this->domain}";
@@ -138,14 +145,20 @@ class Auth0ManagementClient implements Auth0Management
         try {
             return $request();
         } catch (ConnectionException $e) {
-            throw new Auth0ManagementException('Auth0 indisponível: '.$e->getMessage(), previous: $e);
+            throw new Auth0ManagementException('Auth0 indisponível: '.$e->getMessage(), Auth0ManagementException::UNAVAILABLE, previous: $e);
         }
     }
 
     private function ensureOk(Response $response, string $operation): void
     {
         if ($response->failed()) {
-            throw new Auth0ManagementException("Auth0 recusou {$operation} ({$response->status()}): {$response->body()}");
+            $reason = match (true) {
+                in_array($response->status(), [401, 403], true) => Auth0ManagementException::NOT_AUTHORIZED,
+                $response->serverError() => Auth0ManagementException::UNAVAILABLE,
+                default => Auth0ManagementException::REJECTED,
+            };
+
+            throw new Auth0ManagementException("Auth0 recusou {$operation} ({$response->status()}): {$response->body()}", $reason);
         }
     }
 }
