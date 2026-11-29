@@ -3,6 +3,7 @@
 namespace App\Services\Utilizadores;
 
 use App\Models\User;
+use App\Services\Reservas\ReservationQueryService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
@@ -11,6 +12,8 @@ use Illuminate\Support\Str;
  */
 class ProfileService
 {
+    public function __construct(private readonly ReservationQueryService $reservations) {}
+
     /**
      * Completa o perfil depois do primeiro login: NIF, telemóvel e aceitação dos termos.
      *
@@ -45,6 +48,30 @@ class ProfileService
         $user->save();
 
         return $user;
+    }
+
+    /**
+     * Motivo pelo qual o próprio utilizador não pode eliminar a conta, ou null se pode.
+     */
+    public function deactivationBlocker(User $user): ?string
+    {
+        if ($user->role === 'admin') {
+            return __('Uma conta de administrador só pode ser desativada por outro administrador.');
+        }
+
+        if ($this->reservations->hasActiveReservations($user)) {
+            return __('Tens reservas ativas. Cancela-as ou espera que terminem antes de eliminar a conta.');
+        }
+
+        return null;
+    }
+
+    /**
+     * Desativa a conta (soft delete): os dados ficam para as faturas e o histórico, mas o login deixa de entrar.
+     */
+    public function deactivate(User $user): void
+    {
+        $user->delete();
     }
 
     /**

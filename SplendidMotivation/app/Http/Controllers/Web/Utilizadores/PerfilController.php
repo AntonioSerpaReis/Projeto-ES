@@ -13,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * Página /perfil (ecrã 8 · Perfil). Usa o mesmo Form Request e Service da API PUT /perfil.
@@ -32,6 +33,23 @@ class PerfilController extends Controller
                 'can_change_password' => $this->profiles->canChangePassword($user),
             ],
         ]);
+    }
+
+    /**
+     * "Eliminar conta": desativa (soft delete) e termina a sessão também no Auth0.
+     */
+    public function destroy(Request $request): SymfonyResponse
+    {
+        $user = $request->user();
+
+        if ($blocker = $this->profiles->deactivationBlocker($user)) {
+            return back()->with('error', $blocker);
+        }
+
+        $this->profiles->deactivate($user);
+
+        // Navegação completa (não XHR): o /logout redireciona para o Auth0, noutro domínio.
+        return Inertia::location(route('logout'));
     }
 
     /**

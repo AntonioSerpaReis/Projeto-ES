@@ -1,5 +1,6 @@
 import { roleLabels } from '@/Components/ui/Avatar';
 import AvatarUploader from '@/Components/Utilizadores/AvatarUploader';
+import DeleteAccount from '@/Components/Utilizadores/DeleteAccount';
 import Button from '@/Components/ui/Button';
 import Card from '@/Components/ui/Card';
 import Input from '@/Components/ui/Input';
@@ -161,9 +162,7 @@ export default function Perfil({ profile, security }) {
                 </div>
             </form>
 
-            <button type="button" disabled className="mt-6 text-sm text-text-muted disabled:cursor-not-allowed">
-                Eliminar conta
-            </button>
+            <DeleteAccount />
         </AccountLayout>
     );
 }
