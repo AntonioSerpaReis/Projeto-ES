@@ -46,3 +46,18 @@ export function rentalDays(startIso, endIso) {
 
     return Math.max(diff, 0);
 }
+
+/** "05 jun 2026" (dia com 2 algarismos, como nas listas do mockup). */
+export function paddedDate(iso) {
+    return shortDate(iso).replace(/^(\d) /, '0$1 ');
+}
+
+/** Período: "12 – 15 dez 2026", "28 nov – 02 dez 2026" ou "05 jun 2026" (um só dia). */
+export function periodLabel(startIso, endIso) {
+    if (!endIso || startIso === endIso) return paddedDate(startIso);
+    const [sd, sm, sy] = paddedDate(startIso).split(' ');
+    const [, em, ey] = paddedDate(endIso).split(' ');
+    if (sy !== ey) return `${paddedDate(startIso)} – ${paddedDate(endIso)}`;
+
+    return sm === em ? `${sd} – ${paddedDate(endIso)}` : `${sd} ${sm} – ${paddedDate(endIso)}`;
+}
