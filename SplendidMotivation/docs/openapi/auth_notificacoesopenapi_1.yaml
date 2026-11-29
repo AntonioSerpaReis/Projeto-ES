@@ -7,214 +7,19 @@ info:
     a **API Autenticação e Notificações** (Process) usa a **Utilizadores API** (`users`) e a **Notificações API** (`notifications`, envio de email).
     O **Alertar Utilizador** consome os eventos da fila e cria as notificações; a Notificações API publica `notification.created`,
     que a Web EAPI envia ao browser por WebSocket.
-  version: 1.1.0
+
+    **Autenticação (desde 1.2.0):** login, registo, logout e recuperação de password são feitos pelo
+    **Auth0 Universal Login** e já não são endpoints desta API (não guardamos passwords). Rotas do site:
+    `GET /login` (redireciona para o Auth0; `?screen_hint=signup` abre o registo), `GET /callback`
+    (regresso do Auth0; cria ou atualiza o utilizador e publica `user.registered` na criação) e `GET /logout`.
+    Depois do primeiro login, `/completar-perfil` pede NIF, telemóvel e aceitação dos termos.
+  version: 1.2.0
 
 servers:
   - url: http://localhost:8000/api/v1
     description: Servidor de Desenvolvimento (Laravel)
 
 paths:
-  /auth/login:
-    post:
-      summary: Autenticação de Utilizador
-      description: Efetua o login do utilizador e retorna um token de acesso Bearer. Com `remember_me = true`, a sessão é lembrada (`users.remember_token`).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                email:
-                  type: string
-                  format: email
-                  maxLength: 255
-                  example: "nome@exemplo.pt"
-                password:
-                  type: string
-                  format: password
-                  example: "password123"
-                remember_me:
-                  type: boolean
-                  default: false
-                  example: false
-              required:
-                - email
-                - password
-      responses:
-        '200':
-          description: Login efetuado com sucesso.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthResponse'
-        '401':
-          description: Credenciais inválidas.
-        '403':
-          description: Conta desativada (`users.deleted_at` preenchido).
-        '422':
-          description: Erro de validação.
-
-  /auth/register:
-    post:
-      summary: Registar Nova Conta
-      description: Permite a um visitante criar uma conta (`users.role = user`), com validação dos termos e condições. Publica `user.registered`. Retorna o utilizador criado e o token de acesso para autenticação imediata.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name:
-                  type: string
-                  maxLength: 255
-                  example: "João Silva"
-                email:
-                  type: string
-                  format: email
-                  maxLength: 255
-                  example: "joao.silva@exemplo.pt"
-                phone:
-                  type: [string, "null"]
-                  maxLength: 20
-                  example: "+351912345678"
-                nif:
-                  type: [string, "null"]
-                  maxLength: 20
-                  example: "123456789"
-                password:
-                  type: string
-                  format: password
-                  minLength: 8
-                  example: "Secret123!"
-                password_confirmation:
-                  type: string
-                  format: password
-                  example: "Secret123!"
-                terms_accepted:
-                  type: boolean
-                  description: Apenas validado (não é guardado na base de dados); tem de ser `true`.
-                  example: true
-              required:
-                - name
-                - email
-                - password
-                - password_confirmation
-                - terms_accepted
-      responses:
-        '201':
-          description: Conta criada com sucesso e utilizador autenticado.
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/AuthResponse'
-                  - type: object
-                    properties:
-                      message:
-                        type: string
-                        example: "Conta criada com sucesso."
-        '422':
-          description: Erro de validação (ex. email, NIF ou telefone já registados, password fraca, passwords não coincidentes ou termos não aceites).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ValidationError'
-
-  /auth/logout:
-    post:
-      summary: Terminar Sessão
-      description: Revoga o token de acesso atual.
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: Sessão terminada com sucesso.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Message'
-        '401':
-          description: Não autenticado.
-
-  /auth/forgot-password:
-    post:
-      summary: Solicitar Recuperação de Password
-      description: Gera um token de recuperação (guardado em `users.password_reset_tokens`) e envia-o por email num link seguro (válido por 30 minutos).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                email:
-                  type: string
-                  format: email
-                  example: "nome@exemplo.pt"
-              required:
-                - email
-      responses:
-        '200':
-          description: Link de recuperação enviado (ou simulado por razões de segurança).
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "Se o email estiver registado, receberá um link de recuperação em breve."
-        '422':
-          description: Erro de validação (ex. formato de email inválido).
-
-  /auth/reset-password:
-    post:
-      summary: Redefinir Nova Password
-      description: Atualiza `users.password` usando o token de recuperação recebido por email e invalida o token.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                token:
-                  type: string
-                  example: "a3f9c1e7b2d84f0e9c6a"
-                email:
-                  type: string
-                  format: email
-                  example: "nome@exemplo.pt"
-                password:
-                  type: string
-                  format: password
-                  minLength: 8
-                  example: "Password123"
-                password_confirmation:
-                  type: string
-                  format: password
-                  example: "Password123"
-              required:
-                - token
-                - email
-                - password
-                - password_confirmation
-      responses:
-        '200':
-          description: Password alterada com sucesso.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "Password redefinida com sucesso. Já pode iniciar sessão."
-        '422':
-          description: Token inválido/expirado (mais de 30 minutos) ou password que não cumpre os requisitos.
-
   /notificacoes:
     get:
       summary: Listar Notificações do Utilizador
@@ -314,6 +119,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: Access token emitido pelo Auth0 (audience https://api.splendidmotivation.pt). Os pedidos do próprio site usam a sessão (cookie) criada no login pelo Auth0.
 
   schemas:
     Message:
@@ -335,85 +141,6 @@ components:
             type: array
             items:
               type: string
-
-    AuthResponse:
-      type: object
-      properties:
-        token:
-          type: string
-          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-        token_type:
-          type: string
-          example: "Bearer"
-        user:
-          $ref: '#/components/schemas/User'
-
-    User:
-      type: object
-      description: Tabela `users` (nunca expõe `password`, `password_reset_tokens` nem `remember_token`)
-      properties:
-        id:
-          type: integer
-          format: int64
-          example: 1
-        name:
-          type: string
-          example: "João Silva"
-        email:
-          type: string
-          format: email
-          example: "joao.silva@exemplo.pt"
-        role:
-          type: string
-          enum: [admin, staff, user]
-          example: user
-        nif:
-          type: [string, "null"]
-          maxLength: 20
-          example: "123456789"
-        address:
-          type: [string, "null"]
-          example: "Rua Exemplo 12, 2.º Esq."
-        phone:
-          type: [string, "null"]
-          maxLength: 20
-          example: "+351912345678"
-        avatar_url:
-          type: [string, "null"]
-          format: uri
-          maxLength: 255
-          example: "http://localhost:8000/storage/avatars/1.jpg"
-        postal_code:
-          type: [string, "null"]
-          maxLength: 20
-          example: "9500-000"
-        city:
-          type: [string, "null"]
-          example: "Ponta Delgada"
-        country:
-          type: [string, "null"]
-          example: "Portugal"
-        notify_reservations:
-          type: boolean
-          example: true
-        notify_reminders:
-          type: boolean
-          example: true
-        notify_promotions:
-          type: boolean
-          example: false
-        email_verified_at:
-          type: [string, "null"]
-          format: date-time
-          example: "2026-01-10T10:05:00Z"
-        created_at:
-          type: [string, "null"]
-          format: date-time
-          example: "2026-01-10T10:00:00Z"
-        updated_at:
-          type: [string, "null"]
-          format: date-time
-          example: "2026-01-10T10:00:00Z"
 
     Notification:
       type: object

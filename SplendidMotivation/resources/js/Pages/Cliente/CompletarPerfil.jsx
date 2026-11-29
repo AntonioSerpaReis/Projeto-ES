@@ -1,0 +1,81 @@
+import Button from '@/Components/ui/Button';
+import Checkbox from '@/Components/ui/Checkbox';
+import Input from '@/Components/ui/Input';
+import PublicLayout from '@/Layouts/PublicLayout';
+import { Head, useForm } from '@inertiajs/react';
+
+/**
+ * /completar-perfil: segundo passo do registo (ecrã 3 · Registo, Figma 2:266).
+ * Nome, email e password já foram pedidos pelo Auth0; aqui pedimos o que o Auth0 não guarda.
+ * Etiquetas e exemplos dos campos NIF e Telemóvel iguais ao ecrã 8 · Perfil (9:852, 9:835).
+ */
+export default function CompletarPerfil({ profile }) {
+    const { data, setData, post, processing, errors } = useForm({
+        nif: profile.nif ?? '',
+        phone: profile.phone ?? '',
+        terms: false,
+    });
+
+    const submit = (event) => {
+        event.preventDefault();
+        post(route('completar-perfil.store'));
+    };
+
+    return (
+        <PublicLayout>
+            <Head title="Completar perfil" />
+
+            <div className="flex justify-center px-5 py-16">
+                <form
+                    onSubmit={submit}
+                    noValidate
+                    className="flex w-full max-w-[560px] flex-col gap-5 rounded-[20px] border border-border bg-surface p-6 sm:p-10"
+                >
+                    <h1 className="text-[30px] font-bold text-text">Completar perfil</h1>
+                    <p className="text-base text-text-muted">
+                        Olá, {profile.name}! Só faltam estes dados para reservares equipamento online.
+                    </p>
+
+                    <div className="flex flex-col gap-5 sm:flex-row sm:gap-4">
+                        <Input
+                            className="flex-1"
+                            label="NIF"
+                            name="nif"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            placeholder="123 456 789"
+                            value={data.nif}
+                            onChange={(e) => setData('nif', e.target.value)}
+                            error={errors.nif}
+                            required
+                        />
+                        <Input
+                            className="flex-1"
+                            label="Telemóvel"
+                            name="phone"
+                            type="tel"
+                            autoComplete="tel"
+                            placeholder="+351 912 345 678"
+                            value={data.phone}
+                            onChange={(e) => setData('phone', e.target.value)}
+                            error={errors.phone}
+                            required
+                        />
+                    </div>
+
+                    <Checkbox
+                        label="Aceito os Termos e Condições e a Política de Privacidade"
+                        name="terms"
+                        checked={data.terms}
+                        onChange={(e) => setData('terms', e.target.checked)}
+                        error={errors.terms}
+                    />
+
+                    <Button type="submit" className="w-full" disabled={processing}>
+                        Guardar e continuar
+                    </Button>
+                </form>
+            </div>
+        </PublicLayout>
+    );
+}

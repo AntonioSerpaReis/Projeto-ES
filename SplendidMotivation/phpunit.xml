@@ -32,5 +32,11 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Auth0 falso: os testes nunca falam com o Auth0 (utilizador simulado com actingAs). -->
+        <env name="AUTH0_DOMAIN" value="splendid-test.eu.auth0.com"/>
+        <env name="AUTH0_CLIENT_ID" value="test-client-id"/>
+        <env name="AUTH0_CLIENT_SECRET" value="test-client-secret"/>
+        <env name="AUTH0_AUDIENCE" value="https://api.splendidmotivation.pt"/>
+        <env name="AUTH0_COOKIE_SECRET" value="test-cookie-secret"/>
     </php>
 </phpunit>

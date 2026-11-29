@@ -16,7 +16,6 @@ class User extends Authenticatable
         'auth0_id',
         'name',
         'email',
-        'password', // temporário: sai com o Breeze na Fase 1
         'role',
         'nif',
         'address',
@@ -32,20 +31,26 @@ class User extends Authenticatable
     ];
 
     protected $hidden = [
-        'password',
         'remember_token',
     ];
 
     protected function casts(): array
     {
         return [
-            'password' => 'hashed',
             'notify_reservations' => 'boolean',
             'notify_reminders' => 'boolean',
             'notify_promotions' => 'boolean',
             'terms_accepted_at' => 'datetime',
             'email_verified_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Perfil completo = NIF, telemóvel e Termos aceites (pedido em /completar-perfil).
+     */
+    public function hasCompletedProfile(): bool
+    {
+        return filled($this->nif) && filled($this->phone) && $this->terms_accepted_at !== null;
     }
 
     public function cartItems(): HasMany

@@ -32,7 +32,13 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user(),
+                // Só o necessário para a navbar e para o RBAC no React (sem NIF, morada, telefone).
+                'user' => $request->user()?->only(['id', 'name', 'email', 'role', 'avatar_url']),
+            ],
+            // Mensagens de uma só vez (redirect()->with('success' | 'error', ...)).
+            'flash' => fn () => [
+                'success' => $request->session()->get('success'),
+                'error' => $request->session()->get('error'),
             ],
         ];
     }
