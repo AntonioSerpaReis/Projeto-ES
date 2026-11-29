@@ -263,3 +263,10 @@ export const DownloadIcon = (p) => (
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
     </Svg>
 );
+
+export const HomeIcon = (p) => (
+    <Svg {...p}>
+        <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+        <path d="M9 22V12h6v10" />
+    </Svg>
+);
