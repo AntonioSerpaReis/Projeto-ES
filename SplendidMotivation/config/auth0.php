@@ -20,7 +20,8 @@ return Configuration::VERSION_2 + [
             Configuration::CONFIG_CUSTOM_DOMAIN => Configuration::get(Configuration::CONFIG_CUSTOM_DOMAIN),
             Configuration::CONFIG_CLIENT_ID => Configuration::get(Configuration::CONFIG_CLIENT_ID),
             Configuration::CONFIG_CLIENT_SECRET => Configuration::get(Configuration::CONFIG_CLIENT_SECRET),
-            Configuration::CONFIG_AUDIENCE => Configuration::get(Configuration::CONFIG_AUDIENCE),
+            // Sem AUDIENCE aqui: o login do site só precisa da identidade (ID token). Pedir um token
+            // para a API obrigava a um ecrã de consentimento em localhost. O audience fica só no guard "api".
             Configuration::CONFIG_ORGANIZATION => Configuration::get(Configuration::CONFIG_ORGANIZATION),
             Configuration::CONFIG_USE_PKCE => Configuration::get(Configuration::CONFIG_USE_PKCE),
             Configuration::CONFIG_SCOPE => Configuration::get(Configuration::CONFIG_SCOPE),
@@ -45,6 +46,8 @@ return Configuration::VERSION_2 + [
 
         'api' => [
             Configuration::CONFIG_STRATEGY => SdkConfiguration::STRATEGY_API,
+            // Bearer tokens de clientes externos têm de ser emitidos para a nossa API.
+            Configuration::CONFIG_AUDIENCE => Configuration::get(Configuration::CONFIG_AUDIENCE),
         ],
 
         'web' => [
