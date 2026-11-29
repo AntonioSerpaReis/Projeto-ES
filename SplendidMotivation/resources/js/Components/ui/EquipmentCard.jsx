@@ -1,3 +1,4 @@
+import { euro } from '@/lib/money';
 import { Link } from '@inertiajs/react';
 
 /**
@@ -6,13 +7,20 @@ import { Link } from '@inertiajs/react';
 const addClasses =
     'rounded border border-text px-6 py-[13px] text-base font-semibold text-text transition hover:bg-surface-2';
 
-// Formato do mockup: "€120" (símbolo antes, sem casas decimais, separador de milhares pt-PT).
-const number = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 0 });
-const euro = { format: (value) => `€${number.format(value)}` };
-
-export default function EquipmentCard({ href, category, name, summary, dailyRate, imageUrl = null, onAdd = null }) {
+export default function EquipmentCard({
+    href,
+    category,
+    name,
+    summary,
+    dailyRate,
+    imageUrl = null,
+    onAdd = null,
+    available = true,
+}) {
     return (
-        <article className="flex flex-col overflow-hidden rounded-card border border-border bg-surface">
+        <article
+            className={`flex flex-col overflow-hidden rounded-card border border-border bg-surface ${available ? '' : 'opacity-50'}`}
+        >
             <Link href={href} className="block">
                 {imageUrl ? (
                     <img src={imageUrl} alt={name} className="h-[220px] w-full object-cover" />
@@ -30,10 +38,14 @@ export default function EquipmentCard({ href, category, name, summary, dailyRate
                 <p className="text-sm+ text-text-muted">{summary}</p>
                 <div className="flex items-center justify-between py-2">
                     <p className="flex items-end gap-1">
-                        <span className="text-xl font-bold text-text">{euro.format(dailyRate)}</span>
+                        <span className="text-xl font-bold text-text">{euro(dailyRate)}</span>
                         <span className="text-sm text-text-muted">/ dia</span>
                     </p>
-                    {onAdd ? (
+                    {!available ? (
+                        <span className={`${addClasses} cursor-not-allowed hover:bg-transparent`} aria-disabled="true">
+                            Indisponível
+                        </span>
+                    ) : onAdd ? (
                         <button type="button" onClick={onAdd} className={addClasses}>
                             Adicionar
                         </button>
