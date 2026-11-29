@@ -19,7 +19,16 @@ function Divider() {
     return <div className="h-px bg-border" />;
 }
 
-export default function Perfil({ profile }) {
+const providerNames = {
+    'google-oauth2': 'a Google',
+    facebook: 'o Facebook',
+    apple: 'a Apple',
+    windowslive: 'a Microsoft',
+};
+
+export default function Perfil({ profile, security }) {
+    const passwordForm = useForm({});
+
     const { data, setData, put, processing, errors, isDirty, reset } = useForm({
         name: profile.name ?? '',
         phone: profile.phone ?? '',
@@ -93,9 +102,18 @@ export default function Perfil({ profile }) {
                     <div className="flex flex-wrap items-center justify-between gap-4 py-1">
                         <div className="flex flex-col gap-[3px]">
                             <p className="text-base font-medium text-text">Password</p>
-                            <p className="text-sm text-text-muted">Gerida de forma segura pelo Auth0.</p>
+                            <p id="password-ajuda" className="text-sm text-text-muted">
+                                {security.can_change_password
+                                    ? 'Recebes um email com o link para definir uma nova password.'
+                                    : `Entras com ${providerNames[security.login_provider] ?? 'um fornecedor externo'}: a password é gerida por essa conta.`}
+                            </p>
                         </div>
-                        <Button variant="outline" disabled>
+                        <Button
+                            variant="outline"
+                            aria-describedby="password-ajuda"
+                            disabled={!security.can_change_password || passwordForm.processing}
+                            onClick={() => passwordForm.post(route('perfil.password'), { preserveScroll: true })}
+                        >
                             Alterar password
                         </Button>
                     </div>

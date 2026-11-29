@@ -48,6 +48,24 @@ class ProfileService
     }
 
     /**
+     * Fornecedor do login a partir do auth0_id ("auth0|..." = email e password; "google-oauth2|..." = Google).
+     */
+    public function loginProvider(User $user): string
+    {
+        return str_contains((string) $user->auth0_id, '|')
+            ? strstr((string) $user->auth0_id, '|', true)
+            : 'auth0';
+    }
+
+    /**
+     * Só as contas email + password do Auth0 têm password que possamos mandar redefinir.
+     */
+    public function canChangePassword(User $user): bool
+    {
+        return $this->loginProvider($user) === 'auth0';
+    }
+
+    /**
      * Guarda a nova fotografia de perfil (substitui a anterior) e atualiza o avatar_url.
      */
     public function updateAvatar(User $user, UploadedFile $file): User

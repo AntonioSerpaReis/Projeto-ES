@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Web\Utilizadores;
 
+use App\Contracts\Auth0Management;
+use App\Exceptions\Auth0ManagementException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Utilizadores\UpdateAvatarRequest;
 use App\Http\Requests\Utilizadores\UpdatePerfilRequest;
@@ -21,9 +23,39 @@ class PerfilController extends Controller
 
     public function edit(Request $request): Response
     {
+        $user = $request->user();
+
         return Inertia::render('Cliente/Perfil', [
-            'profile' => (new UserResource($request->user()))->resolve($request),
+            'profile' => (new UserResource($user))->resolve($request),
+            'security' => [
+                'login_provider' => $this->profiles->loginProvider($user),
+                'can_change_password' => $this->profiles->canChangePassword($user),
+            ],
         ]);
+    }
+
+    /**
+     * "Alterar password": o Auth0 envia o email com o link de redefinição.
+     */
+    public function sendPasswordChange(Request $request, Auth0Management $auth0): RedirectResponse
+    {
+        $user = $request->user();
+
+        if (! $this->profiles->canChangePassword($user)) {
+            return back()->with('error', __('A tua conta entra com um fornecedor externo: a password é gerida por ele.'));
+        }
+
+        try {
+            $auth0->sendPasswordChangeEmail($user);
+        } catch (Auth0ManagementException $e) {
+            report($e);
+
+            return back()->with('error', __('Não foi possível enviar o email agora. Tenta novamente mais tarde.'));
+        }
+
+        return back()->with('success', __('Enviámos um email para :email com o link para alterares a password.', [
+            'email' => $user->email,
+        ]));
     }
 
     public function update(UpdatePerfilRequest $request): RedirectResponse

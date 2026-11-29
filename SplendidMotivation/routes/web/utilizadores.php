@@ -11,4 +11,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/perfil', [PerfilController::class, 'edit'])->name('perfil');
     Route::put('/perfil', [PerfilController::class, 'update'])->name('perfil.update');
     Route::post('/perfil/foto', [PerfilController::class, 'updateAvatar'])->name('perfil.foto');
+    Route::post('/perfil/password', [PerfilController::class, 'sendPasswordChange'])
+        ->middleware('throttle:3,1')
+        ->name('perfil.password');
 });
