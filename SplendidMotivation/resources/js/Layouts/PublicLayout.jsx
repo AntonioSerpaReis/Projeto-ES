@@ -1,3 +1,4 @@
+import FlashMessage from '@/Components/ui/FlashMessage';
 import Footer from '@/Components/ui/Footer';
 import Navbar from '@/Components/ui/Navbar';
 
@@ -14,6 +15,7 @@ export default function PublicLayout({ children, cartCount = 0, notificationsCou
                 Saltar para o conteúdo
             </a>
             <Navbar cartCount={cartCount} notificationsCount={notificationsCount} />
+            <FlashMessage />
             <main id="conteudo" className="flex-1">
                 {children}
             </main>
