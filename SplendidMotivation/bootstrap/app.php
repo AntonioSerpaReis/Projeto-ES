@@ -10,6 +10,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -72,5 +73,32 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return redirect()->route('home')
                 ->with('error', __('Não foi possível iniciar sessão. Tenta novamente.'));
+        });
+
+        // Páginas de erro com o layout do site (Pages/Erro). 500/503 só sem debug, para não esconder
+        // o erro em desenvolvimento. 419 (sessão expirada): volta atrás com aviso.
+        $exceptions->respond(function (SymfonyResponse $response, Throwable $e, Request $request) {
+            $status = $response->getStatusCode();
+
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return $response;
+            }
+
+            if ($status === 419) {
+                return back()->with('error', __('A sessão expirou. Tenta novamente.'));
+            }
+
+            $styled = [403, 404];
+            if (! config('app.debug')) {
+                array_push($styled, 500, 503);
+            }
+
+            if (! in_array($status, $styled, true)) {
+                return $response;
+            }
+
+            return Inertia::render('Erro', ['status' => $status])
+                ->toResponse($request)
+                ->setStatusCode($status);
         });
     })->create();
