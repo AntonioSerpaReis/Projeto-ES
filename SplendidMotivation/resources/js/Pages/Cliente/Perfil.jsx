@@ -4,6 +4,7 @@ import DeleteAccount from '@/Components/Utilizadores/DeleteAccount';
 import Button from '@/Components/ui/Button';
 import Card from '@/Components/ui/Card';
 import Input from '@/Components/ui/Input';
+import PhoneInput from '@/Components/ui/PhoneInput';
 import Toggle from '@/Components/ui/Toggle';
 import AccountLayout from '@/Layouts/AccountLayout';
 import { nifLiveError, sanitizeNif } from '@/lib/format';
@@ -80,7 +81,14 @@ export default function Perfil({ profile, security }) {
                         />
                     </Row>
                     <Row>
-                        <Input label="Telemóvel" type="tel" autoComplete="tel" required {...field('phone')} />
+                        <PhoneInput
+                            label="Telemóvel"
+                            name="phone"
+                            required
+                            value={data.phone}
+                            onChange={(value) => setData('phone', value)}
+                            error={errors.phone}
+                        />
                         <Input label="Tipo de conta" value={roleLabels[profile.role] ?? roleLabels.user} readOnly />
                     </Row>
                 </Card>

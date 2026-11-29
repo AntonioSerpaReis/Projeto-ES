@@ -38,6 +38,7 @@
     "dependencies": {
         "@fullcalendar/react": "^7.1.4",
         "@inertiajs/react": "^2.3.29",
+        "react-phone-number-input": "^3.4.18",
         "temporal-polyfill": "^1.0.8"
     }
 }

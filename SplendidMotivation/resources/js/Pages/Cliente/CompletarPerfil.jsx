@@ -1,6 +1,7 @@
 import Button from '@/Components/ui/Button';
 import Checkbox from '@/Components/ui/Checkbox';
 import Input from '@/Components/ui/Input';
+import PhoneInput from '@/Components/ui/PhoneInput';
 import { nifLiveError, sanitizeNif } from '@/lib/format';
 import PublicLayout from '@/Layouts/PublicLayout';
 import { Head, useForm } from '@inertiajs/react';
@@ -50,15 +51,13 @@ export default function CompletarPerfil({ profile }) {
                             error={nifLiveError(data.nif) ?? errors.nif}
                             required
                         />
-                        <Input
+                        <PhoneInput
                             className="flex-1"
                             label="Telemóvel"
                             name="phone"
-                            type="tel"
-                            autoComplete="tel"
-                            placeholder="+351 912 345 678"
+                            placeholder="912 345 678"
                             value={data.phone}
-                            onChange={(e) => setData('phone', e.target.value)}
+                            onChange={(value) => setData('phone', value)}
                             error={errors.phone}
                             required
                         />
