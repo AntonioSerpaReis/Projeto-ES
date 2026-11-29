@@ -66,7 +66,58 @@ class VerificarAuth0 extends Command
         $this->components->twoColumnDetail('Allowed Web Origins', $appUrl);
         $this->components->twoColumnDetail('Claim dos papéis (Action Post Login)', (string) config('services.auth0.roles_claim'));
 
+        $this->checkManagementApi($domain);
+
         return $this->finish();
+    }
+
+    /**
+     * 5. Aplicação Machine-to-Machine (Management API): usada pelo Admin para mudar papéis e desativar contas.
+     */
+    private function checkManagementApi(string $domain): void
+    {
+        $this->components->info('5. Aplicação Machine-to-Machine (Management API)');
+
+        $id = (string) env('AUTH0_MANAGEMENT_CLIENT_ID');
+        $secret = (string) env('AUTH0_MANAGEMENT_CLIENT_SECRET');
+
+        if ($id === '' || $secret === '') {
+            $this->components->twoColumnDetail(
+                'AUTH0_MANAGEMENT_CLIENT_ID/SECRET',
+                '<fg=yellow>por configurar</> (só é preciso para o Admin mudar papéis)',
+            );
+
+            return;
+        }
+
+        $token = Http::timeout(10)->asJson()->post("https://{$domain}/oauth/token", [
+            'grant_type' => 'client_credentials',
+            'client_id' => $id,
+            'client_secret' => $secret,
+            'audience' => "https://{$domain}/api/v2/",
+        ]);
+
+        if (! $token->ok()) {
+            $this->check(false, 'Token da Management API', 'Autoriza a aplicação M2M na "Auth0 Management API" (APIs > Auth0 Management API > Machine to Machine Applications) e confirma o Client ID/Secret.');
+
+            return;
+        }
+
+        $this->check(true, 'Token da Management API');
+
+        $roles = Http::timeout(10)->withToken((string) $token->json('access_token'))
+            ->get("https://{$domain}/api/v2/roles", ['per_page' => 100]);
+
+        if (! $roles->ok()) {
+            $this->check(false, 'Permissão read:roles', 'Dá à aplicação M2M os scopes read:users update:users read:roles create:role_members delete:role_members.');
+
+            return;
+        }
+
+        $names = collect($roles->json())->pluck('name');
+        foreach (['admin', 'staff'] as $role) {
+            $this->check($names->contains($role), "Role \"{$role}\" existe", 'Cria-o em User Management > Roles.');
+        }
     }
 
     /**

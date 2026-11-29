@@ -27,6 +27,54 @@ class VerificarAuth0Test extends TestCase
             ->assertSuccessful();
     }
 
+    public function test_m2m_step_is_optional_when_not_configured(): void
+    {
+        Http::fake([
+            '*/.well-known/openid-configuration' => Http::response($this->discoveryOk()),
+            '*/oauth/token' => Http::response(['error' => 'unauthorized_client', 'error_description' => 'not allowed'], 403),
+        ]);
+
+        $this->artisan('auth0:verificar')
+            ->expectsOutputToContain('por configurar')
+            ->assertSuccessful();
+    }
+
+    public function test_m2m_step_checks_token_and_roles(): void
+    {
+        $this->withM2mEnv(function () {
+            Http::fake([
+                '*/.well-known/openid-configuration' => Http::response($this->discoveryOk()),
+                '*/oauth/token' => fn ($request) => $request['audience'] === 'https://'.self::DOMAIN.'/api/v2/'
+                    ? Http::response(['access_token' => 'tok'])
+                    : Http::response(['error' => 'unauthorized_client', 'error_description' => 'not allowed'], 403),
+                '*/api/v2/roles*' => Http::response([['id' => 'r1', 'name' => 'admin']]),
+            ]);
+
+            $this->artisan('auth0:verificar')
+                ->expectsOutputToContain('Token da Management API')
+                ->expectsOutputToContain('Role "staff" existe')
+                ->expectsOutputToContain('Cria-o em User Management > Roles')
+                ->assertFailed();
+        });
+    }
+
+    private function withM2mEnv(callable $test): void
+    {
+        foreach (['AUTH0_MANAGEMENT_CLIENT_ID' => 'm2m', 'AUTH0_MANAGEMENT_CLIENT_SECRET' => 'secret'] as $key => $value) {
+            putenv("{$key}={$value}");
+            $_ENV[$key] = $_SERVER[$key] = $value;
+        }
+
+        try {
+            $test();
+        } finally {
+            foreach (['AUTH0_MANAGEMENT_CLIENT_ID', 'AUTH0_MANAGEMENT_CLIENT_SECRET'] as $key) {
+                putenv("{$key}=");
+                $_ENV[$key] = $_SERVER[$key] = '';
+            }
+        }
+    }
+
     public function test_fails_with_wrong_client_secret(): void
     {
         Http::fake([

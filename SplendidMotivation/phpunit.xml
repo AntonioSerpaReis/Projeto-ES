@@ -38,5 +38,7 @@
         <env name="AUTH0_CLIENT_SECRET" value="test-client-secret"/>
         <env name="AUTH0_AUDIENCE" value="https://api.splendidmotivation.pt"/>
         <env name="AUTH0_COOKIE_SECRET" value="test-cookie-secret"/>
+        <env name="AUTH0_MANAGEMENT_CLIENT_ID" value=""/>
+        <env name="AUTH0_MANAGEMENT_CLIENT_SECRET" value=""/>
     </php>
 </phpunit>
