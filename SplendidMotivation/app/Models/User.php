@@ -47,6 +47,7 @@ class User extends Authenticatable implements HasMedia
             'notify_promotions' => 'boolean',
             'terms_accepted_at' => 'datetime',
             'email_verified_at' => 'datetime',
+            'anonymized_at' => 'datetime',
         ];
     }
 

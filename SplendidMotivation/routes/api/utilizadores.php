@@ -13,6 +13,6 @@ Route::middleware('auth:api,web')->group(function () {
         Route::get('/utilizadores', [UtilizadoresController::class, 'index'])->name('api.utilizadores.index');
         Route::get('/utilizadores/{user}', [UtilizadoresController::class, 'show'])->withTrashed()->name('api.utilizadores.show');
         Route::put('/utilizadores/{user}', [UtilizadoresController::class, 'update'])->withTrashed()->name('api.utilizadores.update');
-        Route::delete('/utilizadores/{user}', [UtilizadoresController::class, 'destroy'])->name('api.utilizadores.destroy');
+        Route::delete('/utilizadores/{user}', [UtilizadoresController::class, 'destroy'])->withTrashed()->name('api.utilizadores.destroy');
     });
 });

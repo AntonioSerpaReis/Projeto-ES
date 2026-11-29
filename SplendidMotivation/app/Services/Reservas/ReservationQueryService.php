@@ -20,4 +20,10 @@ class ReservationQueryService
             ->whereIn('status', self::ACTIVE_STATUSES)
             ->exists();
     }
+
+    /** Tem alguma reserva (em qualquer estado)? É histórico financeiro e não se apaga. */
+    public function hasAnyReservation(User $user): bool
+    {
+        return Reservation::query()->where('user_id', $user->id)->exists();
+    }
 }

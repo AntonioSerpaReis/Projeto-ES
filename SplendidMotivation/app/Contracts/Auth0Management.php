@@ -33,4 +33,11 @@ interface Auth0Management
      * @throws Auth0ManagementException
      */
     public function setBlocked(User $user, bool $blocked): void;
+
+    /**
+     * Apaga a conta no Auth0 (remoção definitiva pelo Admin). Se já não existir, não faz nada.
+     *
+     * @throws Auth0ManagementException
+     */
+    public function deleteUser(User $user): void;
 }

@@ -13,8 +13,9 @@ import { useEffect, useRef, useState } from 'react';
 
 /**
  * Admin · Gestão de utilizadores (ecrã 24, Figma 47:1859). Dados reais (UserAdminService).
- * Editar (papel, nome, telemóvel) e remover/reativar vão pela API /api/v1/utilizadores; o papel
- * também muda no Auth0 (Management API). Sem papel no Auth0 = cliente.
+ * Editar (papel, nome, telemóvel) e remover vão pela API /api/v1/utilizadores; o papel também
+ * muda no Auth0 (Management API). Remover é definitivo (apaga no Auth0 e na base de dados; com
+ * histórico, anonimiza). "Inativo" = conta que o próprio utilizador desativou no Perfil.
  */
 const roleShort = { user: 'Cliente', staff: 'Staff', admin: 'Admin' };
 const roleVariant = { user: 'muted', staff: 'outline', admin: 'solid' };
@@ -122,8 +123,12 @@ function RemoveUserModal({ user, onClose, onDone }) {
         setBusy(true);
         setError(null);
         try {
-            await api.delete(`/utilizadores/${user.id}`);
-            onDone('Utilizador desativado com sucesso.');
+            const { data } = await api.delete(`/utilizadores/${user.id}`);
+            onDone(
+                data.anonymized
+                    ? 'Utilizador removido. Tinha histórico, por isso os dados pessoais foram anonimizados.'
+                    : 'Utilizador removido com sucesso.',
+            );
         } catch (err) {
             setError(errorMessage(err));
         } finally {
@@ -138,9 +143,10 @@ function RemoveUserModal({ user, onClose, onDone }) {
                     <div className="flex flex-col gap-2">
                         <h2 className="text-[22px] font-bold text-text">Remover {user.name}?</h2>
                         <p className="text-sm leading-5 text-text-muted">
-                            A conta fica desativada e deixa de conseguir entrar. O histórico de reservas mantém-se e a conta pode ser
-                            reativada mais tarde.
+                            A conta é apagada de vez, também no Auth0, e a pessoa deixa de conseguir entrar. Se tiver reservas,
+                            faturas ou registos de operações, os dados pessoais são anonimizados e o histórico mantém-se.
                         </p>
+                        <p className="text-sm font-semibold text-text">Esta ação não pode ser desfeita.</p>
                     </div>
                     {error && (
                         <p role="alert" className="text-sm text-red-400">
@@ -192,15 +198,6 @@ export default function Utilizadores({ users, counts, filters }) {
         setRemoving(null);
         setMessage(text);
         router.reload({ only: ['users', 'counts'] });
-    };
-
-    const restore = async (user) => {
-        try {
-            await api.put(`/utilizadores/${user.id}`, { restore: true });
-            reload('Utilizador reativado com sucesso.');
-        } catch (err) {
-            setMessage(errorMessage(err));
-        }
     };
 
     const tabs = [
@@ -307,21 +304,15 @@ export default function Utilizadores({ users, counts, filters }) {
                                                     <button type="button" onClick={() => setEditing(u)} className="text-text-muted hover:text-text">
                                                         Editar
                                                     </button>
-                                                    {inactive ? (
-                                                        <button type="button" onClick={() => restore(u)} className="text-text-muted hover:text-text">
-                                                            Reativar
-                                                        </button>
-                                                    ) : (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setRemoving(u)}
-                                                            disabled={u.id === auth.user.id}
-                                                            title={u.id === auth.user.id ? 'Não podes remover a tua própria conta' : undefined}
-                                                            className="text-text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
-                                                        >
-                                                            Remover
-                                                        </button>
-                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setRemoving(u)}
+                                                        disabled={u.id === auth.user.id}
+                                                        title={u.id === auth.user.id ? 'Não podes remover a tua própria conta' : undefined}
+                                                        className="text-text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
+                                                    >
+                                                        Remover
+                                                    </button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -371,20 +362,14 @@ export default function Utilizadores({ users, counts, filters }) {
                         <Button onClick={() => setEditing(selected)} className="w-full">
                             Editar utilizador
                         </Button>
-                        {selected.deleted_at ? (
-                            <Button variant="outline" onClick={() => restore(selected)} className="w-full">
-                                Reativar utilizador
-                            </Button>
-                        ) : (
-                            <Button
-                                variant="outline"
-                                onClick={() => setRemoving(selected)}
-                                disabled={selected.id === auth.user.id}
-                                className="w-full"
-                            >
-                                Remover utilizador
-                            </Button>
-                        )}
+                        <Button
+                            variant="outline"
+                            onClick={() => setRemoving(selected)}
+                            disabled={selected.id === auth.user.id}
+                            className="w-full"
+                        >
+                            Remover utilizador
+                        </Button>
                     </aside>
                 )}
             </div>

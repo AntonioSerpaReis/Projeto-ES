@@ -82,6 +82,21 @@ class Auth0ManagementClient implements Auth0Management
         );
     }
 
+    public function deleteUser(User $user): void
+    {
+        if (! $user->auth0_id) {
+            return; // conta local sem Auth0 (ex.: seeder)
+        }
+
+        $response = $this->send(fn () => $this->management()->delete('/api/v2/users/'.rawurlencode($user->auth0_id)));
+
+        if ($response->status() === 404) {
+            return; // já não existe no Auth0
+        }
+
+        $this->ensureOk($response, 'apagar utilizador');
+    }
+
     /**
      * IDs dos roles admin/staff no tenant (em cache 1 h).
      *

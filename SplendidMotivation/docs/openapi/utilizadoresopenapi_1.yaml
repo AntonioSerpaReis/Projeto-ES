@@ -5,9 +5,10 @@ info:
     API oficial da plataforma de aluguer de equipamentos Splendid Motivation de utilizadores.
     Exposta pela Web EAPI e servida pela **Utilizadores API** (System API: contas, perfis e RBAC; a identidade e a password estão no Auth0),
     que pertence ao microserviço de Autenticação e Notificações (schema próprio).
-    Tabela: `users`. A remoção de contas é lógica (soft delete com `users.deleted_at`).
+    Tabela: `users`. O próprio utilizador desativa a conta (soft delete com `users.deleted_at`); o Admin remove de vez
+    (desde 1.4.0: `DELETE /utilizadores/{id}` apaga no Auth0 e na base de dados, ou anonimiza se houver histórico).
     A password altera-se no Auth0 (desde 1.2.0 deixou de existir `PUT /auth/password`): o botão "Alterar password" do perfil redireciona para o Auth0.
-  version: 1.3.0
+  version: 1.4.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -245,13 +246,21 @@ paths:
           description: Erro de validação (ex. telefone já em uso ou papel inválido).
 
     delete:
-      summary: Desativar Utilizador
-      description: Desativa a conta (soft delete — preenche `users.deleted_at`). Não é feita eliminação física, porque `reservations` e `cart_items` têm `ON DELETE CASCADE`.
+      summary: Remover Utilizador
+      description: |
+        Remoção definitiva (desde 1.4.0). Primeiro apaga a conta no Auth0 (Management API, permissão `delete:users`);
+        se o Auth0 falhar, nada muda na base de dados (503).
+        - Sem histórico: apaga a linha de `users` (o carrinho vai em cascata; notificações e foto também são apagadas).
+        - Com histórico (reservas/faturas, ou levantamentos, devoluções, entregas e manutenções registados pelo staff):
+          anonimiza os dados pessoais (nome, email, NIF, telefone, morada, foto, `auth0_id`), preenche `anonymized_at`
+          e mantém a linha para as faturas e relatórios continuarem válidos. A conta deixa de aparecer na listagem e
+          `GET/PUT/DELETE` passam a responder 404.
+        Também remove contas que o próprio utilizador desativou no Perfil.
       security:
         - BearerAuth: []
       responses:
         '200':
-          description: Utilizador desativado com sucesso.
+          description: Utilizador removido com sucesso.
           content:
             application/json:
               schema:
@@ -259,7 +268,11 @@ paths:
                 properties:
                   message:
                     type: string
-                    example: "Utilizador desativado com sucesso."
+                    example: "Utilizador removido com sucesso."
+                  anonymized:
+                    type: boolean
+                    description: true se a conta tinha histórico e foi anonimizada em vez de apagada
+                    example: false
         '401':
           description: Não autenticado.
         '403':
@@ -267,7 +280,9 @@ paths:
         '404':
           description: Utilizador não encontrado.
         '409':
-          description: Não é possível desativar (o utilizador tem reservas ativas ou é a própria conta do administrador).
+          description: Não é possível remover (o utilizador tem reservas ativas ou é a própria conta do administrador).
+        '503':
+          description: O Auth0 recusou ou está indisponível (a mensagem diz o que corrigir, ex. permissão `delete:users` em falta).
 
 components:
   securitySchemes:

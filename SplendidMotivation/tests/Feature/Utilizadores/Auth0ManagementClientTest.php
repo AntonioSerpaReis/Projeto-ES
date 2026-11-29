@@ -108,6 +108,23 @@ class Auth0ManagementClientTest extends TestCase
         $this->client()->setBlocked($this->user(), true);
     }
 
+    public function test_delete_user_calls_management_api_and_ignores_404(): void
+    {
+        $this->fakeAuth0();
+
+        $this->client()->deleteUser($this->user());
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE'
+            && $r->url() === 'https://'.self::DOMAIN.'/api/v2/users/auth0%7Cabc');
+
+        Http::fake([
+            self::DOMAIN.'/oauth/token' => Http::response(['access_token' => 'tok-123', 'expires_in' => 86400]),
+            self::DOMAIN.'/api/v2/users/*' => Http::response(['message' => 'not found'], 404),
+        ]);
+        $this->client()->deleteUser($this->user()); // já não existe no Auth0: não falha
+        $this->addToAssertionCount(1);
+    }
+
     private function reasonOf(callable $call): ?string
     {
         try {

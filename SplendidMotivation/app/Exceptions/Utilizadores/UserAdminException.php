@@ -34,7 +34,7 @@ class UserAdminException extends RuntimeException
     {
         $message = match ($e->reason) {
             Auth0ManagementException::NOT_CONFIGURED => __('A ligação ao Auth0 não está configurada: falta a aplicação Machine-to-Machine (AUTH0_MANAGEMENT_CLIENT_ID e AUTH0_MANAGEMENT_CLIENT_SECRET no .env).'),
-            Auth0ManagementException::NOT_AUTHORIZED => __('O Auth0 recusou o acesso: autoriza a aplicação Machine-to-Machine na Auth0 Management API (Applications › APIs › Auth0 Management API › Machine To Machine Applications) com as permissões read:users, update:users, read:roles, read:role_members, create:role_members e delete:role_members.'),
+            Auth0ManagementException::NOT_AUTHORIZED => __('O Auth0 recusou o acesso: autoriza a aplicação Machine-to-Machine na Auth0 Management API (Applications › APIs › Auth0 Management API › Machine To Machine Applications) com as permissões read:users, update:users, delete:users, read:roles, read:role_members, create:role_members e delete:role_members.'),
             Auth0ManagementException::ROLE_MISSING => __('O role ":role" não existe no Auth0. Cria-o em User Management › Roles (nome em minúsculas).', ['role' => $e->role]),
             default => null,
         };
