@@ -18,6 +18,7 @@ class User extends Authenticatable
         'email',
         'role',
         'nif',
+        'billing_name',
         'address',
         'phone',
         'avatar_url',
