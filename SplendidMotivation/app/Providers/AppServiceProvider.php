@@ -19,6 +19,8 @@ class AppServiceProvider extends ServiceProvider
             domain: (string) config('services.auth0.domain'),
             clientId: (string) config('services.auth0.client_id'),
             databaseConnection: (string) config('services.auth0.db_connection'),
+            managementClientId: config('services.auth0.management_client_id'),
+            managementClientSecret: config('services.auth0.management_client_secret'),
         ));
     }
 

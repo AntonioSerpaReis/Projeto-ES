@@ -17,4 +17,20 @@ interface Auth0Management
      * @throws Auth0ManagementException
      */
     public function sendPasswordChangeEmail(User $user): void;
+
+    /**
+     * Define o papel no Auth0 (roles admin/staff; "user" = sem role), para valer no próximo login.
+     *
+     * @param  'admin'|'staff'|'user'  $role
+     *
+     * @throws Auth0ManagementException
+     */
+    public function setRole(User $user, string $role): void;
+
+    /**
+     * Bloqueia (conta desativada) ou desbloqueia (reativada) o login no Auth0.
+     *
+     * @throws Auth0ManagementException
+     */
+    public function setBlocked(User $user, bool $blocked): void;
 }
