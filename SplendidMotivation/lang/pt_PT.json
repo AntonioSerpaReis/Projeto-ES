@@ -1,0 +1,10 @@
+{
+    "Unauthenticated.": "Não autenticado.",
+    "This action is unauthorized.": "Não tem permissão para realizar esta ação.",
+    "Not Found": "Não encontrado.",
+    "Server Error": "Erro no servidor.",
+    "Too Many Requests": "Demasiados pedidos. Tenta novamente daqui a pouco.",
+    "The given data was invalid.": "Os dados enviados são inválidos.",
+    "(and :count more error)": "(e mais :count erro)",
+    "(and :count more errors)": "(e mais :count erros)"
+}

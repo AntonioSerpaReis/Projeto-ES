@@ -54,15 +54,20 @@ class Auth0LoginTest extends TestCase
         Event::assertDispatched(UserRegistered::class, fn ($e) => $e->user->is($user));
     }
 
-    public function test_next_login_updates_user_without_dispatching_user_registered(): void
+    public function test_next_login_updates_email_and_role_but_keeps_local_name(): void
     {
-        $existing = User::factory()->create(['auth0_id' => 'auth0|abc123', 'name' => 'Nome Antigo']);
+        $existing = User::factory()->create([
+            'auth0_id' => 'auth0|abc123',
+            'name' => 'Nome editado no Perfil',
+            'email' => 'antigo@example.com',
+        ]);
         Event::fake([UserRegistered::class]);
 
         $user = $this->sync()->syncFromClaims($this->claims([self::ROLES_CLAIM => ['staff']]));
 
         $this->assertTrue($user->is($existing));
-        $this->assertSame('Ana Silva', $user->name);
+        $this->assertSame('Nome editado no Perfil', $user->name);
+        $this->assertSame('ana@example.com', $user->email);
         $this->assertSame('staff', $user->role);
         $this->assertDatabaseCount('users', 1);
         Event::assertNotDispatched(UserRegistered::class);

@@ -25,4 +25,23 @@ class ProfileService
 
         return $user;
     }
+
+    /**
+     * Atualiza os dados pessoais, de faturação e as preferências (só os campos recebidos).
+     * O email e o papel não passam por aqui (Auth0 / administrador).
+     *
+     * @param  array<string, mixed>  $data  dados já validados (UpdatePerfilRequest)
+     */
+    public function update(User $user, array $data): User
+    {
+        $user->fill(collect($data)->only([
+            'name', 'phone', 'avatar_url',
+            'nif', 'billing_name', 'address', 'postal_code', 'city', 'country',
+            'notify_reservations', 'notify_reminders', 'notify_promotions',
+        ])->all());
+
+        $user->save();
+
+        return $user;
+    }
 }

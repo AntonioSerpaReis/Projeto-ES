@@ -2,32 +2,23 @@
 
 namespace App\Http\Requests\Utilizadores;
 
+use App\Http\Requests\Utilizadores\Concerns\NormalizesContactFields;
 use App\Rules\Nif;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class CompletarPerfilRequest extends FormRequest
 {
+    use NormalizesContactFields;
+
     public function authorize(): bool
     {
         return $this->user() !== null;
     }
 
-    /**
-     * Normaliza antes de validar: "123 456 789" → "123456789", "912 345 678" → "+351912345678".
-     */
     protected function prepareForValidation(): void
     {
-        $nif = preg_replace('/\s+/', '', (string) $this->input('nif'));
-        $phone = preg_replace('/[\s\-().]+/', '', (string) $this->input('phone'));
-
-        if (preg_match('/^[29]\d{8}$/', $phone)) {
-            $phone = '+351'.$phone;
-        } elseif (str_starts_with($phone, '00')) {
-            $phone = '+'.substr($phone, 2);
-        }
-
-        $this->merge(['nif' => $nif, 'phone' => $phone]);
+        $this->normalizeContactFields();
     }
 
     /**
