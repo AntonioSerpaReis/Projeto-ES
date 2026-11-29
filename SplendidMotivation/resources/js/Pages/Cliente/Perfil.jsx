@@ -6,7 +6,7 @@ import Card from '@/Components/ui/Card';
 import Input from '@/Components/ui/Input';
 import Toggle from '@/Components/ui/Toggle';
 import AccountLayout from '@/Layouts/AccountLayout';
-import { sanitizeNif } from '@/lib/format';
+import { nifLiveError, sanitizeNif } from '@/lib/format';
 import { Head, useForm } from '@inertiajs/react';
 
 /**
@@ -91,10 +91,10 @@ export default function Perfil({ profile, security }) {
                         <Input
                             label="NIF"
                             inputMode="numeric"
-                            maxLength={9}
                             required
                             {...field('nif')}
                             onChange={(e) => setData('nif', sanitizeNif(e.target.value))}
+                            error={nifLiveError(data.nif) ?? errors.nif}
                         />
                     </Row>
                     <Row>

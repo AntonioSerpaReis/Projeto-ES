@@ -1,7 +1,7 @@
 import Button from '@/Components/ui/Button';
 import Checkbox from '@/Components/ui/Checkbox';
 import Input from '@/Components/ui/Input';
-import { sanitizeNif } from '@/lib/format';
+import { nifLiveError, sanitizeNif } from '@/lib/format';
 import PublicLayout from '@/Layouts/PublicLayout';
 import { Head, useForm } from '@inertiajs/react';
 
@@ -45,10 +45,9 @@ export default function CompletarPerfil({ profile }) {
                             inputMode="numeric"
                             autoComplete="off"
                             placeholder="123456789"
-                            maxLength={9}
                             value={data.nif}
                             onChange={(e) => setData('nif', sanitizeNif(e.target.value))}
-                            error={errors.nif}
+                            error={nifLiveError(data.nif) ?? errors.nif}
                             required
                         />
                         <Input
