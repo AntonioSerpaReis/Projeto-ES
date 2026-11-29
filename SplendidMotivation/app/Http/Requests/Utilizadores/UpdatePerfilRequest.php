@@ -6,6 +6,7 @@ use App\Http\Requests\Utilizadores\Concerns\NormalizesContactFields;
 use App\Rules\Nif;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Propaganistas\LaravelPhone\Rules\Phone;
 
 /**
  * PUT /perfil (API) e o formulário da página Perfil: só os campos enviados são alterados.
@@ -36,7 +37,7 @@ class UpdatePerfilRequest extends FormRequest
             // Dados pessoais
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'phone' => [
-                'sometimes', 'required', 'string', 'regex:/^\+\d{9,15}$/', 'max:20',
+                'sometimes', 'required', 'string', (new Phone)->international(), 'max:20',
                 Rule::unique('users', 'phone')->ignore($userId),
             ],
             'avatar_url' => ['sometimes', 'nullable', 'url', 'max:255'],
@@ -66,7 +67,6 @@ class UpdatePerfilRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'phone.regex' => 'Indica um número de telemóvel válido (ex.: +351 912 345 678).',
             'email.prohibited' => 'O email é gerido pela tua conta (Auth0) e não pode ser alterado aqui.',
             'role.prohibited' => 'Não podes alterar o teu próprio papel.',
         ];

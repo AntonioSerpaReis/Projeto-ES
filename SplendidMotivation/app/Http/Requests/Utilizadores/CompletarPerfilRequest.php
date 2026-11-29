@@ -6,6 +6,7 @@ use App\Http\Requests\Utilizadores\Concerns\NormalizesContactFields;
 use App\Rules\Nif;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Propaganistas\LaravelPhone\Rules\Phone;
 
 class CompletarPerfilRequest extends FormRequest
 {
@@ -33,7 +34,8 @@ class CompletarPerfilRequest extends FormRequest
             'phone' => [
                 'required',
                 'string',
-                'regex:/^\+\d{9,15}$/',
+                (new Phone)->international(),
+                'max:20',
                 Rule::unique('users', 'phone')->ignore($userId),
             ],
             'terms' => ['accepted'],
@@ -46,7 +48,6 @@ class CompletarPerfilRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'phone.regex' => 'Indica um número de telemóvel válido (ex.: +351 912 345 678).',
             'terms.accepted' => 'Tens de aceitar os Termos e Condições e a Política de Privacidade.',
         ];
     }
