@@ -7,10 +7,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
 
-class User extends Authenticatable
+class User extends Authenticatable implements HasMedia
 {
-    use HasFactory, Notifiable, SoftDeletes;
+    use HasFactory, InteractsWithMedia, Notifiable, SoftDeletes;
+
+    public const AVATAR_COLLECTION = 'avatar';
 
     protected $fillable = [
         'auth0_id',
@@ -52,6 +56,16 @@ class User extends Authenticatable
     public function hasCompletedProfile(): bool
     {
         return filled($this->nif) && filled($this->phone) && $this->terms_accepted_at !== null;
+    }
+
+    /**
+     * Fotografia de perfil: um só ficheiro (o novo substitui o anterior), no disco da medialibrary (MinIO/S3).
+     */
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection(self::AVATAR_COLLECTION)
+            ->singleFile()
+            ->acceptsMimeTypes(['image/jpeg', 'image/png']);
     }
 
     public function cartItems(): HasMany

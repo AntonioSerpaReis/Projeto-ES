@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\Utilizadores;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Utilizadores\UpdateAvatarRequest;
 use App\Http\Requests\Utilizadores\UpdatePerfilRequest;
 use App\Http\Resources\Utilizadores\UserResource;
 use App\Services\Utilizadores\ProfileService;
@@ -30,5 +31,12 @@ class PerfilController extends Controller
         $this->profiles->update($request->user(), $request->validated());
 
         return back()->with('success', __('Perfil atualizado com sucesso.'));
+    }
+
+    public function updateAvatar(UpdateAvatarRequest $request): RedirectResponse
+    {
+        $this->profiles->updateAvatar($request->user(), $request->file('avatar'));
+
+        return back()->with('success', __('Fotografia de perfil atualizada.'));
     }
 }

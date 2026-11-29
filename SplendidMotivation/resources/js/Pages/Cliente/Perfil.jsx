@@ -1,4 +1,5 @@
-import Avatar, { roleLabels } from '@/Components/ui/Avatar';
+import { roleLabels } from '@/Components/ui/Avatar';
+import AvatarUploader from '@/Components/Utilizadores/AvatarUploader';
 import Button from '@/Components/ui/Button';
 import Card from '@/Components/ui/Card';
 import Input from '@/Components/ui/Input';
@@ -56,16 +57,7 @@ export default function Perfil({ profile }) {
                 </header>
 
                 <Card id="dados-pessoais" title="Dados pessoais" subtitle="Estas informações são usadas nas tuas reservas.">
-                    <div className="flex flex-wrap items-center gap-[18px]">
-                        <Avatar user={profile} size="xl" />
-                        <div className="flex flex-col gap-[3px]">
-                            <p className="text-base font-medium text-text">Fotografia de perfil</p>
-                            <p className="text-sm text-text-muted">PNG ou JPG, até 2 MB</p>
-                        </div>
-                        <Button variant="outline" disabled>
-                            Alterar foto
-                        </Button>
-                    </div>
+                    <AvatarUploader user={profile} />
                     <Row>
                         <Input label="Nome completo" autoComplete="name" required {...field('name')} />
                         <Input

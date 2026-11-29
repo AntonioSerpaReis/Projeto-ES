@@ -3,6 +3,8 @@
 namespace App\Services\Utilizadores;
 
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 
 /**
  * Dados de perfil guardados localmente (o Auth0 guarda só a identidade).
@@ -40,6 +42,21 @@ class ProfileService
             'notify_reservations', 'notify_reminders', 'notify_promotions',
         ])->all());
 
+        $user->save();
+
+        return $user;
+    }
+
+    /**
+     * Guarda a nova fotografia de perfil (substitui a anterior) e atualiza o avatar_url.
+     */
+    public function updateAvatar(User $user, UploadedFile $file): User
+    {
+        $media = $user->addMedia($file)
+            ->usingFileName(Str::uuid().'.'.$file->extension())
+            ->toMediaCollection(User::AVATAR_COLLECTION);
+
+        $user->avatar_url = $media->getUrl();
         $user->save();
 
         return $user;
