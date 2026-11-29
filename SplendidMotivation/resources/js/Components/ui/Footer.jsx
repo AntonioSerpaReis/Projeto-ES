@@ -2,7 +2,8 @@ import { Link } from '@inertiajs/react';
 import Logo from './Logo';
 
 /**
- * Rodapé (Figma 1:48). Textos exatamente como no mockup.
+ * Rodapé (Figma 1:48). Textos como no mockup, sem o link "Sobre nós" (a página não existe).
+ * A coluna CONTACTOS tem id="contactos": é o destino do "Centro de ajuda" e do "Contactar suporte".
  */
 const columns = [
     {
@@ -10,11 +11,11 @@ const columns = [
         items: [
             { label: 'Início', href: '/' },
             { label: 'Catálogo de equipamentos', href: '/catalogo' },
-            { label: 'Sobre nós', href: '/#sobre' },
             { label: 'Perguntas frequentes', href: '/#faq' },
         ],
     },
     {
+        id: 'contactos',
         title: 'CONTACTOS',
         items: [
             { label: 'geral@splendimotivation.pt', href: 'mailto:geral@splendimotivation.pt', external: true },
@@ -71,7 +72,7 @@ export default function Footer() {
 
                     <div className="grid flex-1 grid-cols-1 gap-10 sm:grid-cols-3 sm:gap-16">
                         {columns.map((column) => (
-                            <div key={column.title} className="flex flex-col gap-3">
+                            <div key={column.title} id={column.id} className="flex scroll-mt-6 flex-col gap-3">
                                 <p className="text-sm font-semibold tracking-label text-text">{column.title}</p>
                                 {column.items.map((item) => (
                                     <FooterItem key={item.label} {...item} />

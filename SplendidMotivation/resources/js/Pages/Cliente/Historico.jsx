@@ -177,7 +177,7 @@ export default function Historico({ reservations = [], stats }) {
                                         </Button>
                                     )}
                                     {r.status === 'in_progress' && (
-                                        <Button href="/#contactos" className="px-4 py-2.5 text-sm">
+                                        <Button href="#contactos" external className="px-4 py-2.5 text-sm">
                                             Contactar suporte
                                         </Button>
                                     )}

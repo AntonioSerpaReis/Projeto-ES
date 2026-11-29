@@ -13,8 +13,6 @@ import UserMenu from './UserMenu';
 const links = [
     { label: 'Início', href: '/', match: (url) => url === '/' },
     { label: 'Catálogo', href: '/catalogo', match: (url) => url.startsWith('/catalogo') },
-    { label: 'Sobre nós', href: '/#sobre', match: () => false },
-    { label: 'Contactos', href: '/#contactos', match: () => false },
 ];
 
 function NavLinks({ url, className }) {

@@ -89,7 +89,7 @@ export default function UserMenu({ user, logoutHref }) {
                     <Item key={item.key} label={item.label} href={item.href} icon={item.icon} />
                 ))}
                 <Separator />
-                <Item label="Centro de ajuda" href="/#contactos" icon={HelpIcon} />
+                <Item label="Centro de ajuda" href="#contactos" icon={HelpIcon} external />
                 <Separator />
                 <Item label="Terminar sessão" href={logoutHref} icon={LogOutIcon} external emphasis />
             </MenuItems>
