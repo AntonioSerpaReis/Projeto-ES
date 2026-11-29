@@ -12,8 +12,14 @@ class Nif implements ValidationRule
 {
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
+        if (! preg_match('/^\d{9}$/', (string) $value)) {
+            $fail('O :attribute tem de ter 9 dígitos.');
+
+            return;
+        }
+
         if (! self::isValid((string) $value)) {
-            $fail('O :attribute não é válido.');
+            $fail('O :attribute não é válido. Confirma os algarismos.');
         }
     }
 

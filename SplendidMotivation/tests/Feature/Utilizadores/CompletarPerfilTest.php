@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Rules\Nif;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class CompletarPerfilTest extends TestCase
@@ -77,7 +78,7 @@ class CompletarPerfilTest extends TestCase
         $this->actingAs($this->incompleteUser())
             ->post('/completar-perfil', ['nif' => '123456780', 'phone' => 'abc'])
             ->assertSessionHasErrors([
-                'nif' => 'O NIF não é válido.',
+                'nif' => 'O NIF não é válido. Confirma os algarismos.',
                 'phone' => 'Indica um número de telemóvel válido (ex.: +351 912 345 678).',
                 'terms' => 'Tens de aceitar os Termos e Condições e a Política de Privacidade.',
             ]);
@@ -109,5 +110,41 @@ class CompletarPerfilTest extends TestCase
         $this->assertFalse(Nif::isValid('123456780'));
         $this->assertFalse(Nif::isValid('12345678'));
         $this->assertFalse(Nif::isValid('12345678a'));
+        // NIFs reais de empresas
+        $this->assertTrue(Nif::isValid('500100144'));
+        $this->assertTrue(Nif::isValid('504615947'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function nifsEscritosDeOutraForma(): array
+    {
+        return [
+            'com pontos' => ['123.456.789'],
+            'com prefixo PT' => ['PT 123456789'],
+            'espaços não separáveis (copiado de um PDF)' => ["123\u{00A0}456\u{00A0}789"],
+            'espaços finos' => ["123\u{2009}456\u{2009}789"],
+            'com hífenes' => ['123-456-789'],
+        ];
+    }
+
+    #[DataProvider('nifsEscritosDeOutraForma')]
+    public function test_nif_is_accepted_however_it_is_written(string $nif): void
+    {
+        $user = $this->incompleteUser();
+
+        $this->actingAs($user)
+            ->post('/completar-perfil', ['nif' => $nif, 'phone' => '912345678', 'terms' => '1'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('123456789', $user->fresh()->nif);
+    }
+
+    public function test_nif_with_wrong_number_of_digits_has_specific_message(): void
+    {
+        $this->actingAs($this->incompleteUser())
+            ->post('/completar-perfil', ['nif' => '1234567', 'phone' => '912345678', 'terms' => '1'])
+            ->assertSessionHasErrors(['nif' => 'O NIF tem de ter 9 dígitos.']);
     }
 }

@@ -91,7 +91,7 @@ class PerfilApiTest extends TestCase
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
-                'nif' => 'O NIF não é válido.',
+                'nif' => 'O NIF não é válido. Confirma os algarismos.',
                 'phone' => 'Este telemóvel já está a ser usado.',
                 'name' => 'O campo nome é obrigatório.',
                 'notify_reminders',

@@ -4,7 +4,8 @@ namespace App\Http\Requests\Utilizadores\Concerns;
 
 /**
  * Normaliza NIF e telemóvel antes de validar (só os campos enviados):
- * "123 456 789" → "123456789", "912 345 678" → "+351912345678", "00351..." → "+351...".
+ * NIF: fica só com os algarismos ("123.456.789", "PT 123 456 789", espaços não separáveis
+ * de um texto copiado → "123456789"); telemóvel: "912 345 678" → "+351912345678", "00351..." → "+351...".
  */
 trait NormalizesContactFields
 {
@@ -13,7 +14,7 @@ trait NormalizesContactFields
         $normalized = [];
 
         if ($this->has('nif') && $this->input('nif') !== null) {
-            $normalized['nif'] = preg_replace('/\s+/', '', (string) $this->input('nif'));
+            $normalized['nif'] = preg_replace('/\D+/u', '', (string) $this->input('nif'));
         }
 
         if ($this->has('phone') && $this->input('phone') !== null) {

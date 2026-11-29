@@ -6,6 +6,7 @@ import Card from '@/Components/ui/Card';
 import Input from '@/Components/ui/Input';
 import Toggle from '@/Components/ui/Toggle';
 import AccountLayout from '@/Layouts/AccountLayout';
+import { sanitizeNif } from '@/lib/format';
 import { Head, useForm } from '@inertiajs/react';
 
 /**
@@ -34,7 +35,7 @@ export default function Perfil({ profile, security }) {
         name: profile.name ?? '',
         phone: profile.phone ?? '',
         billing_name: profile.billing_name ?? '',
-        nif: profile.nif ?? '',
+        nif: sanitizeNif(profile.nif),
         address: profile.address ?? '',
         postal_code: profile.postal_code ?? '',
         city: profile.city ?? '',
@@ -87,7 +88,14 @@ export default function Perfil({ profile, security }) {
                 <Card id="faturacao" title="Dados de faturação" subtitle="Usados na emissão de faturas e comprovativos.">
                     <Row>
                         <Input label="Nome / Empresa" autoComplete="organization" {...field('billing_name')} />
-                        <Input label="NIF" inputMode="numeric" required {...field('nif')} />
+                        <Input
+                            label="NIF"
+                            inputMode="numeric"
+                            maxLength={9}
+                            required
+                            {...field('nif')}
+                            onChange={(e) => setData('nif', sanitizeNif(e.target.value))}
+                        />
                     </Row>
                     <Row>
                         <Input label="Morada" autoComplete="street-address" {...field('address')} />
