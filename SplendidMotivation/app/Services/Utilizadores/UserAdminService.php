@@ -41,6 +41,23 @@ class UserAdminService
     }
 
     /**
+     * Contagens para os separadores da página Gestão de utilizadores (inclui contas desativadas).
+     *
+     * @return array{all: int, user: int, staff: int, admin: int}
+     */
+    public function roleCounts(): array
+    {
+        $byRole = User::withTrashed()->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role');
+
+        return [
+            'all' => (int) $byRole->sum(),
+            'user' => (int) ($byRole['user'] ?? 0),
+            'staff' => (int) ($byRole['staff'] ?? 0),
+            'admin' => (int) ($byRole['admin'] ?? 0),
+        ];
+    }
+
+    /**
      * @param  array{name?: string, phone?: ?string, role?: string, restore?: bool}  $data
      */
     public function update(User $admin, User $user, array $data): User
