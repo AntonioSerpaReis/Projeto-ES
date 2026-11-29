@@ -40,10 +40,19 @@ Este comando diz o que está certo e o que falta, sem precisares de fazer login.
    - Identifier: `https://api.splendidmotivation.pt` (não se pode mudar depois)
    - Signing Algorithm: `RS256`
 2. Põe no `.env`: `AUTH0_AUDIENCE=https://api.splendidmotivation.pt`
+3. **Autoriza a aplicação do site na API.** Sem isto, o login falha no regresso ao site com o erro
+   `Client "..." is not authorized to access resource server "https://api.splendidmotivation.pt"`:
+   - abre a API → separador **Application Access**;
+   - na linha da aplicação do passo 1, carrega em **Edit** e autoriza **User-delegated Access**;
+   - deixa *Client Access* e *Anonymous Access* desligados (o login de utilizadores não precisa deles);
+   - "0 / 0 permissions granted" é normal: a API não tem scopes, os papéis vão no claim do passo 4.
+4. Em **APIs → Splendid Motivation API → Settings → Access Settings**, liga **Allow Skipping User Consent**
+   e guarda. Em produção (domínio real) o utilizador deixa de ver o ecrã "Authorize App".
 
-> O **login do site não pede tokens para esta API**: só a identidade (ID token). As páginas e o React
-> usam a sessão. A API só é usada por clientes externos com Bearer token, por isso não é preciso dar
-> *User-delegated Access* à aplicação do site, e o Auth0 não mostra o ecrã de consentimento no login.
+> **Ecrã "Authorize App" em `localhost`:** o login pede um token para esta API (o SDK do Laravel precisa de
+> um access token JWT, que só existe com `audience`). Em `localhost` o Auth0 **mostra sempre** o pedido de
+> consentimento. Carrega em **Accept**: o Auth0 guarda a autorização e não volta a perguntar a esse utilizador.
+> Se carregares em *Decline* ou fechares o ecrã, voltas ao site com "Não foi possível iniciar sessão".
 >
 > A aplicação "<nome da API> (Test Application)" que o Auth0 cria sozinho não é usada pela app.
 
@@ -143,7 +152,8 @@ Para seres **admin**, atribui o papel `admin` ao teu utilizador no Auth0 (passo 
 | Sintoma | Causa |
 | --- | --- |
 | Erro 500 em todas as páginas: "`domain` must be configured" | Falta `AUTH0_DOMAIN` no `.env` (corre `config:clear` depois de mudar) |
-| Volto ao site com "Não foi possível iniciar sessão" | O detalhe está em `storage/logs/laravel.log` (procura `CallbackControllerException`). `access_denied` = login cancelado ou recusado no Auth0 |
+| Volto ao site com "Não foi possível iniciar sessão" e o log diz `is not authorized to access resource server` | A aplicação não tem *User-delegated Access* na API (passo 2.3) |
+| Volto ao site com "Não foi possível iniciar sessão" e o log diz `access_denied: User did not authorize the request` | O ecrã "Authorize App" foi recusado ou fechado: volta a entrar e carrega em **Accept** (passo 2) |
 | "Callback URL mismatch" no Auth0 | `http://localhost:8000/callback` não está em Allowed Callback URLs |
 | Depois do logout aparece um erro do Auth0 | `http://localhost:8000` não está em Allowed Logout URLs |
 | Entro sempre como cliente | A Action do passo 4 não está no fluxo *post-login*, ou o papel não foi atribuído |

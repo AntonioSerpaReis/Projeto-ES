@@ -130,15 +130,11 @@ class Auth0LoginTest extends TestCase
         $response->assertRedirect();
         $this->assertStringStartsWith('https://splendid-test.eu.auth0.com/authorize', $response->headers->get('Location'));
         $this->assertStringNotContainsString('screen_hint', $response->headers->get('Location'));
-        // O login do site só pede a identidade: sem audience não há ecrã de consentimento do Auth0.
-        $this->assertStringNotContainsString('audience', $response->headers->get('Location'));
-        $this->assertStringContainsString('scope=openid', $response->headers->get('Location'));
-    }
-
-    public function test_api_guard_still_requires_the_api_audience(): void
-    {
-        $this->assertSame(['https://api.splendidmotivation.pt'], config('auth0.guards.api.audience'));
-        $this->assertArrayNotHasKey('audience', config('auth0.guards.default'));
+        // O SDK precisa de um access token JWT na sessão: o login tem de pedir o audience da API.
+        $this->assertStringContainsString(
+            'audience='.urlencode('https://api.splendidmotivation.pt'),
+            $response->headers->get('Location'),
+        );
     }
 
     public function test_signup_link_opens_universal_login_on_signup_screen(): void
