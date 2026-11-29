@@ -23,11 +23,12 @@ class NotificacoesDemo
     public static function staff(): array
     {
         return [
-            ['id' => 11, 'type' => 'delivery', 'title' => 'Nova entrega atribuída', 'body' => 'Reserva #0418 · Parque Urbano de Ponta Delgada, 12 dez às 09:00.', 'when' => 'Há 20 min', 'read' => false],
-            ['id' => 12, 'type' => 'reminder', 'title' => 'Levantamento amanhã', 'body' => 'João Silva levanta 3 equipamentos da reserva #0418 às 10:00.', 'when' => 'Há 1 h', 'read' => false],
-            ['id' => 13, 'type' => 'damage', 'title' => 'Avaria registada', 'body' => 'Máquina de Fumo 1500W (#EQ-0087) marcada para manutenção.', 'when' => 'Há 3 h', 'read' => false],
-            ['id' => 14, 'type' => 'reservation', 'title' => 'Devolução em atraso', 'body' => 'A reserva #0391 devia ter sido devolvida ontem até às 18h00.', 'when' => 'Ontem', 'read' => true],
-            ['id' => 15, 'type' => 'payment', 'title' => 'Acerto concluído', 'body' => 'Caução da reserva #0367 libertada na totalidade.', 'when' => '17 set', 'read' => true],
+            // category: entregas | recolhas (separadores do ecrã 31); action: botão opcional
+            ['id' => 11, 'type' => 'delivery', 'category' => 'entregas', 'title' => 'Nova entrega atribuída', 'body' => 'Entrega #0433 · Ana Ribeiro · 12 dez, 16:00–17:00 · Fajã de Baixo. Criada após confirmação do pagamento.', 'when' => 'Há 10 min', 'read' => false, 'action' => ['label' => 'Ver entrega', 'href' => '/ops/entregas/433']],
+            ['id' => 12, 'type' => 'schedule', 'category' => 'entregas', 'title' => 'Entregas amanhã', 'body' => 'Tens 3 entregas e 2 recolhas agendadas para 12 dez. A rota já está otimizada (38 km, ~1h25).', 'when' => 'Há 1 h', 'read' => false, 'action' => ['label' => 'Ver rota do dia', 'href' => '/ops/entregas']],
+            ['id' => 13, 'type' => 'reminder', 'category' => 'entregas', 'title' => 'Entrega reagendada', 'body' => '#0431 · Eventos Ilha Azul passou para 12 dez, 11:30–12:30.', 'when' => 'Ontem', 'read' => true],
+            ['id' => 14, 'type' => 'delivery', 'category' => 'entregas', 'title' => 'Nova entrega atribuída', 'body' => '#0431 · Eventos Ilha Azul · Largo do Município, Lagoa.', 'when' => '09 dez', 'read' => true],
+            ['id' => 15, 'type' => 'done', 'category' => 'recolhas', 'title' => 'Recolha concluída', 'body' => '#0398 · equipamento devolvido ao armazém e verificado.', 'when' => '08 dez', 'read' => true],
         ];
     }
 }
