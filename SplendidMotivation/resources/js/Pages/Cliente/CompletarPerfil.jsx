@@ -1,6 +1,8 @@
 import Button from '@/Components/ui/Button';
 import Checkbox from '@/Components/ui/Checkbox';
 import Input from '@/Components/ui/Input';
+import PhoneInput from '@/Components/ui/PhoneInput';
+import { nifLiveError, sanitizeNif } from '@/lib/format';
 import PublicLayout from '@/Layouts/PublicLayout';
 import { Head, useForm } from '@inertiajs/react';
 
@@ -11,7 +13,7 @@ import { Head, useForm } from '@inertiajs/react';
  */
 export default function CompletarPerfil({ profile }) {
     const { data, setData, post, processing, errors } = useForm({
-        nif: profile.nif ?? '',
+        nif: sanitizeNif(profile.nif),
         phone: profile.phone ?? '',
         terms: false,
     });
@@ -43,21 +45,19 @@ export default function CompletarPerfil({ profile }) {
                             name="nif"
                             inputMode="numeric"
                             autoComplete="off"
-                            placeholder="123 456 789"
+                            placeholder="123456789"
                             value={data.nif}
-                            onChange={(e) => setData('nif', e.target.value)}
-                            error={errors.nif}
+                            onChange={(e) => setData('nif', sanitizeNif(e.target.value))}
+                            error={nifLiveError(data.nif) ?? errors.nif}
                             required
                         />
-                        <Input
+                        <PhoneInput
                             className="flex-1"
                             label="Telemóvel"
                             name="phone"
-                            type="tel"
-                            autoComplete="tel"
-                            placeholder="+351 912 345 678"
+                            placeholder="912 345 678"
                             value={data.phone}
-                            onChange={(e) => setData('phone', e.target.value)}
+                            onChange={(value) => setData('phone', value)}
                             error={errors.phone}
                             required
                         />

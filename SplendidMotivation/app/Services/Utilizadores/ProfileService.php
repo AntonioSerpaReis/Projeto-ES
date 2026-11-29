@@ -3,12 +3,17 @@
 namespace App\Services\Utilizadores;
 
 use App\Models\User;
+use App\Services\Reservas\ReservationQueryService;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 
 /**
  * Dados de perfil guardados localmente (o Auth0 guarda só a identidade).
  */
 class ProfileService
 {
+    public function __construct(private readonly ReservationQueryService $reservations) {}
+
     /**
      * Completa o perfil depois do primeiro login: NIF, telemóvel e aceitação dos termos.
      *
@@ -21,6 +26,82 @@ class ProfileService
             'phone' => $data['phone'],
         ]);
         $user->terms_accepted_at ??= now();
+        $user->save();
+
+        return $user;
+    }
+
+    /**
+     * Atualiza os dados pessoais, de faturação e as preferências (só os campos recebidos).
+     * O email e o papel não passam por aqui (Auth0 / administrador).
+     *
+     * @param  array<string, mixed>  $data  dados já validados (UpdatePerfilRequest)
+     */
+    public function update(User $user, array $data): User
+    {
+        $user->fill(collect($data)->only([
+            'name', 'phone', 'avatar_url',
+            'nif', 'billing_name', 'address', 'postal_code', 'city', 'country',
+            'notify_reservations', 'notify_reminders', 'notify_promotions',
+        ])->all());
+
+        $user->save();
+
+        return $user;
+    }
+
+    /**
+     * Motivo pelo qual o próprio utilizador não pode eliminar a conta, ou null se pode.
+     */
+    public function deactivationBlocker(User $user): ?string
+    {
+        if ($user->role === 'admin') {
+            return __('Uma conta de administrador só pode ser desativada por outro administrador.');
+        }
+
+        if ($this->reservations->hasActiveReservations($user)) {
+            return __('Tens reservas ativas. Cancela-as ou espera que terminem antes de eliminar a conta.');
+        }
+
+        return null;
+    }
+
+    /**
+     * Desativa a conta (soft delete): os dados ficam para as faturas e o histórico, mas o login deixa de entrar.
+     */
+    public function deactivate(User $user): void
+    {
+        $user->delete();
+    }
+
+    /**
+     * Fornecedor do login a partir do auth0_id ("auth0|..." = email e password; "google-oauth2|..." = Google).
+     */
+    public function loginProvider(User $user): string
+    {
+        return str_contains((string) $user->auth0_id, '|')
+            ? strstr((string) $user->auth0_id, '|', true)
+            : 'auth0';
+    }
+
+    /**
+     * Só as contas email + password do Auth0 têm password que possamos mandar redefinir.
+     */
+    public function canChangePassword(User $user): bool
+    {
+        return $this->loginProvider($user) === 'auth0';
+    }
+
+    /**
+     * Guarda a nova fotografia de perfil (substitui a anterior) e atualiza o avatar_url.
+     */
+    public function updateAvatar(User $user, UploadedFile $file): User
+    {
+        $media = $user->addMedia($file)
+            ->usingFileName(Str::uuid().'.'.$file->extension())
+            ->toMediaCollection(User::AVATAR_COLLECTION);
+
+        $user->avatar_url = $media->getUrl();
         $user->save();
 
         return $user;

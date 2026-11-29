@@ -6,6 +6,7 @@ use App\Events\Utilizadores\UserRegistered;
 use App\Integrations\Auth0\Auth0UserRepository;
 use App\Models\User;
 use App\Services\Utilizadores\UserSyncService;
+use Auth0\Laravel\Entities\CredentialEntity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -54,15 +55,20 @@ class Auth0LoginTest extends TestCase
         Event::assertDispatched(UserRegistered::class, fn ($e) => $e->user->is($user));
     }
 
-    public function test_next_login_updates_user_without_dispatching_user_registered(): void
+    public function test_next_login_updates_email_and_role_but_keeps_local_name(): void
     {
-        $existing = User::factory()->create(['auth0_id' => 'auth0|abc123', 'name' => 'Nome Antigo']);
+        $existing = User::factory()->create([
+            'auth0_id' => 'auth0|abc123',
+            'name' => 'Nome editado no Perfil',
+            'email' => 'antigo@example.com',
+        ]);
         Event::fake([UserRegistered::class]);
 
         $user = $this->sync()->syncFromClaims($this->claims([self::ROLES_CLAIM => ['staff']]));
 
         $this->assertTrue($user->is($existing));
-        $this->assertSame('Ana Silva', $user->name);
+        $this->assertSame('Nome editado no Perfil', $user->name);
+        $this->assertSame('ana@example.com', $user->email);
         $this->assertSame('staff', $user->role);
         $this->assertDatabaseCount('users', 1);
         Event::assertNotDispatched(UserRegistered::class);
@@ -108,6 +114,32 @@ class Auth0LoginTest extends TestCase
         $this->assertNull($this->sync()->syncFromClaims(['email' => 'ana@example.com']));
     }
 
+    public function test_session_restores_user_from_serialized_model(): void
+    {
+        $user = User::factory()->create(['auth0_id' => 'google-oauth2|123']);
+        $repository = app(Auth0UserRepository::class);
+
+        // Depois do /callback o SDK guarda na sessão o nosso User serializado (auth0_id, sem "sub").
+        $this->assertTrue($repository->fromSession($user->toArray())->is($user));
+
+        $user->delete();
+        $this->assertNull($repository->fromSession($user->toArray()));
+    }
+
+    public function test_logged_in_session_is_recognised_on_the_next_request(): void
+    {
+        $user = User::factory()->create(['auth0_id' => 'google-oauth2|123']);
+
+        // O que o CallbackController faz depois do login: guarda a credencial na sessão.
+        auth()->guard('web')->login(CredentialEntity::create(user: $user, idToken: 'id-token'));
+        $session = session()->all();
+        auth()->forgetGuards();
+
+        $this->withSession($session)
+            ->get('/')
+            ->assertInertia(fn (Assert $page) => $page->where('auth.user.id', $user->id));
+    }
+
     public function test_access_token_only_accepts_existing_users(): void
     {
         $user = User::factory()->create(['auth0_id' => 'auth0|abc123']);
@@ -125,6 +157,11 @@ class Auth0LoginTest extends TestCase
         $response->assertRedirect();
         $this->assertStringStartsWith('https://splendid-test.eu.auth0.com/authorize', $response->headers->get('Location'));
         $this->assertStringNotContainsString('screen_hint', $response->headers->get('Location'));
+        // O SDK precisa de um access token JWT na sessão: o login tem de pedir o audience da API.
+        $this->assertStringContainsString(
+            'audience='.urlencode('https://api.splendidmotivation.pt'),
+            $response->headers->get('Location'),
+        );
     }
 
     public function test_signup_link_opens_universal_login_on_signup_screen(): void

@@ -38,6 +38,13 @@ return [
     'auth0' => [
         // Claim com os papéis, adicionado pela Action Post Login do Auth0.
         'roles_claim' => env('AUTH0_ROLES_CLAIM', 'https://splendidmotivation.pt/roles'),
+        'domain' => env('AUTH0_DOMAIN'),
+        'client_id' => env('AUTH0_CLIENT_ID'),
+        // Base de dados de utilizadores do Auth0 (contas email + password): usada no "Alterar password".
+        'db_connection' => env('AUTH0_DB_CONNECTION', 'Username-Password-Authentication'),
+        // Aplicação Machine-to-Machine autorizada na Auth0 Management API (mudar papéis, bloquear contas).
+        'management_client_id' => env('AUTH0_MANAGEMENT_CLIENT_ID'),
+        'management_client_secret' => env('AUTH0_MANAGEMENT_CLIENT_SECRET'),
     ],
 
 ];

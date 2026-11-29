@@ -20,6 +20,7 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'role' => 'user',
             'nif' => fake()->unique()->numerify('#########'),
+            'billing_name' => null,
             'address' => fake()->streetAddress(),
             'phone' => fake()->unique()->numerify('9########'),
             'avatar_url' => null,

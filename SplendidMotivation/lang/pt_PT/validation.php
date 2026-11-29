@@ -112,6 +112,8 @@ return [
     'not_in' => 'O valor selecionado em :attribute é inválido.',
     'not_regex' => 'O formato do campo :attribute é inválido.',
     'numeric' => 'O campo :attribute tem de ser um número.',
+    // Regra Phone (propaganistas/laravel-phone): número inválido para o país do indicativo.
+    'phone' => 'O :attribute não é um número válido para o país escolhido.',
     'password' => [
         'letters' => 'O campo :attribute tem de conter pelo menos uma letra.',
         'mixed' => 'O campo :attribute tem de conter pelo menos uma maiúscula e uma minúscula.',

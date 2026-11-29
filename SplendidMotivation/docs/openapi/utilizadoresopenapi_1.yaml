@@ -7,7 +7,7 @@ info:
     que pertence ao microserviço de Autenticação e Notificações (schema próprio).
     Tabela: `users`. A remoção de contas é lógica (soft delete com `users.deleted_at`).
     A password altera-se no Auth0 (desde 1.2.0 deixou de existir `PUT /auth/password`): o botão "Alterar password" do perfil redireciona para o Auth0.
-  version: 1.2.0
+  version: 1.3.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -32,7 +32,7 @@ paths:
 
     put:
       summary: Atualizar Perfil do Utilizador
-      description: Permite ao utilizador autenticado atualizar os dados pessoais, de faturação e as preferências de notificação (só os campos enviados são alterados). O utilizador não pode alterar o seu `role`.
+      description: Permite ao utilizador autenticado atualizar os dados pessoais, de faturação e as preferências de notificação (só os campos enviados são alterados). O utilizador não pode alterar o seu `role`. O `email` não se altera aqui: é a identidade da conta no Auth0 (desde 1.3.0).
       security:
         - BearerAuth: []
       requestBody:
@@ -47,11 +47,6 @@ paths:
                   type: string
                   maxLength: 255
                   example: "João Silva"
-                email:
-                  type: string
-                  format: email
-                  maxLength: 255
-                  example: "joao.silva@exemplo.pt"
                 phone:
                   type: [string, "null"]
                   maxLength: 20
@@ -62,6 +57,11 @@ paths:
                   maxLength: 255
                   example: "http://localhost:8000/storage/avatars/1.jpg"
                 # Dados de faturação
+                billing_name:
+                  type: [string, "null"]
+                  maxLength: 255
+                  description: Nome ou empresa que aparece na fatura (campo "Nome / Empresa" do Perfil)
+                  example: "João Silva"
                 nif:
                   type: [string, "null"]
                   maxLength: 20
@@ -107,7 +107,7 @@ paths:
         '401':
           description: Não autenticado.
         '422':
-          description: Erro de validação (ex. NIF inválido; email, NIF ou telefone já em uso — são únicos).
+          description: Erro de validação (ex. NIF inválido; NIF ou telefone já em uso — são únicos).
 
   /utilizadores:
     get:
@@ -196,7 +196,7 @@ paths:
 
     put:
       summary: Atualizar Dados de um Utilizador
-      description: Permite ao administrador atualizar os dados ou o papel (`role`) de um utilizador. Para reativar uma conta desativada, enviar `restore = true` (limpa `deleted_at`).
+      description: Permite ao administrador atualizar os dados ou o papel (`role`) de um utilizador. Mudar o papel também o muda no Auth0 (Management API), para valer no login seguinte. O `email` é gerido no Auth0 e não se altera aqui (desde 1.3.0). Para reativar uma conta desativada, enviar `restore = true` (limpa `deleted_at`).
       security:
         - BearerAuth: []
       requestBody:
@@ -210,10 +210,6 @@ paths:
                   type: string
                   maxLength: 255
                   example: "João Silva"
-                email:
-                  type: string
-                  format: email
-                  example: "joao.silva@exemplo.pt"
                 phone:
                   type: [string, "null"]
                   maxLength: 20
@@ -246,7 +242,7 @@ paths:
         '404':
           description: Utilizador não encontrado.
         '422':
-          description: Erro de validação (ex. email ou telefone já em uso).
+          description: Erro de validação (ex. telefone já em uso ou papel inválido).
 
     delete:
       summary: Desativar Utilizador
@@ -305,6 +301,11 @@ components:
           type: [string, "null"]
           maxLength: 20
           example: "123456789"
+        billing_name:
+          type: [string, "null"]
+          maxLength: 255
+          description: Nome ou empresa que aparece na fatura
+          example: "João Silva"
         address:
           type: [string, "null"]
           example: "Rua Exemplo 12, 2.º Esq."

@@ -46,9 +46,10 @@ class UserSyncService
 
         $user ??= new User;
 
+        // Email e papel vêm sempre do Auth0; o nome e a foto só na criação
+        // (depois pertencem ao perfil local, editável na página Perfil).
         $user->fill([
             'auth0_id' => $auth0Id,
-            'name' => $claims['name'] ?? $user->name ?? $email,
             'email' => $email,
             'role' => $this->roleFromClaims($claims),
         ]);
@@ -58,6 +59,7 @@ class UserSyncService
         }
 
         if (! $user->exists) {
+            $user->name = $claims['name'] ?? $email;
             $user->avatar_url = $claims['picture'] ?? null;
         }
 

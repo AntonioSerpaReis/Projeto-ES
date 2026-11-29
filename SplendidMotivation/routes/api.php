@@ -1,0 +1,8 @@
+<?php
+
+/*
+| API /api/v1 (contratos em docs/openapi/). Cada domínio tem o seu ficheiro em routes/api/.
+| Autenticação: Bearer token do Auth0 (guard api) ou a sessão do site (guard web).
+*/
+
+require __DIR__.'/api/utilizadores.php';

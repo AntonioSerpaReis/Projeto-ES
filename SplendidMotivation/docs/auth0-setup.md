@@ -46,7 +46,14 @@ Este comando diz o que está certo e o que falta, sem precisares de fazer login.
    - na linha da aplicação do passo 1, carrega em **Edit** e autoriza **User-delegated Access**;
    - deixa *Client Access* e *Anonymous Access* desligados (o login de utilizadores não precisa deles);
    - "0 / 0 permissions granted" é normal: a API não tem scopes, os papéis vão no claim do passo 4.
+4. Em **APIs → Splendid Motivation API → Settings → Access Settings**, liga **Allow Skipping User Consent**
+   e guarda. Em produção (domínio real) o utilizador deixa de ver o ecrã "Authorize App".
 
+> **Ecrã "Authorize App" em `localhost`:** o login pede um token para esta API (o SDK do Laravel precisa de
+> um access token JWT, que só existe com `audience`). Em `localhost` o Auth0 **mostra sempre** o pedido de
+> consentimento. Carrega em **Accept**: o Auth0 guarda a autorização e não volta a perguntar a esse utilizador.
+> Se carregares em *Decline* ou fechares o ecrã, voltas ao site com "Não foi possível iniciar sessão".
+>
 > A aplicação "<nome da API> (Test Application)" que o Auth0 cria sozinho não é usada pela app.
 
 ## 3. Papéis (admin e staff)
@@ -106,7 +113,26 @@ Em **Branding → Universal Login → Advanced Options → Text**, muda o idioma
 > A personalização total do HTML (Page Templates) exige um domínio personalizado no Auth0, por isso estes ecrãs ficam
 > parecidos com o Figma, mas não iguais.
 
-## 7. Verificar
+## 7. Aplicação Machine-to-Machine (o Admin muda papéis e desativa contas)
+
+Sem isto, o login e o perfil funcionam na mesma. Só a gestão de utilizadores pelo Admin (`/api/v1/utilizadores`) é que precisa.
+
+1. **Applications → Applications → Create Application → Machine to Machine Applications**. Nome: `Splendid Motivation (gestão)`.
+2. Quando pedir a API, escolhe **Auth0 Management API** (não a "Splendid Motivation API") e marca estas permissões:
+   `read:users`, `update:users`, `read:roles`, `create:role_members`, `delete:role_members`.
+3. Copia para o `.env`:
+
+   ```dotenv
+   AUTH0_MANAGEMENT_CLIENT_ID=<Client ID da aplicação M2M>
+   AUTH0_MANAGEMENT_CLIENT_SECRET=<Client Secret da aplicação M2M>
+   ```
+
+Com isto, quando o Admin muda o papel de alguém, a app também muda o *role* no Auth0, e a mudança mantém-se nos logins seguintes.
+Desativar uma conta também a bloqueia no Auth0.
+
+> A aplicação "<nome da API> (Test Application)" que o Auth0 cria sozinho **não** serve: está autorizada na tua API, não na Management API.
+
+## 8. Verificar
 
 ```bash
 docker compose exec app php artisan config:clear
@@ -127,7 +153,10 @@ Para seres **admin**, atribui o papel `admin` ao teu utilizador no Auth0 (passo 
 | --- | --- |
 | Erro 500 em todas as páginas: "`domain` must be configured" | Falta `AUTH0_DOMAIN` no `.env` (corre `config:clear` depois de mudar) |
 | Volto ao site com "Não foi possível iniciar sessão" e o log diz `is not authorized to access resource server` | A aplicação não tem *User-delegated Access* na API (passo 2.3) |
+| Volto ao site com "Não foi possível iniciar sessão" e o log diz `access_denied: User did not authorize the request` | O ecrã "Authorize App" foi recusado ou fechado: volta a entrar e carrega em **Accept** (passo 2) |
 | "Callback URL mismatch" no Auth0 | `http://localhost:8000/callback` não está em Allowed Callback URLs |
 | Depois do logout aparece um erro do Auth0 | `http://localhost:8000` não está em Allowed Logout URLs |
 | Entro sempre como cliente | A Action do passo 4 não está no fluxo *post-login*, ou o papel não foi atribuído |
 | "Criar conta" abre o ecrã de login | Sign ups desligados na base de dados (passo 5) |
+| O Admin muda um papel e recebe 503 "Não foi possível atualizar a conta no Auth0" | Falta a aplicação M2M ou as permissões (passo 7). O `auth0:verificar` diz qual |
+| "Alterar password" mostra erro | `AUTH0_DB_CONNECTION` não é o nome da base de dados do Auth0 (Authentication → Database) |
