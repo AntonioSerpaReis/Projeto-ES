@@ -20,9 +20,6 @@ export default defineConfig({
               port: 5173,
               strictPort: true,
               hmr: { host: 'localhost' },
-              // A app pode ser aberta em localhost:8000 ou em lvh.me:8000 (domínio que aponta para
-              // 127.0.0.1; evita o ecrã "Authorize App" do Auth0, que é obrigatório em localhost).
-              cors: { origin: /^https?:\/\/(localhost|127\.0\.0\.1|lvh\.me)(:\d+)?$/ },
               watch: {
                   usePolling: true,
                   interval: 300,

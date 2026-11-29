@@ -21,14 +21,9 @@ Este comando diz o que está certo e o que falta, sem precisares de fazer login.
 
    | Campo | Valor |
    | --- | --- |
-   | Allowed Callback URLs | `http://lvh.me:8000/callback, http://localhost:8000/callback` |
-   | Allowed Logout URLs | `http://lvh.me:8000, http://localhost:8000` |
-   | Allowed Web Origins | `http://lvh.me:8000, http://localhost:8000` |
-
-   > **Usa `http://lvh.me:8000` em desenvolvimento** (é o `APP_URL` do `.env.example`). `lvh.me` é um domínio
-   > público que aponta para `127.0.0.1`, por isso não é preciso mexer no ficheiro `hosts`. Em `localhost`, o
-   > Auth0 mostra sempre o ecrã "Authorize App", e com `lvh.me` (mais o passo 2.4) o login entra direto.
-   > Abre o site sempre pelo endereço do `APP_URL`: o login volta para esse endereço e a sessão é desse domínio.
+   | Allowed Callback URLs | `http://localhost:8000/callback` |
+   | Allowed Logout URLs | `http://localhost:8000` |
+   | Allowed Web Origins | `http://localhost:8000` |
 
 3. Guarda (**Save Changes**) e copia para o `.env`:
 
@@ -146,7 +141,7 @@ docker compose exec app php artisan auth0:verificar
 
 A seguir:
 
-1. Abre http://lvh.me:8000 e carrega em **Criar conta**. Deve abrir o registo do Auth0.
+1. Abre http://localhost:8000 e carrega em **Criar conta**. Deve abrir o registo do Auth0.
 2. Depois do registo voltas ao site e és enviado para **/completar-perfil** (NIF, telemóvel, termos).
 3. O avatar aparece na navbar. **Terminar sessão** faz logout no Auth0 e volta à página inicial.
 
@@ -159,8 +154,8 @@ Para seres **admin**, atribui o papel `admin` ao teu utilizador no Auth0 (passo 
 | Erro 500 em todas as páginas: "`domain` must be configured" | Falta `AUTH0_DOMAIN` no `.env` (corre `config:clear` depois de mudar) |
 | Volto ao site com "Não foi possível iniciar sessão" e o log diz `is not authorized to access resource server` | A aplicação não tem *User-delegated Access* na API (passo 2.3) |
 | Volto ao site com "Não foi possível iniciar sessão" e o log diz `access_denied: User did not authorize the request` | O ecrã "Authorize App" foi recusado ou fechado: volta a entrar e carrega em **Accept** (passo 2) |
-| "Callback URL mismatch" no Auth0 | O `APP_URL` + `/callback` não está em Allowed Callback URLs |
-| Depois do logout aparece um erro do Auth0 | O `APP_URL` não está em Allowed Logout URLs |
+| "Callback URL mismatch" no Auth0 | `http://localhost:8000/callback` não está em Allowed Callback URLs |
+| Depois do logout aparece um erro do Auth0 | `http://localhost:8000` não está em Allowed Logout URLs |
 | Entro sempre como cliente | A Action do passo 4 não está no fluxo *post-login*, ou o papel não foi atribuído |
 | "Criar conta" abre o ecrã de login | Sign ups desligados na base de dados (passo 5) |
 | O Admin muda um papel e recebe 503 "Não foi possível atualizar a conta no Auth0" | Falta a aplicação M2M ou as permissões (passo 7). O `auth0:verificar` diz qual |
