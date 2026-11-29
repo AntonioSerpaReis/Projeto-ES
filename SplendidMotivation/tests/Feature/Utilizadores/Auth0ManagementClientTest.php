@@ -6,6 +6,7 @@ use App\Exceptions\Auth0ManagementException;
 use App\Integrations\Auth0Management\Auth0ManagementClient;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -123,6 +124,39 @@ class Auth0ManagementClientTest extends TestCase
         ]);
         $this->client()->deleteUser($this->user()); // já não existe no Auth0: não falha
         $this->addToAssertionCount(1);
+    }
+
+    public function test_stale_cached_token_without_new_scope_is_renewed_once(): void
+    {
+        // Token antigo em cache (emitido antes de se dar delete:users à app M2M).
+        Cache::put('auth0.management_token.'.self::DOMAIN, 'tok-antigo', 3600);
+
+        Http::fake([
+            self::DOMAIN.'/oauth/token' => Http::response(['access_token' => 'tok-novo', 'expires_in' => 86400]),
+            self::DOMAIN.'/api/v2/users/*' => Http::sequence()
+                ->push(['statusCode' => 403, 'errorCode' => 'insufficient_scope'], 403)
+                ->push(null, 204),
+        ]);
+
+        $this->client()->deleteUser($this->user());
+
+        $deletes = Http::recorded(fn (Request $r) => $r->method() === 'DELETE')->values();
+        $this->assertCount(2, $deletes);
+        $this->assertSame('Bearer tok-antigo', $deletes[0][0]->header('Authorization')[0]);
+        $this->assertSame('Bearer tok-novo', $deletes[1][0]->header('Authorization')[0]);
+    }
+
+    public function test_insufficient_scope_with_fresh_token_still_fails(): void
+    {
+        Http::fake([
+            self::DOMAIN.'/oauth/token' => Http::response(['access_token' => 'tok-novo', 'expires_in' => 86400]),
+            self::DOMAIN.'/api/v2/users/*' => Http::response(['errorCode' => 'insufficient_scope'], 403),
+        ]);
+
+        $this->assertSame(
+            Auth0ManagementException::NOT_AUTHORIZED,
+            $this->reasonOf(fn () => $this->client()->deleteUser($this->user())),
+        );
     }
 
     private function reasonOf(callable $call): ?string

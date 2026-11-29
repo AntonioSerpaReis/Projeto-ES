@@ -135,7 +135,7 @@ class Auth0ManagementClient implements Auth0Management
             );
         }
 
-        $key = "auth0.management_token.{$this->domain}";
+        $key = $this->tokenKey();
 
         if ($token = Cache::get($key)) {
             return $token;
@@ -158,10 +158,30 @@ class Auth0ManagementClient implements Auth0Management
     private function send(callable $request): Response
     {
         try {
-            return $request();
+            $response = $request();
+
+            // Token em cache emitido antes de se darem novas permissões à app M2M (ou revogado):
+            // descarta-o e repete uma vez com um token novo, que já traz as permissões atuais.
+            if ($this->isStaleToken($response) && Cache::has($this->tokenKey())) {
+                Cache::forget($this->tokenKey());
+                $response = $request();
+            }
+
+            return $response;
         } catch (ConnectionException $e) {
             throw new Auth0ManagementException('Auth0 indisponível: '.$e->getMessage(), Auth0ManagementException::UNAVAILABLE, previous: $e);
         }
+    }
+
+    private function isStaleToken(Response $response): bool
+    {
+        return $response->status() === 401
+            || ($response->status() === 403 && $response->json('errorCode') === 'insufficient_scope');
+    }
+
+    private function tokenKey(): string
+    {
+        return "auth0.management_token.{$this->domain}";
     }
 
     private function ensureOk(Response $response, string $operation): void
