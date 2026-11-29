@@ -4,7 +4,9 @@ namespace Tests\Feature\Utilizadores;
 
 use App\Models\User;
 use App\Rules\Nif;
+use Auth0\Laravel\Entities\CredentialEntity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -71,6 +73,32 @@ class CompletarPerfilTest extends TestCase
         $this->assertSame('+351912345678', $user->phone);
         $this->assertNotNull($user->terms_accepted_at);
         $this->assertTrue($user->hasCompletedProfile());
+    }
+
+    public function test_home_opens_right_after_completing_profile(): void
+    {
+        // Sessão real do Auth0 (sem actingAs): o utilizador é lido da sessão em cada pedido,
+        // passando pela cache de 5 s do SDK, e os guards são esquecidos entre pedidos.
+        // A cache guarda uma cópia (como a cache "database" em local), não o próprio objeto.
+        config(['cache.stores.array.serialize' => true]);
+        Cache::forgetDriver('array');
+
+        $user = $this->incompleteUser();
+        auth()->guard('web')->login(CredentialEntity::create(user: $user, idToken: 'id-token'));
+        $this->withSession(session()->all());
+
+        // Este pedido deixa na cache do SDK o utilizador ainda sem NIF.
+        auth()->forgetGuards();
+        $this->get('/')->assertRedirect(route('completar-perfil'));
+
+        auth()->forgetGuards();
+        $this->post('/completar-perfil', ['nif' => '123456789', 'phone' => '912345678', 'terms' => '1'])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('home'));
+
+        // Logo a seguir (sem esperar que a cache expire) já não volta para /completar-perfil.
+        auth()->forgetGuards();
+        $this->get('/')->assertOk();
     }
 
     public function test_validation_errors_are_in_portuguese(): void

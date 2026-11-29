@@ -11,6 +11,7 @@ use App\Http\Resources\Utilizadores\UserResource;
 use App\Services\Utilizadores\ProfileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -78,14 +79,15 @@ class PerfilController extends Controller
 
     public function update(UpdatePerfilRequest $request): RedirectResponse
     {
-        $this->profiles->update($request->user(), $request->validated());
+        // Utilizador atualizado na sessão: a cache do SDK do Auth0 mostraria os dados antigos uns segundos.
+        Auth::setUser($this->profiles->update($request->user(), $request->validated()));
 
         return back()->with('success', __('Perfil atualizado com sucesso.'));
     }
 
     public function updateAvatar(UpdateAvatarRequest $request): RedirectResponse
     {
-        $this->profiles->updateAvatar($request->user(), $request->file('avatar'));
+        Auth::setUser($this->profiles->updateAvatar($request->user(), $request->file('avatar')));
 
         return back()->with('success', __('Fotografia de perfil atualizada.'));
     }
