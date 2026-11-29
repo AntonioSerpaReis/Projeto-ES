@@ -6,6 +6,7 @@ use App\Events\Utilizadores\UserRegistered;
 use App\Integrations\Auth0\Auth0UserRepository;
 use App\Models\User;
 use App\Services\Utilizadores\UserSyncService;
+use Auth0\Laravel\Entities\CredentialEntity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -111,6 +112,32 @@ class Auth0LoginTest extends TestCase
     public function test_claims_without_sub_are_rejected(): void
     {
         $this->assertNull($this->sync()->syncFromClaims(['email' => 'ana@example.com']));
+    }
+
+    public function test_session_restores_user_from_serialized_model(): void
+    {
+        $user = User::factory()->create(['auth0_id' => 'google-oauth2|123']);
+        $repository = app(Auth0UserRepository::class);
+
+        // Depois do /callback o SDK guarda na sessão o nosso User serializado (auth0_id, sem "sub").
+        $this->assertTrue($repository->fromSession($user->toArray())->is($user));
+
+        $user->delete();
+        $this->assertNull($repository->fromSession($user->toArray()));
+    }
+
+    public function test_logged_in_session_is_recognised_on_the_next_request(): void
+    {
+        $user = User::factory()->create(['auth0_id' => 'google-oauth2|123']);
+
+        // O que o CallbackController faz depois do login: guarda a credencial na sessão.
+        auth()->guard('web')->login(CredentialEntity::create(user: $user, idToken: 'id-token'));
+        $session = session()->all();
+        auth()->forgetGuards();
+
+        $this->withSession($session)
+            ->get('/')
+            ->assertInertia(fn (Assert $page) => $page->where('auth.user.id', $user->id));
     }
 
     public function test_access_token_only_accepts_existing_users(): void
