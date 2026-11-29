@@ -1,19 +1,12 @@
 import Avatar, { roleLabels } from '@/Components/ui/Avatar';
 import { Link, usePage } from '@inertiajs/react';
+import { accountLinks, securityLink } from './accountLinks';
 
 /**
  * Menu da área pessoal (Figma 9:776), usado no Perfil e nas outras páginas do cliente.
  * `active` = chave do item da página atual.
  */
-const items = [
-    { key: 'perfil', label: 'O meu perfil', href: '/perfil' },
-    { key: 'reservas', label: 'Histórico de reservas', href: '/reservas' },
-    { key: 'faturacao', label: 'Dados e faturação', href: '/perfil#faturacao' },
-    // Métodos de pagamento chegam com a Fase 5 (Stripe): por agora fica visível mas inativo.
-    { key: 'pagamentos', label: 'Métodos de pagamento', href: null },
-    { key: 'notificacoes', label: 'Notificações', href: '/notificacoes' },
-    { key: 'seguranca', label: 'Segurança', href: '/perfil#seguranca' },
-];
+const items = [...accountLinks, securityLink];
 
 function Icon({ active }) {
     return (

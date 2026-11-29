@@ -1,5 +1,6 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { Link } from '@inertiajs/react';
+import { accountLinks } from '@/Components/Utilizadores/accountLinks';
 import Avatar, { roleLabels } from './Avatar';
 
 /**
@@ -24,17 +25,23 @@ function Separator() {
     );
 }
 
-// Itens do menu (Figma). As páginas ainda não implementadas apontam para o URL previsto no CLAUDE.md.
-const items = [
-    { label: 'O meu perfil', href: '/perfil' },
-    { label: 'Histórico de reservas', href: '/reservas' },
-    { label: 'Dados e faturação', href: '/perfil#faturacao' },
-    { label: 'Métodos de pagamento', href: '/perfil#pagamento' },
-    { label: 'Notificações', href: '/notificacoes' },
-];
-
 function Item({ href, label, external = false, emphasis = false }) {
     const Component = external ? 'a' : Link;
+
+    if (href === null) {
+        return (
+            <MenuItem disabled>
+                <span
+                    title="Disponível em breve"
+                    className="flex w-full cursor-not-allowed items-center gap-3 rounded px-3 py-[11px] text-sm+ font-medium text-text-muted opacity-70"
+                >
+                    <MenuIcon active={false} />
+                    {label}
+                    <span className="sr-only">(disponível em breve)</span>
+                </span>
+            </MenuItem>
+        );
+    }
 
     return (
         <MenuItem>
@@ -82,8 +89,8 @@ export default function UserMenu({ user, logoutHref }) {
                     </div>
                 </div>
                 <Separator />
-                {items.map((item) => (
-                    <Item key={item.label} {...item} />
+                {accountLinks.map((item) => (
+                    <Item key={item.key} label={item.label} href={item.href} />
                 ))}
                 <Separator />
                 <Item label="Centro de ajuda" href="/#contactos" />
