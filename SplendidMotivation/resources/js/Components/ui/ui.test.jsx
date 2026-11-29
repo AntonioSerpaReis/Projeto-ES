@@ -6,7 +6,7 @@ import Checkbox from './Checkbox';
 import CountBadge from './CountBadge';
 import Input from './Input';
 import Navbar from './Navbar';
-import { initialOf } from './UserMenu';
+import { initialOf } from './Avatar';
 
 const page = { props: { auth: { user: null } }, url: '/' };
 

@@ -1,36 +1,11 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { Link } from '@inertiajs/react';
+import Avatar, { roleLabels } from './Avatar';
 
 /**
  * Avatar com dropdown (Figma 8:470 Avatar/Menu + 8:475 UserMenu; ecrã 9 · Menu do Utilizador).
  * Navegável por teclado (Headless UI Menu).
  */
-const roleLabels = {
-    user: 'Cliente particular',
-    staff: 'Staff',
-    admin: 'Administrador',
-};
-
-export function initialOf(name) {
-    return (name ?? '?').trim().charAt(0).toUpperCase() || '?';
-}
-
-function Avatar({ user, size = 'sm' }) {
-    const sizes = size === 'lg' ? 'size-11 rounded-[22px] text-lg' : 'size-8 rounded-frame text-sm+';
-
-    if (user.avatar_url) {
-        return <img src={user.avatar_url} alt="" className={`${sizes} shrink-0 object-cover`} />;
-    }
-
-    return (
-        <span
-            aria-hidden="true"
-            className={`${sizes} flex shrink-0 items-center justify-center bg-primary font-bold text-on-primary`}
-        >
-            {initialOf(user.name)}
-        </span>
-    );
-}
 
 function MenuIcon({ active }) {
     return (
@@ -97,7 +72,7 @@ export default function UserMenu({ user, logoutHref }) {
                 className="z-50 flex w-[300px] flex-col gap-0.5 rounded-menu border border-border bg-surface p-2 shadow-menu focus:outline-none"
             >
                 <div className="flex items-center gap-3 p-3">
-                    <Avatar user={user} size="lg" />
+                    <Avatar user={user} size="md" />
                     <div className="flex min-w-0 flex-col items-start gap-[3px]">
                         <p className="max-w-full truncate text-base font-semibold text-text">{user.name}</p>
                         <p className="max-w-full truncate text-xs+ text-text-muted">{user.email}</p>
