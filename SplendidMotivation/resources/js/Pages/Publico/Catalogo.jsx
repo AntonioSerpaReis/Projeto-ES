@@ -2,77 +2,110 @@ import Button from '@/Components/ui/Button';
 import EquipmentCard from '@/Components/ui/EquipmentCard';
 import Pagination from '@/Components/ui/Pagination';
 import PublicLayout from '@/Layouts/PublicLayout';
+import api from '@/lib/api';
+import { isAvailable, summary } from '@/lib/equipment';
 import { euro } from '@/lib/money';
 import { Head } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Catálogo (ecrã 4, Figma 4:212).
- * Filtros aplicados no browser sobre os dados recebidos; quando existir a API do catálogo
- * (Fase 2) passam a ir por GET /api/v1/catalogo com os mesmos parâmetros.
+ * A primeira página vem nas props; pesquisa, filtros, ordenação e páginas vão por GET /api/v1/catalogo.
  */
-const PER_PAGE = 9;
+export const PER_PAGE = 9;
 const MAX_PRICE = 500;
+// Os filtros aplicam-se sozinhos; o atraso junta as mudanças rápidas (escrever, arrastar o preço).
+const FILTER_DELAY_MS = 300;
 
 const sorts = {
-    popular: { label: 'Mais populares', fn: (a, b) => b.rentals_count - a.rentals_count },
-    price_asc: { label: 'Preço: mais baixo', fn: (a, b) => a.daily_rate - b.daily_rate },
-    price_desc: { label: 'Preço: mais alto', fn: (a, b) => b.daily_rate - a.daily_rate },
-    name: { label: 'Nome (A–Z)', fn: (a, b) => a.name.localeCompare(b.name, 'pt') },
+    most_popular: 'Mais populares',
+    price_asc: 'Preço: mais baixo',
+    price_desc: 'Preço: mais alto',
+    newest: 'Mais recentes',
 };
 
 const sectionLabel = 'text-xs+ font-semibold tracking-[1.2px] text-text-muted';
 const fieldClasses =
     'w-full rounded border border-border bg-surface-2 px-3.5 py-3 text-sm+ text-text focus:border-text focus:ring-0 [color-scheme:dark]';
 
-function initialCategories() {
-    if (typeof window === 'undefined') return [];
-    const slug = new URLSearchParams(window.location.search).get('categoria');
-
-    return slug ? [slug] : [];
-}
-
 const emptyFilters = () => ({ categories: [], maxPrice: MAX_PRICE, start: '', end: '', onlyAvailable: false });
 
-export default function Catalogo({ categories = [], equipment = [] }) {
+/** Parâmetros de GET /catalogo (equipamentosopenapi_1.yaml) a partir do estado da página. */
+export function catalogParams({ applied, search, sort, page }) {
+    const params = { page, per_page: PER_PAGE, sort_by: sort };
+    if (search.trim()) params.search = search.trim();
+    if (applied.categories.length > 0) params.category = applied.categories;
+    if (applied.maxPrice < MAX_PRICE) params.max_price = applied.maxPrice;
+    if (applied.start && applied.end) {
+        params.start_date = applied.start;
+        params.end_date = applied.end;
+        if (applied.onlyAvailable) params.available_only = true;
+    }
+
+    return params;
+}
+
+export default function Catalogo({ categories = [], catalog, initialCategories = [] }) {
     const [search, setSearch] = useState('');
-    const [sort, setSort] = useState('popular');
-    const [page, setPage] = useState(1);
-    const [draft, setDraft] = useState(() => ({ ...emptyFilters(), categories: initialCategories() }));
-    const [applied, setApplied] = useState(draft);
+    const [sort, setSort] = useState('most_popular');
+    const [page, setPage] = useState(catalog?.current_page ?? 1);
+    const [filters, setFilters] = useState(() => ({ ...emptyFilters(), categories: initialCategories }));
+    const [refresh, setRefresh] = useState(0); // "Aplicar filtros": pede já, sem esperar o atraso
+    const [result, setResult] = useState(catalog ?? { total_found: 0, current_page: 1, last_page: 1, items: [] });
+    const [error, setError] = useState(false);
+    const firstRender = useRef(true);
+    const immediate = useRef(false);
 
-    const results = useMemo(() => {
-        const term = search.trim().toLowerCase();
+    useEffect(() => {
+        // A primeira página já veio do servidor com estes filtros.
+        if (firstRender.current) {
+            firstRender.current = false;
 
-        return equipment
-            .filter((e) => !term || `${e.name} ${e.summary} ${e.category}`.toLowerCase().includes(term))
-            .filter((e) => applied.categories.length === 0 || applied.categories.includes(e.category_slug))
-            .filter((e) => e.daily_rate <= applied.maxPrice)
-            .filter((e) => !applied.onlyAvailable || e.available)
-            .sort(sorts[sort].fn);
-    }, [equipment, search, applied, sort]);
+            return undefined;
+        }
 
-    const pages = Math.max(1, Math.ceil(results.length / PER_PAGE));
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+            api.get('/catalogo', { params: catalogParams({ applied: filters, search, sort, page }), signal: controller.signal })
+                .then(({ data }) => {
+                    setResult(data);
+                    setError(false);
+                })
+                .catch((e) => {
+                    if (e?.code !== 'ERR_CANCELED') setError(true);
+                });
+        }, immediate.current ? 0 : FILTER_DELAY_MS);
+        immediate.current = false;
+
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [filters, search, sort, page, refresh]);
+
+    const visible = result.items;
+    const pages = Math.max(1, result.last_page);
     const current = Math.min(page, pages);
-    const visible = results.slice((current - 1) * PER_PAGE, current * PER_PAGE);
+
+    /** Muda os filtros e volta à página 1 (o pedido à API sai pelo useEffect). */
+    const updateFilters = (change) => {
+        setFilters(change);
+        setPage(1);
+    };
 
     const toggleCategory = (slug) =>
-        setDraft((d) => ({
+        updateFilters((d) => ({
             ...d,
             categories: d.categories.includes(slug) ? d.categories.filter((c) => c !== slug) : [...d.categories, slug],
         }));
 
     const apply = (event) => {
         event.preventDefault();
-        setApplied(draft);
-        setPage(1);
+        immediate.current = true;
+        setRefresh((n) => n + 1);
     };
 
-    const clear = () => {
-        setDraft(emptyFilters());
-        setApplied(emptyFilters());
-        setPage(1);
-    };
+    const clear = () => updateFilters(emptyFilters());
 
     return (
         <PublicLayout>
@@ -122,7 +155,7 @@ export default function Catalogo({ categories = [], equipment = [] }) {
                         <fieldset className="flex flex-col gap-3.5">
                             <legend className={`${sectionLabel} mb-3.5`}>CATEGORIA</legend>
                             {categories.map((category) => {
-                                const checked = draft.categories.includes(category.slug);
+                                const checked = filters.categories.includes(category.slug);
 
                                 return (
                                     <label key={category.slug} className="flex cursor-pointer items-center gap-2.5">
@@ -151,13 +184,13 @@ export default function Catalogo({ categories = [], equipment = [] }) {
                                 min={0}
                                 max={MAX_PRICE}
                                 step={10}
-                                value={draft.maxPrice}
-                                onChange={(e) => setDraft((d) => ({ ...d, maxPrice: Number(e.target.value) }))}
+                                value={filters.maxPrice}
+                                onChange={(e) => updateFilters((d) => ({ ...d, maxPrice: Number(e.target.value) }))}
                                 className="h-5 w-full cursor-pointer accent-primary"
                             />
                             <div className="flex items-center justify-between text-sm">
                                 <span className="text-text-muted">€0</span>
-                                <span className="font-semibold text-text">{euro(draft.maxPrice)}</span>
+                                <span className="font-semibold text-text">{euro(filters.maxPrice)}</span>
                                 <span className="text-text-muted">{euro(MAX_PRICE)}</span>
                             </div>
                         </div>
@@ -169,8 +202,8 @@ export default function Catalogo({ categories = [], equipment = [] }) {
                                 <span className="text-sm font-medium text-text-muted">Data de início</span>
                                 <input
                                     type="date"
-                                    value={draft.start}
-                                    onChange={(e) => setDraft((d) => ({ ...d, start: e.target.value }))}
+                                    value={filters.start}
+                                    onChange={(e) => updateFilters((d) => ({ ...d, start: e.target.value }))}
                                     className={fieldClasses}
                                 />
                             </label>
@@ -178,20 +211,20 @@ export default function Catalogo({ categories = [], equipment = [] }) {
                                 <span className="text-sm font-medium text-text-muted">Data de fim</span>
                                 <input
                                     type="date"
-                                    min={draft.start || undefined}
-                                    value={draft.end}
-                                    onChange={(e) => setDraft((d) => ({ ...d, end: e.target.value }))}
+                                    min={filters.start || undefined}
+                                    value={filters.end}
+                                    onChange={(e) => updateFilters((d) => ({ ...d, end: e.target.value }))}
                                     className={fieldClasses}
                                 />
                             </label>
                             <label className="flex cursor-pointer items-center gap-2.5">
                                 <input
                                     type="checkbox"
-                                    checked={draft.onlyAvailable}
-                                    onChange={(e) => setDraft((d) => ({ ...d, onlyAvailable: e.target.checked }))}
+                                    checked={filters.onlyAvailable}
+                                    onChange={(e) => updateFilters((d) => ({ ...d, onlyAvailable: e.target.checked }))}
                                     className="size-[18px] rounded-[4px] border-border bg-surface-2 text-primary focus:ring-text focus:ring-offset-bg"
                                 />
-                                <span className={`text-sm+ ${draft.onlyAvailable ? 'text-text' : 'text-text-muted'}`}>
+                                <span className={`text-sm+ ${filters.onlyAvailable ? 'text-text' : 'text-text-muted'}`}>
                                     Mostrar só disponíveis
                                 </span>
                             </label>
@@ -206,25 +239,35 @@ export default function Catalogo({ categories = [], equipment = [] }) {
                     <section aria-label="Resultados" className="flex min-w-0 flex-1 flex-col gap-6">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <p className="text-base text-text-muted" aria-live="polite">
-                                {results.length === 1
+                                {result.total_found === 1
                                     ? '1 equipamento encontrado'
-                                    : `${results.length} equipamentos encontrados`}
+                                    : `${result.total_found} equipamentos encontrados`}
                             </p>
                             <label className="flex items-center gap-2 rounded border border-border px-3.5 py-1 text-sm">
                                 <span className="text-text-muted">Ordenar por:</span>
                                 <select
                                     value={sort}
-                                    onChange={(e) => setSort(e.target.value)}
+                                    onChange={(e) => {
+                                        immediate.current = true;
+                                        setSort(e.target.value);
+                                        setPage(1);
+                                    }}
                                     className="border-0 bg-transparent py-1.5 pl-0 pr-7 text-sm font-medium text-text focus:ring-0"
                                 >
-                                    {Object.entries(sorts).map(([key, s]) => (
+                                    {Object.entries(sorts).map(([key, label]) => (
                                         <option key={key} value={key} className="bg-surface">
-                                            {s.label}
+                                            {label}
                                         </option>
                                     ))}
                                 </select>
                             </label>
                         </div>
+
+                        {error && (
+                            <p role="alert" className="rounded-card border border-border bg-surface px-5 py-4 text-sm+ text-text-muted">
+                                Não foi possível atualizar o catálogo. Tenta novamente dentro de momentos.
+                            </p>
+                        )}
 
                         {visible.length === 0 ? (
                             <div className="flex flex-col items-center gap-4 rounded-frame border border-border bg-surface px-6 py-16 text-center">
@@ -240,18 +283,25 @@ export default function Catalogo({ categories = [], equipment = [] }) {
                                     <EquipmentCard
                                         key={item.id}
                                         href={route('catalogo.show', item.slug)}
-                                        category={item.category}
+                                        category={item.category?.name}
                                         name={item.name}
-                                        summary={item.summary}
+                                        summary={summary(item)}
                                         dailyRate={item.daily_rate}
                                         imageUrl={item.image_url}
-                                        available={item.available}
+                                        available={isAvailable(item)}
                                     />
                                 ))}
                             </div>
                         )}
 
-                        <Pagination page={current} pages={pages} onChange={setPage} />
+                        <Pagination
+                            page={current}
+                            pages={pages}
+                            onChange={(p) => {
+                                immediate.current = true;
+                                setPage(p);
+                            }}
+                        />
                     </section>
                 </div>
             </div>

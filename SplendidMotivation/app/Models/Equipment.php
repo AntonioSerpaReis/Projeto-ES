@@ -6,10 +6,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
 
-class Equipment extends Model
+class Equipment extends Model implements HasMedia
 {
-    use HasFactory;
+    use HasFactory, InteractsWithMedia;
+
+    /** Fotos do equipamento (disco da medialibrary: MinIO/S3). A primeira é a `image_url`. */
+    public const PHOTOS_COLLECTION = 'photos';
 
     protected $table = 'equipment';
 
@@ -39,6 +44,12 @@ class Equipment extends Model
             'weight' => 'decimal:2',
             'specs' => 'array',
         ];
+    }
+
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection(self::PHOTOS_COLLECTION)
+            ->acceptsMimeTypes(['image/jpeg', 'image/png']);
     }
 
     public function category(): BelongsTo

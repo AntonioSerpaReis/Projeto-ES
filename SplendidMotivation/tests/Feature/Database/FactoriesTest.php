@@ -95,7 +95,9 @@ class FactoriesTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertDatabaseCount('categories', 5);
+        $this->assertDatabaseCount('categories', 7);
+        $this->assertDatabaseCount('equipment', 9);
+        $this->assertDatabaseHas('equipment', ['slug' => 'coluna-line-array-2000w', 'daily_rate' => 120]);
         $this->assertDatabaseHas('users', ['email' => 'admin@example.com', 'role' => 'admin']);
         $this->assertDatabaseHas('users', ['email' => 'staff@example.com', 'role' => 'staff']);
     }

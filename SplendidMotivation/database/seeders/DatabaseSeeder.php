@@ -2,12 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Models\Category;
-use App\Models\Equipment;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
@@ -33,23 +30,6 @@ class DatabaseSeeder extends Seeder
             'email' => 'test@example.com',
         ]);
 
-        $categories = [
-            'Som' => 'Colunas, mesas de mistura e microfones.',
-            'Iluminação' => 'Projetores, moving heads e iluminação de ambiente.',
-            'LED Walls' => 'Painéis LED para palcos e eventos.',
-            'Mobiliário' => 'Mesas, cadeiras e balcões para eventos.',
-            'Decoração' => 'Elementos decorativos e cenografia.',
-        ];
-
-        foreach ($categories as $name => $description) {
-            $category = Category::create([
-                'name' => $name,
-                'slug' => Str::slug($name),
-                'description' => $description,
-                'is_visible' => true,
-            ]);
-
-            Equipment::factory(4)->for($category)->create();
-        }
+        $this->call(CatalogoSeeder::class);
     }
 }

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [RelatoriosController::class, 'dashboard'])->name('dashboard');
     Route::get('/inventario', [InventarioController::class, 'inventario'])->name('inventario');
+    Route::post('/inventario/{equipment}/fotos', [InventarioController::class, 'fotos'])->name('inventario.fotos');
     Route::get('/manutencao', [InventarioController::class, 'manutencao'])->name('manutencao');
     Route::get('/relatorios', [RelatoriosController::class, 'financeiros'])->name('relatorios');
     Route::get('/utilizadores', GestaoUtilizadoresController::class)->name('utilizadores');

@@ -4,8 +4,7 @@ namespace App\Support\DemoData;
 
 /**
  * Dados de exemplo das páginas do Admin (ecrãs 6, 19, 22, 23 do Figma).
- * Temporário: Dashboard e Relatórios vêm do domínio Relatórios (Fase 9), o Inventário da API
- * de Equipamentos (Fase 2) e a Manutenção do domínio Equipamentos/Logística.
+ * Temporário: Dashboard e Relatórios vêm do domínio Relatórios (Fase 9), e a Manutenção do domínio Equipamentos/Logística.
  */
 class AdminDemo
 {
@@ -41,35 +40,6 @@ class AdminDemo
                 ['number' => '#0409', 'customer' => 'Associação Cultural Nordeste', 'equipment' => 'Mesa de Mistura Digital', 'dates' => '05–06 jan', 'status' => 'Em curso', 'total' => 190.0],
                 ['number' => '#0408', 'customer' => 'Pedro Lima', 'equipment' => 'Palco Modular 4×3 m', 'dates' => '10–12 jan', 'status' => 'Pendente', 'total' => 630.0],
             ],
-        ];
-    }
-
-    public static function inventory(): array
-    {
-        return [
-            'stats' => [
-                ['label' => 'Total de equipamentos', 'value' => '250', 'hint' => '6 categorias'],
-                ['label' => 'Disponíveis', 'value' => '181', 'hint' => '72% do inventário'],
-                ['label' => 'Alugados', 'value' => '52', 'hint' => 'em reservas ativas'],
-                ['label' => 'Em manutenção', 'value' => '17', 'hint' => '4 avarias por resolver'],
-            ],
-            'categories' => [
-                ['id' => 1, 'name' => 'Som', 'count' => 64, 'visible' => true],
-                ['id' => 2, 'name' => 'Iluminação', 'count' => 82, 'visible' => true],
-                ['id' => 3, 'name' => 'LED Wall', 'count' => 21, 'visible' => true],
-                ['id' => 4, 'name' => 'Audiovisual', 'count' => 26, 'visible' => true],
-                ['id' => 7, 'name' => 'Efeitos', 'count' => 18, 'visible' => true],
-                ['id' => 5, 'name' => 'Mobiliário', 'count' => 39, 'visible' => true],
-            ],
-            'equipment' => [
-                ['id' => 1, 'name' => 'Coluna Line Array 2000W', 'reference' => 'REF LA-2000', 'category_id' => 1, 'category' => 'Som', 'daily_rate' => 120.0, 'deposit' => 150.0, 'stock_available' => 4, 'stock_total' => 6, 'status' => 'available', 'future_reservation' => '#0418, 12–15 dez'],
-                ['id' => 6, 'name' => 'Painel LED Wall 3×2 m', 'reference' => 'REF LED-32', 'category_id' => 3, 'category' => 'LED Wall', 'daily_rate' => 450.0, 'deposit' => 300.0, 'stock_available' => 1, 'stock_total' => 2, 'status' => 'rented', 'future_reservation' => null],
-                ['id' => 4, 'name' => 'Kit Moving Head (4 un.)', 'reference' => 'REF MH-250', 'category_id' => 2, 'category' => 'Iluminação', 'daily_rate' => 180.0, 'deposit' => 150.0, 'stock_available' => 3, 'stock_total' => 3, 'status' => 'available', 'future_reservation' => null],
-                ['id' => 2, 'name' => 'Mesa de Mistura Digital', 'reference' => 'REF MX-32', 'category_id' => 1, 'category' => 'Som', 'daily_rate' => 95.0, 'deposit' => 100.0, 'stock_available' => 2, 'stock_total' => 2, 'status' => 'available', 'future_reservation' => null],
-                ['id' => 8, 'name' => 'Máquina de Fumo 1500W', 'reference' => 'REF FX-1500', 'category_id' => 7, 'category' => 'Efeitos', 'daily_rate' => 35.0, 'deposit' => 50.0, 'stock_available' => 0, 'stock_total' => 3, 'status' => 'maintenance', 'future_reservation' => null],
-                ['id' => 9, 'name' => 'Palco Modular 4×3 m', 'reference' => 'REF PL-43', 'category_id' => 5, 'category' => 'Mobiliário', 'daily_rate' => 210.0, 'deposit' => 200.0, 'stock_available' => 2, 'stock_total' => 2, 'status' => 'available', 'future_reservation' => null],
-            ],
-            'total' => 250,
         ];
     }
 
