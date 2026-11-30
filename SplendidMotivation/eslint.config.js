@@ -17,7 +17,7 @@ export default [
     },
     js.configs.recommended,
     {
-        files: ['resources/js/**/*.{js,jsx}'],
+        files: ['resources/js/**/*.{js,jsx}', 'tests/js/**/*.{js,jsx}'],
         plugins: { react, 'react-hooks': reactHooks },
         languageOptions: {
             ecmaVersion: 'latest',
