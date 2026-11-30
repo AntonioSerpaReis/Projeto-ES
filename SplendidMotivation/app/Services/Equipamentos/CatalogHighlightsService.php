@@ -15,12 +15,25 @@ class CatalogHighlightsService
 {
     private const TTL_SECONDS = 600;
 
+    private const VERSION_KEY = 'home.highlights.version';
+
+    /** Invalida os destaques (chamado quando o Admin altera equipamentos ou categorias). */
+    public function flush(): void
+    {
+        Cache::forever(self::VERSION_KEY, (int) Cache::get(self::VERSION_KEY, 0) + 1);
+    }
+
+    private function key(string $name): string
+    {
+        return 'home.v'.Cache::get(self::VERSION_KEY, 0).".$name";
+    }
+
     /**
      * @return Collection<int, array{id: int, name: string, slug: string, equipment_count: int}>
      */
     public function categories(int $limit = 4): Collection
     {
-        return Cache::remember("home.categories.$limit", self::TTL_SECONDS, fn () => Category::query()
+        return Cache::remember($this->key("categories.$limit"), self::TTL_SECONDS, fn () => Category::query()
             ->where('is_visible', true)
             ->withCount(['equipment' => fn ($q) => $q->where('is_active', true)])
             ->orderBy('id')
@@ -39,7 +52,7 @@ class CatalogHighlightsService
      */
     public function featured(int $limit = 3): Collection
     {
-        return Cache::remember("home.featured.$limit", self::TTL_SECONDS, fn () => Equipment::query()
+        return Cache::remember($this->key("featured.$limit"), self::TTL_SECONDS, fn () => Equipment::query()
             ->with('category:id,name')
             ->where('is_active', true)
             ->whereHas('category', fn ($q) => $q->where('is_visible', true))

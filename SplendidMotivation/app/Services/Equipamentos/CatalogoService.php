@@ -3,13 +3,18 @@
 namespace App\Services\Equipamentos;
 
 use App\Models\Equipment;
+use App\Models\Maintenance;
 use App\Services\Reservas\ReservedStockQueryService;
+use Carbon\CarbonPeriod;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
  * Catálogo de equipamentos (GET/POST/PUT/DELETE /catalogo) — equipamentosopenapi_1.yaml.
+ * Usado pela API e pelas páginas (Catálogo, Detalhe, Admin · Inventário).
  */
 class CatalogoService
 {
@@ -18,20 +23,22 @@ class CatalogoService
     /** Manutenções que retiram unidades do stock (as `completed` já voltaram). */
     private const MAINTENANCE_BLOCKING_STATUSES = ['scheduled', 'in_progress'];
 
-    public function __construct(private readonly ReservedStockQueryService $reserved) {}
+    public function __construct(
+        private readonly ReservedStockQueryService $reserved,
+        private readonly CatalogHighlightsService $highlights,
+    ) {}
 
     /**
-     * @param  array{category?: array<int,string>, max_price?: float|int|string, start_date?: string, end_date?: string, available_only?: bool, search?: string, sort_by?: string, per_page?: int}  $filters
+     * @param  array{category?: array<int,string>, max_price?: float|int|string, start_date?: string, end_date?: string, available_only?: bool, search?: string, sort_by?: string, per_page?: int, page?: int}  $filters
      */
     public function list(array $filters): LengthAwarePaginator
     {
         $start = $filters['start_date'] ?? null;
         $end = $filters['end_date'] ?? null;
-        $hasPeriod = $start && $end;
 
         $query = $this->publicQuery();
 
-        if ($hasPeriod) {
+        if ($start && $end) {
             $this->withAvailability($query, $start, $end, (bool) ($filters['available_only'] ?? false));
         }
 
@@ -48,15 +55,13 @@ class CatalogoService
             });
 
         match ($filters['sort_by'] ?? 'most_popular') {
-            'price_asc' => $query->orderBy('equipment.daily_rate'),
-            'price_desc' => $query->orderByDesc('equipment.daily_rate'),
+            'price_asc' => $query->orderBy('equipment.daily_rate')->orderBy('equipment.id'),
+            'price_desc' => $query->orderByDesc('equipment.daily_rate')->orderBy('equipment.id'),
             'newest' => $query->orderByDesc('equipment.created_at')->orderByDesc('equipment.id'),
-            default => $query->withCount('reservationItems')
-                ->orderByDesc('reservation_items_count')
-                ->orderBy('equipment.name'),
+            default => $this->orderByPopularity($query),
         };
 
-        return $query->paginate($filters['per_page'] ?? self::PER_PAGE);
+        return $query->paginate($filters['per_page'] ?? self::PER_PAGE, ['*'], 'page', $filters['page'] ?? null);
     }
 
     /** Detalhe público: só equipamentos ativos de categorias visíveis. */
@@ -71,10 +76,96 @@ class CatalogoService
         return $query->first();
     }
 
+    /** Página de detalhe (/catalogo/{slug}). */
+    public function findPublicBySlug(string $slug): ?Equipment
+    {
+        return $this->publicQuery()->with('media')->where('equipment.slug', $slug)->first();
+    }
+
+    /**
+     * Relacionados: primeiro da mesma categoria, depois os mais populares.
+     *
+     * @return Collection<int, Equipment>
+     */
+    public function related(Equipment $equipment, int $limit = 3): Collection
+    {
+        $query = $this->publicQuery()->where('equipment.id', '<>', $equipment->id);
+        $query->orderByRaw('equipment.category_id = ? DESC', [$equipment->category_id]);
+
+        return $this->orderByPopularity($query)->limit($limit)->get();
+    }
+
     /** Para o administrador: inclui equipamentos desativados. */
     public function find(int $id): ?Equipment
     {
         return Equipment::query()->with('category')->find($id);
+    }
+
+    public function completedRentals(Equipment $equipment): int
+    {
+        return $this->reserved->completedRentalsCount($equipment->id);
+    }
+
+    /**
+     * Dias sem unidades livres (reservas + manutenções ≥ stock) entre hoje e $months meses.
+     *
+     * @return array<int, string> datas AAAA-MM-DD
+     */
+    public function fullyBookedDates(Equipment $equipment, int $months = 6): array
+    {
+        $from = now()->toDateString();
+        $to = now()->addMonths($months)->toDateString();
+
+        $used = $this->reserved->reservedByDay($equipment->id, $from, $to);
+
+        $maintenances = Maintenance::query()
+            ->where('equipment_id', $equipment->id)
+            ->whereIn('status', self::MAINTENANCE_BLOCKING_STATUSES)
+            ->where('started_at', '<=', "{$to} 23:59:59")
+            ->where(fn ($q) => $q->whereNull('completed_at')->orWhere('completed_at', '>=', "{$from} 00:00:00"))
+            ->get(['quantity', 'started_at', 'completed_at']);
+
+        foreach ($maintenances as $m) {
+            $start = max($m->started_at->toDateString(), $from);
+            $end = min($m->completed_at?->toDateString() ?? $to, $to);
+
+            foreach (CarbonPeriod::create($start, $end) as $day) {
+                $key = $day->toDateString();
+                $used[$key] = ($used[$key] ?? 0) + $m->quantity;
+            }
+        }
+
+        $booked = array_keys(array_filter($used, fn (int $qty) => $qty >= $equipment->stock_total));
+        sort($booked);
+
+        return $booked;
+    }
+
+    /**
+     * Inventário do Admin: todos os equipamentos com as quantidades de hoje
+     * (`reserved_quantity`, `maintenance_quantity`, `available_quantity`) e reservas futuras.
+     *
+     * @return Collection<int, Equipment>
+     */
+    public function inventory(): Collection
+    {
+        $today = now()->toDateString();
+        $query = Equipment::query()->with('category')->orderBy('equipment.name');
+        $this->withAvailability($query, $today, $today, false, withParts: true);
+
+        $items = $query->get();
+        $upcoming = $this->reserved->upcomingByEquipment($items->pluck('id')->all());
+
+        return $items->each(fn (Equipment $e) => $e->setAttribute('upcoming_reservations', $upcoming[$e->id] ?? null));
+    }
+
+    /** Manutenções corretivas por resolver (Admin · Inventário: "N avarias por resolver"). */
+    public function openRepairs(): int
+    {
+        return Maintenance::query()
+            ->where('type', 'corrective')
+            ->whereIn('status', self::MAINTENANCE_BLOCKING_STATUSES)
+            ->count();
     }
 
     /**
@@ -84,7 +175,10 @@ class CatalogoService
     {
         $data['slug'] = filled($data['slug'] ?? null) ? $data['slug'] : $this->uniqueSlug($data['name']);
 
-        return Equipment::create($data)->fresh('category');
+        $equipment = Equipment::create($data);
+        $this->highlights->flush();
+
+        return $equipment->fresh('category');
     }
 
     /**
@@ -93,6 +187,7 @@ class CatalogoService
     public function update(Equipment $equipment, array $data): Equipment
     {
         $equipment->update($data);
+        $this->highlights->flush();
 
         return $equipment->fresh('category');
     }
@@ -101,6 +196,36 @@ class CatalogoService
     public function deactivate(Equipment $equipment): void
     {
         $equipment->update(['is_active' => false]);
+        $this->highlights->flush();
+    }
+
+    /**
+     * Junta fotos ao equipamento (MinIO/S3). A primeira foto passa a ser a `image_url`.
+     *
+     * @param  array<int, UploadedFile>  $files
+     */
+    public function addPhotos(Equipment $equipment, array $files): Equipment
+    {
+        foreach ($files as $file) {
+            $equipment->addMedia($file)
+                ->usingFileName(Str::uuid().'.'.$file->extension())
+                ->toMediaCollection(Equipment::PHOTOS_COLLECTION);
+        }
+
+        $equipment->update(['image_url' => $equipment->fresh()->getFirstMediaUrl(Equipment::PHOTOS_COLLECTION) ?: null]);
+        $this->highlights->flush();
+
+        return $equipment->fresh(['category', 'media']);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function photoUrls(Equipment $equipment): array
+    {
+        $urls = $equipment->getMedia(Equipment::PHOTOS_COLLECTION)->map->getUrl()->all();
+
+        return $urls !== [] ? $urls : array_values(array_filter([$equipment->image_url]));
     }
 
     private function publicQuery(): Builder
@@ -111,10 +236,18 @@ class CatalogoService
             ->whereHas('category', fn (Builder $q) => $q->where('is_visible', true));
     }
 
+    private function orderByPopularity(Builder $query): Builder
+    {
+        [$sql, $bindings] = $this->reserved->popularitySql();
+
+        return $query->orderByRaw("{$sql} DESC", $bindings)->orderBy('equipment.name');
+    }
+
     /**
-     * Junta `available_quantity` = max(stock_total − reservado − em manutenção, 0) no período.
+     * Junta `available_quantity` = max(stock_total − reservado − em manutenção, 0) no período
+     * (e, com $withParts, `reserved_quantity` e `maintenance_quantity`).
      */
-    private function withAvailability(Builder $query, string $start, string $end, bool $onlyAvailable): void
+    private function withAvailability(Builder $query, string $start, string $end, bool $onlyAvailable, bool $withParts = false): void
     {
         [$reservedSql, $reservedBindings] = $this->reserved->reservedQuantitySql($start, $end);
 
@@ -128,10 +261,15 @@ class CatalogoService
             ["{$end} 23:59:59", "{$start} 00:00:00"],
         );
 
-        $expr = "GREATEST(equipment.stock_total - {$reservedSql} - {$maintenanceSql}, 0)";
+        $expr = "GREATEST(CAST(equipment.stock_total AS SIGNED) - {$reservedSql} - {$maintenanceSql}, 0)";
         $bindings = array_merge($reservedBindings, $maintenanceBindings);
 
-        $query->selectRaw("equipment.*, {$expr} as available_quantity", $bindings);
+        $query->select('equipment.*')->selectRaw("{$expr} as available_quantity", $bindings);
+
+        if ($withParts) {
+            $query->selectRaw("{$reservedSql} as reserved_quantity", $reservedBindings)
+                ->selectRaw("{$maintenanceSql} as maintenance_quantity", $maintenanceBindings);
+        }
 
         if ($onlyAvailable) {
             $query->whereRaw("{$expr} > 0", $bindings);
