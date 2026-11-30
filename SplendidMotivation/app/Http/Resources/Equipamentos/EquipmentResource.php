@@ -26,15 +26,7 @@ class EquipmentResource extends JsonResource
         return [
             'id' => $this->id,
             'category_id' => $this->category_id,
-            'category' => $this->whenLoaded('category', fn () => [
-                'id' => $this->category->id,
-                'name' => $this->category->name,
-                'slug' => $this->category->slug,
-                'description' => $this->category->description,
-                'is_visible' => (bool) $this->category->is_visible,
-                'created_at' => $this->category->created_at?->toIso8601String(),
-                'updated_at' => $this->category->updated_at?->toIso8601String(),
-            ]),
+            'category' => $this->whenLoaded('category', fn () => (new CategoryResource($this->category))->resolve($request)),
             'name' => $this->name,
             'slug' => $this->slug,
             'image_url' => $this->image_url,
