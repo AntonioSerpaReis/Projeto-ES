@@ -48,4 +48,3 @@ class StoreEquipmentRequest extends FormRequest
         ];
     }
 }
-
