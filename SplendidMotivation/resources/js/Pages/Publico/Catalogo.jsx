@@ -14,7 +14,8 @@ import { useEffect, useRef, useState } from 'react';
  */
 export const PER_PAGE = 9;
 const MAX_PRICE = 500;
-const SEARCH_DELAY_MS = 300;
+// Os filtros aplicam-se sozinhos; o atraso junta as mudanças rápidas (escrever, arrastar o preço).
+const FILTER_DELAY_MS = 300;
 
 const sorts = {
     most_popular: 'Mais populares',
@@ -48,11 +49,12 @@ export default function Catalogo({ categories = [], catalog, initialCategories =
     const [search, setSearch] = useState('');
     const [sort, setSort] = useState('most_popular');
     const [page, setPage] = useState(catalog?.current_page ?? 1);
-    const [draft, setDraft] = useState(() => ({ ...emptyFilters(), categories: initialCategories }));
-    const [applied, setApplied] = useState(draft);
+    const [filters, setFilters] = useState(() => ({ ...emptyFilters(), categories: initialCategories }));
+    const [refresh, setRefresh] = useState(0); // "Aplicar filtros": pede já, sem esperar o atraso
     const [result, setResult] = useState(catalog ?? { total_found: 0, current_page: 1, last_page: 1, items: [] });
     const [error, setError] = useState(false);
     const firstRender = useRef(true);
+    const immediate = useRef(false);
 
     useEffect(() => {
         // A primeira página já veio do servidor com estes filtros.
@@ -64,7 +66,7 @@ export default function Catalogo({ categories = [], catalog, initialCategories =
 
         const controller = new AbortController();
         const timer = setTimeout(() => {
-            api.get('/catalogo', { params: catalogParams({ applied, search, sort, page }), signal: controller.signal })
+            api.get('/catalogo', { params: catalogParams({ applied: filters, search, sort, page }), signal: controller.signal })
                 .then(({ data }) => {
                     setResult(data);
                     setError(false);
@@ -72,35 +74,38 @@ export default function Catalogo({ categories = [], catalog, initialCategories =
                 .catch((e) => {
                     if (e?.code !== 'ERR_CANCELED') setError(true);
                 });
-        }, search ? SEARCH_DELAY_MS : 0);
+        }, immediate.current ? 0 : FILTER_DELAY_MS);
+        immediate.current = false;
 
         return () => {
             clearTimeout(timer);
             controller.abort();
         };
-    }, [applied, search, sort, page]);
+    }, [filters, search, sort, page, refresh]);
 
     const visible = result.items;
     const pages = Math.max(1, result.last_page);
     const current = Math.min(page, pages);
 
+    /** Muda os filtros e volta à página 1 (o pedido à API sai pelo useEffect). */
+    const updateFilters = (change) => {
+        setFilters(change);
+        setPage(1);
+    };
+
     const toggleCategory = (slug) =>
-        setDraft((d) => ({
+        updateFilters((d) => ({
             ...d,
             categories: d.categories.includes(slug) ? d.categories.filter((c) => c !== slug) : [...d.categories, slug],
         }));
 
     const apply = (event) => {
         event.preventDefault();
-        setApplied(draft);
-        setPage(1);
+        immediate.current = true;
+        setRefresh((n) => n + 1);
     };
 
-    const clear = () => {
-        setDraft(emptyFilters());
-        setApplied(emptyFilters());
-        setPage(1);
-    };
+    const clear = () => updateFilters(emptyFilters());
 
     return (
         <PublicLayout>
@@ -150,7 +155,7 @@ export default function Catalogo({ categories = [], catalog, initialCategories =
                         <fieldset className="flex flex-col gap-3.5">
                             <legend className={`${sectionLabel} mb-3.5`}>CATEGORIA</legend>
                             {categories.map((category) => {
-                                const checked = draft.categories.includes(category.slug);
+                                const checked = filters.categories.includes(category.slug);
 
                                 return (
                                     <label key={category.slug} className="flex cursor-pointer items-center gap-2.5">
@@ -179,13 +184,13 @@ export default function Catalogo({ categories = [], catalog, initialCategories =
                                 min={0}
                                 max={MAX_PRICE}
                                 step={10}
-                                value={draft.maxPrice}
-                                onChange={(e) => setDraft((d) => ({ ...d, maxPrice: Number(e.target.value) }))}
+                                value={filters.maxPrice}
+                                onChange={(e) => updateFilters((d) => ({ ...d, maxPrice: Number(e.target.value) }))}
                                 className="h-5 w-full cursor-pointer accent-primary"
                             />
                             <div className="flex items-center justify-between text-sm">
                                 <span className="text-text-muted">€0</span>
-                                <span className="font-semibold text-text">{euro(draft.maxPrice)}</span>
+                                <span className="font-semibold text-text">{euro(filters.maxPrice)}</span>
                                 <span className="text-text-muted">{euro(MAX_PRICE)}</span>
                             </div>
                         </div>
@@ -197,8 +202,8 @@ export default function Catalogo({ categories = [], catalog, initialCategories =
                                 <span className="text-sm font-medium text-text-muted">Data de início</span>
                                 <input
                                     type="date"
-                                    value={draft.start}
-                                    onChange={(e) => setDraft((d) => ({ ...d, start: e.target.value }))}
+                                    value={filters.start}
+                                    onChange={(e) => updateFilters((d) => ({ ...d, start: e.target.value }))}
                                     className={fieldClasses}
                                 />
                             </label>
@@ -206,20 +211,20 @@ export default function Catalogo({ categories = [], catalog, initialCategories =
                                 <span className="text-sm font-medium text-text-muted">Data de fim</span>
                                 <input
                                     type="date"
-                                    min={draft.start || undefined}
-                                    value={draft.end}
-                                    onChange={(e) => setDraft((d) => ({ ...d, end: e.target.value }))}
+                                    min={filters.start || undefined}
+                                    value={filters.end}
+                                    onChange={(e) => updateFilters((d) => ({ ...d, end: e.target.value }))}
                                     className={fieldClasses}
                                 />
                             </label>
                             <label className="flex cursor-pointer items-center gap-2.5">
                                 <input
                                     type="checkbox"
-                                    checked={draft.onlyAvailable}
-                                    onChange={(e) => setDraft((d) => ({ ...d, onlyAvailable: e.target.checked }))}
+                                    checked={filters.onlyAvailable}
+                                    onChange={(e) => updateFilters((d) => ({ ...d, onlyAvailable: e.target.checked }))}
                                     className="size-[18px] rounded-[4px] border-border bg-surface-2 text-primary focus:ring-text focus:ring-offset-bg"
                                 />
-                                <span className={`text-sm+ ${draft.onlyAvailable ? 'text-text' : 'text-text-muted'}`}>
+                                <span className={`text-sm+ ${filters.onlyAvailable ? 'text-text' : 'text-text-muted'}`}>
                                     Mostrar só disponíveis
                                 </span>
                             </label>
@@ -243,6 +248,7 @@ export default function Catalogo({ categories = [], catalog, initialCategories =
                                 <select
                                     value={sort}
                                     onChange={(e) => {
+                                        immediate.current = true;
                                         setSort(e.target.value);
                                         setPage(1);
                                     }}
@@ -288,7 +294,14 @@ export default function Catalogo({ categories = [], catalog, initialCategories =
                             </div>
                         )}
 
-                        <Pagination page={current} pages={pages} onChange={setPage} />
+                        <Pagination
+                            page={current}
+                            pages={pages}
+                            onChange={(p) => {
+                                immediate.current = true;
+                                setPage(p);
+                            }}
+                        />
                     </section>
                 </div>
             </div>
