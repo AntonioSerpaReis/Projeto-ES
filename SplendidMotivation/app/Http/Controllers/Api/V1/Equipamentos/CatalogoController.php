@@ -10,6 +10,7 @@ use App\Http\Requests\Equipamentos\UpdateEquipmentRequest;
 use App\Http\Resources\Equipamentos\EquipmentResource;
 use App\Models\Equipment;
 use App\Services\Equipamentos\CatalogoService;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -60,9 +61,12 @@ class CatalogoController extends Controller
         return response()->json(['message' => __('Equipamento desativado com sucesso.')]);
     }
 
+    /** 404 com a mensagem do contrato (o handler genérico da API trocaria por "Não encontrado."). */
     private function orNotFound(?Equipment $equipment): Equipment
     {
-        abort_if($equipment === null, 404, __('Equipamento não encontrado.'));
+        if ($equipment === null) {
+            throw new HttpResponseException(response()->json(['message' => __('Equipamento não encontrado.')], 404));
+        }
 
         return $equipment;
     }

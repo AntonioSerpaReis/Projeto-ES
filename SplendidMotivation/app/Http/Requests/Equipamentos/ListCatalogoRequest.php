@@ -22,7 +22,11 @@ class ListCatalogoRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        if (is_string($this->query('category'))) {
+        // O PHP só guarda o último de vários ?category=...; lê-os todos da query string (style: form, explode).
+        preg_match_all('/(?:^|&)category=([^&]*)/', (string) $this->server('QUERY_STRING'), $matches);
+        if (count($matches[1]) > 1) {
+            $this->merge(['category' => array_map('urldecode', $matches[1])]);
+        } elseif (is_string($this->query('category'))) {
             $this->merge(['category' => [$this->query('category')]]);
         }
 
@@ -41,8 +45,8 @@ class ListCatalogoRequest extends FormRequest
             'category' => ['sometimes', 'array'],
             'category.*' => ['string', 'max:255'],
             'max_price' => ['sometimes', 'numeric', 'min:0'],
-            'start_date' => ['sometimes', 'date_format:Y-m-d', 'required_with:end_date'],
-            'end_date' => ['sometimes', 'date_format:Y-m-d', 'required_with:start_date', 'after_or_equal:start_date'],
+            'start_date' => ['date_format:Y-m-d', 'required_with:end_date'],
+            'end_date' => ['date_format:Y-m-d', 'required_with:start_date', 'after_or_equal:start_date'],
             'available_only' => ['sometimes', 'boolean'],
             'search' => ['sometimes', 'nullable', 'string', 'max:255'],
             'sort_by' => ['sometimes', Rule::in(['most_popular', 'price_asc', 'price_desc', 'newest'])],

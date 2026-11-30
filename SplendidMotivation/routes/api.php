@@ -6,3 +6,4 @@
 */
 
 require __DIR__.'/api/utilizadores.php';
+require __DIR__.'/api/equipamentos.php';

@@ -22,8 +22,8 @@ class ShowCatalogoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'start_date' => ['sometimes', 'date_format:Y-m-d', 'required_with:end_date'],
-            'end_date' => ['sometimes', 'date_format:Y-m-d', 'required_with:start_date', 'after_or_equal:start_date'],
+            'start_date' => ['date_format:Y-m-d', 'required_with:end_date'],
+            'end_date' => ['date_format:Y-m-d', 'required_with:start_date', 'after_or_equal:start_date'],
         ];
     }
 
