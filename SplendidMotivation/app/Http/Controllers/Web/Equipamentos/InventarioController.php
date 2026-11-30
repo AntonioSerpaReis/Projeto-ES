@@ -77,7 +77,7 @@ class InventarioController extends Controller
     {
         $this->catalogo->addPhotos($equipment, $request->file('photos'));
 
-        return back()->with('success', __('Fotos adicionadas.'));
+        return back(); // a mensagem é mostrada pelo popup do Inventário
     }
 
     public function manutencao(): Response

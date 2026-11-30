@@ -72,7 +72,7 @@ class InventarioPageTest extends TestCase
                 'photos' => [UploadedFile::fake()->image('frente.jpg'), UploadedFile::fake()->image('lado.png')],
             ])
             ->assertRedirect('/admin/inventario')
-            ->assertSessionHas('success', 'Fotos adicionadas.');
+            ->assertSessionHasNoErrors();
 
         $equipment->refresh();
         $this->assertCount(2, $equipment->getMedia(Equipment::PHOTOS_COLLECTION));

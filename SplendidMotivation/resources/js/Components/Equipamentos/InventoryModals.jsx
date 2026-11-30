@@ -17,7 +17,8 @@ const fieldClasses =
     'w-full rounded border border-border bg-surface-2 px-4 py-3 text-[15px] text-text placeholder:text-text-muted focus:border-text focus:ring-0';
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
-const reloadInventory = () => router.reload({ only: ['stats', 'categories', 'equipment'] });
+// `flash` também, para não ficar no ecrã um aviso antigo do servidor.
+const reloadInventory = () => router.reload({ only: ['stats', 'categories', 'equipment', 'flash'] });
 
 /** Número da reserva como no resto do site (#0418). */
 export const reservationNumber = (id) => `#${String(id).padStart(4, '0')}`;
@@ -146,7 +147,13 @@ export function EquipmentFormModal({ equipment, categories, show, onClose, onSav
                 : await api.post('/catalogo', payload);
 
             if (photos.length > 0) {
-                router.post(route('admin.inventario.fotos', data.id), { photos }, { forceFormData: true, preserveScroll: true });
+                // O equipamento já está gravado; se as fotos falharem, avisa sem perder o resto.
+                router.post(route('admin.inventario.fotos', data.id), { photos }, {
+                    forceFormData: true,
+                    preserveScroll: true,
+                    onError: (photoErrors) =>
+                        onSaved(`O equipamento foi guardado, mas as fotos não: ${Object.values(photoErrors)[0] ?? 'tenta novamente.'}`),
+                });
             } else {
                 reloadInventory();
             }
