@@ -7,13 +7,14 @@ import { useState } from 'react';
 
 /**
  * Cancelar reserva (ecrã 17, Figma 44:1342).
- * Na Fase 4 a confirmação chama POST /api/v1/reservas/{id}/cancelar; até lá só atualiza a lista.
+ * A página (Cliente/Historico) faz o pedido POST /api/v1/reservas/{id}/cancelar em onConfirm e passa
+ * `processing` (pedido em curso) e `error` (mensagem do servidor, ex.: a menos de 48 h do início).
  */
 const reasons = ['Mudança de planos', 'Evento adiado ou cancelado', 'Encontrei outra solução', 'Erro na reserva', 'Outro motivo'];
 const fieldClasses =
     'w-full rounded border border-border bg-surface-2 px-4 py-3 text-base text-text placeholder:text-text-muted focus:border-text focus:ring-0';
 
-export default function CancelReservationModal({ reservation, onClose, onConfirm }) {
+export default function CancelReservationModal({ reservation, onClose, onConfirm, processing = false, error = null }) {
     const [reason, setReason] = useState(reasons[0]);
     const [comment, setComment] = useState('');
     const r = reservation;
@@ -79,11 +80,19 @@ export default function CancelReservationModal({ reservation, onClose, onConfirm
                         />
                     </label>
 
+                    {error && (
+                        <p role="alert" className="text-xs+ text-red-400">
+                            {error}
+                        </p>
+                    )}
+
                     <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                        <Button variant="outline" onClick={onClose}>
+                        <Button variant="outline" onClick={onClose} disabled={processing}>
                             Manter reserva
                         </Button>
-                        <Button onClick={() => onConfirm(r.id, { reason, comment })}>Confirmar cancelamento</Button>
+                        <Button onClick={() => onConfirm(r.id, { reason, comment })} disabled={processing}>
+                            Confirmar cancelamento
+                        </Button>
                     </div>
                 </div>
             )}

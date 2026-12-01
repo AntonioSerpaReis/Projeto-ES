@@ -28,4 +28,20 @@ describe('CancelReservationModal', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }));
         expect(onConfirm).toHaveBeenCalledWith(418, { reason: 'Mudança de planos', comment: '' });
     });
+
+    it('mostra o erro do servidor e bloqueia os botões durante o pedido', async () => {
+        render(
+            <CancelReservationModal
+                reservation={reservation}
+                onClose={() => {}}
+                onConfirm={() => {}}
+                processing
+                error="Só é possível cancelar até 48 horas antes do início da reserva."
+            />,
+        );
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Só é possível cancelar até 48 horas');
+        expect(screen.getByRole('button', { name: 'Confirmar cancelamento' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Manter reserva' })).toBeDisabled();
+    });
 });

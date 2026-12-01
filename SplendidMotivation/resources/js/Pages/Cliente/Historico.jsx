@@ -3,14 +3,16 @@ import Button from '@/Components/ui/Button';
 import { SearchIcon } from '@/Components/ui/Icons';
 import StatusBadge from '@/Components/ui/StatusBadge';
 import AccountLayout from '@/Layouts/AccountLayout';
+import api, { errorMessage } from '@/lib/api';
 import { paddedDate, periodLabel } from '@/lib/dates';
 import { euroCents } from '@/lib/money';
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 
 /**
  * Histórico de reservas (ecrã 7, Figma 9:454) com o modal Cancelar reserva (ecrã 17, Figma 44:1342).
- * Filtros em estado local até à API de reservas (Fase 4).
+ * As reservas e os totais vêm do servidor (HistoricoController); os separadores e a pesquisa filtram
+ * a lista já carregada. Cancelar chama POST /api/v1/reservas/{id}/cancelar e recarrega os dados.
  */
 const tabs = [
     { key: 'all', label: 'Todas', count: (s) => s.total },
@@ -38,20 +40,43 @@ function Stat({ label, value }) {
 export default function Historico({ reservations = [], stats }) {
     const [tab, setTab] = useState('all');
     const [search, setSearch] = useState('');
-    const [list, setList] = useState(reservations);
     const [cancelling, setCancelling] = useState(null);
+    const [cancelProcessing, setCancelProcessing] = useState(false);
+    const [cancelError, setCancelError] = useState(null);
 
+    // A lista vem sempre das props: depois de um cancelamento, o router.reload traz a nova do servidor.
     const visible = useMemo(() => {
         const term = search.trim().toLowerCase();
 
-        return list
+        return reservations
             .filter(matchesTab[tab])
             .filter((r) => !term || `${r.number} ${r.items.map((i) => i.name).join(' ')}`.toLowerCase().includes(term));
-    }, [list, tab, search]);
+    }, [reservations, tab, search]);
 
-    const confirmCancel = (id) => {
-        setList((l) => l.map((r) => (r.id === id ? { ...r, status: 'cancelled', deposit_status: 'Reembolsada' } : r)));
+    const openCancel = (reservation) => {
+        setCancelError(null);
+        setCancelling(reservation);
+    };
+
+    const closeCancel = () => {
+        if (cancelProcessing) return;
+        setCancelError(null);
         setCancelling(null);
+    };
+
+    const confirmCancel = async (id, { reason, comment }) => {
+        setCancelProcessing(true);
+        setCancelError(null);
+
+        try {
+            await api.post(`/reservas/${id}/cancelar`, { reason, comment: comment.trim() || null });
+            setCancelling(null);
+            router.reload({ only: ['reservations', 'stats'] });
+        } catch (error) {
+            setCancelError(errorMessage(error, 'Não foi possível cancelar a reserva. Tenta novamente.'));
+        } finally {
+            setCancelProcessing(false);
+        }
     };
 
     return (
@@ -172,7 +197,7 @@ export default function Historico({ reservations = [], stats }) {
                                         Descarregar fatura
                                     </Button>
                                     {r.status === 'confirmed' && (
-                                        <Button variant="outline" onClick={() => setCancelling(r)} className="px-4 py-2.5 text-sm">
+                                        <Button variant="outline" onClick={() => openCancel(r)} className="px-4 py-2.5 text-sm">
                                             Cancelar reserva
                                         </Button>
                                     )}
@@ -199,7 +224,13 @@ export default function Historico({ reservations = [], stats }) {
                 )}
             </div>
 
-            <CancelReservationModal reservation={cancelling} onClose={() => setCancelling(null)} onConfirm={confirmCancel} />
+            <CancelReservationModal
+                reservation={cancelling}
+                onClose={closeCancel}
+                onConfirm={confirmCancel}
+                processing={cancelProcessing}
+                error={cancelError}
+            />
         </AccountLayout>
     );
 }
