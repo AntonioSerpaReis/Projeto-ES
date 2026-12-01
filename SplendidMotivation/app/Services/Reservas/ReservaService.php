@@ -1,0 +1,230 @@
+<?php
+
+namespace App\Services\Reservas;
+
+use App\Events\Reservas\ReservationCancelled;
+use App\Exceptions\Reservas\ReservationNotCancellableException;
+use App\Models\Reservation;
+use App\Models\User;
+use App\Services\Equipamentos\EquipmentLookupService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+
+/**
+ * Reservas do cliente (reservasopenapi_1.yaml): listagem com métricas, detalhe, cancelamento e
+ * levantamento. Lê e escreve só `reservations`, `reservation_items` e `rentals`; os nomes dos
+ * equipamentos vêm do domínio Equipamentos.
+ */
+class ReservaService
+{
+    /** Estados em que o cliente ainda pode cancelar. */
+    public const CANCELLABLE_STATUSES = ['pending', 'confirmed'];
+
+    public function __construct(private readonly EquipmentLookupService $equipment) {}
+
+    /**
+     * Reservas do utilizador, mais recentes primeiro.
+     *
+     * @param  array{status?: string, search?: string|null, from?: string, to?: string}  $filters
+     * @return Collection<int, Reservation>
+     */
+    public function listForUser(User $user, array $filters): Collection
+    {
+        $query = Reservation::query()
+            ->where('user_id', $user->id)
+            ->with('items')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        if (! empty($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+
+        if (isset($filters['search']) && trim($filters['search']) !== '') {
+            $this->applySearch($query, trim($filters['search']));
+        }
+
+        // Período: reservas com algum item que se sobreponha a [from, to] (intervalo inclusivo).
+        if (! empty($filters['from']) || ! empty($filters['to'])) {
+            $query->whereHas('items', function (Builder $q) use ($filters) {
+                if (! empty($filters['from'])) {
+                    $q->where('end_date', '>=', $filters['from']);
+                }
+                if (! empty($filters['to'])) {
+                    $q->where('start_date', '<=', $filters['to']);
+                }
+            });
+        }
+
+        return $this->withEquipmentNames($query->get());
+    }
+
+    /**
+     * Métricas do topo do histórico, sobre todas as reservas do utilizador (sem filtros).
+     *
+     * @return array{total_reservations: int, active_or_scheduled: int, total_invested: float}
+     */
+    public function metricsForUser(User $user): array
+    {
+        $base = Reservation::query()->where('user_id', $user->id);
+
+        return [
+            'total_reservations' => (clone $base)->count(),
+            'active_or_scheduled' => (clone $base)->where('status', 'confirmed')->count(),
+            'total_invested' => round((float) (clone $base)
+                ->where(fn (Builder $q) => $q->whereNull('status')->orWhere('status', '<>', 'cancelled'))
+                ->sum('total_amount'), 2),
+        ];
+    }
+
+    public function find(int $id): ?Reservation
+    {
+        $reservation = Reservation::query()->with('items')->find($id);
+
+        return $reservation === null ? null : $this->withEquipmentNames(collect([$reservation]))->first();
+    }
+
+    /**
+     * Cancela a reserva (`status = cancelled`). O stock fica livre de imediato: as reservas canceladas
+     * deixam de contar no ReservedStockQueryService. Publica `reservation.cancelled` depois do commit.
+     *
+     * Deve ser chamado dentro de uma transação (bloqueia a linha da reserva).
+     *
+     * @throws ReservationNotCancellableException
+     */
+    public function cancel(Reservation $reservation, string $reason, ?string $comment = null): Reservation
+    {
+        /** @var Reservation $locked */
+        $locked = Reservation::query()->with(['items', 'rental'])->lockForUpdate()->findOrFail($reservation->id);
+
+        $this->assertCancellable($locked);
+
+        $locked->status = 'cancelled';
+        $locked->expires_at = null;
+        $locked->save();
+
+        ReservationCancelled::dispatch($locked, $reason, $comment);
+
+        return $locked;
+    }
+
+    /**
+     * Detalhes de levantamento (só reservas com `delivery_method = pickup`).
+     *
+     * @return array{reservation_id: int, pickup_location: string, pickup_datetime: string|null, status: string, picked_up_at: string|null, qr_code_reference: string}
+     */
+    public function pickupDetails(Reservation $reservation): array
+    {
+        $pickedUpAt = $reservation->rental?->picked_up_at;
+
+        return [
+            'reservation_id' => $reservation->id,
+            'pickup_location' => (string) config('reservas.pickup_location'),
+            'pickup_datetime' => $reservation->pickup_datetime?->toIso8601String(),
+            'status' => $pickedUpAt !== null ? 'picked_up' : 'pending_pickup',
+            'picked_up_at' => $pickedUpAt?->toIso8601String(),
+            'qr_code_reference' => 'PICKUP-QR-'.self::number($reservation->id),
+        ];
+    }
+
+    /** Número da encomenda com 4 dígitos (418 → "0418"). */
+    public static function number(int $id): string
+    {
+        return str_pad((string) $id, 4, '0', STR_PAD_LEFT);
+    }
+
+    /** Referência mostrada ao cliente (418 → "#0418"). */
+    public static function reference(int $id): string
+    {
+        return '#'.self::number($id);
+    }
+
+    /**
+     * @throws ReservationNotCancellableException
+     */
+    private function assertCancellable(Reservation $reservation): void
+    {
+        if ($reservation->status === 'cancelled') {
+            throw new ReservationNotCancellableException(__('A reserva já está cancelada.'));
+        }
+
+        if ($reservation->status === 'completed') {
+            throw new ReservationNotCancellableException(__('A reserva já está concluída e não pode ser cancelada.'));
+        }
+
+        if ($reservation->rental !== null) {
+            throw new ReservationNotCancellableException(__('O equipamento já foi levantado: a reserva não pode ser cancelada.'));
+        }
+
+        if (! in_array($reservation->status, self::CANCELLABLE_STATUSES, true)) {
+            throw new ReservationNotCancellableException(__('A reserva não pode ser cancelada no estado atual.'));
+        }
+
+        $startsAt = $this->startsAt($reservation);
+        $hours = (int) config('reservas.cancellation_min_hours', 48);
+
+        if ($startsAt !== null && now()->addHours($hours)->greaterThan($startsAt)) {
+            throw new ReservationNotCancellableException(
+                __('Só é possível cancelar até :hours horas antes do início da reserva.', ['hours' => $hours])
+            );
+        }
+    }
+
+    /** Início da reserva: o primeiro dia dos itens (00:00) ou a hora de levantamento, o que vier antes. */
+    private function startsAt(Reservation $reservation): ?Carbon
+    {
+        $candidates = $reservation->items
+            ->map(fn ($item) => $item->start_date?->copy()->startOfDay())
+            ->filter();
+
+        if ($reservation->pickup_datetime !== null) {
+            $candidates->push($reservation->pickup_datetime);
+        }
+
+        return $candidates->sort()->first();
+    }
+
+    /** Pesquisa pelo número da encomenda (418, 0418, #0418) ou pelo nome de um equipamento. */
+    private function applySearch(Builder $query, string $term): void
+    {
+        $equipmentIds = $this->equipment->idsMatchingName($term);
+        $number = ltrim($term, '#');
+        $isNumber = $number !== '' && ctype_digit($number);
+
+        if (! $isNumber && $equipmentIds === []) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $query->where(function (Builder $q) use ($isNumber, $number, $equipmentIds) {
+            if ($isNumber) {
+                $q->orWhere('id', (int) $number);
+            }
+            if ($equipmentIds !== []) {
+                $q->orWhereHas('items', fn (Builder $items) => $items->whereIn('equipment_id', $equipmentIds));
+            }
+        });
+    }
+
+    /**
+     * Junta o nome de cada equipamento aos itens (atributo `equipment_name`, só de leitura).
+     *
+     * @param  Collection<int, Reservation>  $reservations
+     * @return Collection<int, Reservation>
+     */
+    private function withEquipmentNames(Collection $reservations): Collection
+    {
+        $ids = $reservations->flatMap(fn (Reservation $r) => $r->items->pluck('equipment_id'))->all();
+        $names = $this->equipment->namesByIds($ids);
+
+        foreach ($reservations as $reservation) {
+            foreach ($reservation->items as $item) {
+                $item->setAttribute('equipment_name', $names[$item->equipment_id] ?? null);
+            }
+        }
+
+        return $reservations;
+    }
+}
