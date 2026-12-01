@@ -7,7 +7,7 @@ import api, { errorMessage } from '@/lib/api';
 import { paddedDate, periodLabel } from '@/lib/dates';
 import { euroCents } from '@/lib/money';
 import { Head, router } from '@inertiajs/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 /**
  * Histórico de reservas (ecrã 7, Figma 9:454) com o modal Cancelar reserva (ecrã 17, Figma 44:1342).
@@ -40,21 +40,18 @@ function Stat({ label, value }) {
 export default function Historico({ reservations = [], stats }) {
     const [tab, setTab] = useState('all');
     const [search, setSearch] = useState('');
-    const [list, setList] = useState(reservations);
     const [cancelling, setCancelling] = useState(null);
     const [cancelProcessing, setCancelProcessing] = useState(false);
     const [cancelError, setCancelError] = useState(null);
 
-    // Depois de um cancelamento, o router.reload traz a lista nova do servidor.
-    useEffect(() => setList(reservations), [reservations]);
-
+    // A lista vem sempre das props: depois de um cancelamento, o router.reload traz a nova do servidor.
     const visible = useMemo(() => {
         const term = search.trim().toLowerCase();
 
-        return list
+        return reservations
             .filter(matchesTab[tab])
             .filter((r) => !term || `${r.number} ${r.items.map((i) => i.name).join(' ')}`.toLowerCase().includes(term));
-    }, [list, tab, search]);
+    }, [reservations, tab, search]);
 
     const openCancel = (reservation) => {
         setCancelError(null);
@@ -73,7 +70,6 @@ export default function Historico({ reservations = [], stats }) {
 
         try {
             await api.post(`/reservas/${id}/cancelar`, { reason, comment: comment.trim() || null });
-            setList((l) => l.map((r) => (r.id === id ? { ...r, status: 'cancelled' } : r)));
             setCancelling(null);
             router.reload({ only: ['reservations', 'stats'] });
         } catch (error) {

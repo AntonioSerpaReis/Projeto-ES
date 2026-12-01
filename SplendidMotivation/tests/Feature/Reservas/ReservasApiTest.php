@@ -70,7 +70,8 @@ class ReservasApiTest extends TestCase
 
         $response->assertJsonPath('metrics.total_reservations', 3)
             ->assertJsonPath('metrics.active_or_scheduled', 1)
-            ->assertJsonPath('metrics.total_invested', 1300.0)
+            // o JSON escreve 1300.0 como 1300: compara-se o valor, não o tipo
+            ->assertJsonPath('metrics.total_invested', fn ($value) => (float) $value === 1300.0)
             ->assertJsonCount(3, 'reservations')
             ->assertJsonStructure(['metrics', 'reservations' => [array_merge(self::RESERVATION_FIELDS, ['items' => [self::ITEM_FIELDS]])]]);
 
