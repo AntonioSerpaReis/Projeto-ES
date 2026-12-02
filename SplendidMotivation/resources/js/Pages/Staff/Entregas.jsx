@@ -101,11 +101,15 @@ export default function Entregas({ date, stats, stops, route: routeInfo, upcomin
     }
 
     useEffect(() => {
-        if (selectedIds.length >= 2) {
-            calcularRota(selectedIds);
-        } else {
-            setRouteData(null);
-        }
+        const timer = window.setTimeout(() => {
+            if (selectedIds.length >= 2) {
+                void calcularRota(selectedIds);
+            } else {
+                setRouteData(null);
+            }
+        }, 0);
+
+        return () => window.clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedIds.join(',')]);
 

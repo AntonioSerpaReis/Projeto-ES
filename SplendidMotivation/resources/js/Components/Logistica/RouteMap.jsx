@@ -161,7 +161,7 @@ export default function RouteMap({
                 map.invalidateSize();
             }, 0);
         } catch {
-            setMapFailed(true);
+            queueMicrotask(() => setMapFailed(true));
         }
     }, [useRealMap, stops, polyline]);
 
