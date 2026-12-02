@@ -47,4 +47,13 @@ return [
         'management_client_secret' => env('AUTH0_MANAGEMENT_CLIENT_SECRET'),
     ],
 
+    'openrouteservice' => [
+        'key' => env('OPENROUTESERVICE_API_KEY'),
+        'base_url' => env('OPENROUTESERVICE_BASE_URL', 'https://api.openrouteservice.org'),
+    ],
+
+    'geocoding' => [
+        'base_url' => env('GEOCODING_BASE_URL', 'https://nominatim.openstreetmap.org'),
+        'user_agent' => env('GEOCODING_USER_AGENT', 'SplendidMotivation/1.0'),
+    ],
 ];
