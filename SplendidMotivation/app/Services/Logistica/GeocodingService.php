@@ -20,7 +20,7 @@ class GeocodingService
             throw new RuntimeException('A morada fornecida para geocoding está vazia.');
         }
 
-        $cacheKey = 'logistics:geocode:' . sha1($normalized);
+        $cacheKey = 'logistics:geocode:'.sha1($normalized);
 
         return Cache::remember($cacheKey, now()->addDays(30), function () use ($address) {
             $baseUrl = rtrim((string) config('services.geocoding.base_url'), '/');
