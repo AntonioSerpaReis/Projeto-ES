@@ -3,9 +3,11 @@
 namespace App\Providers;
 
 use App\Contracts\Auth0Management;
+use App\Contracts\LlmClient;
 use App\Contracts\PaymentGateway;
 use App\Integrations\Auth0Management\Auth0ManagementClient;
 use App\Integrations\Eupago\EupagoPaymentGateway;
+use App\Integrations\Llm\GeminiLlmClient;
 use App\Integrations\Payments\PaymentGatewayRouter;
 use App\Integrations\Stripe\StripePaymentGateway;
 use Illuminate\Support\Facades\Vite;
@@ -41,6 +43,16 @@ class AppServiceProvider extends ServiceProvider
             timeout: (int) config('pagamentos.eupago.timeout'),
         ));
         $this->app->bind(PaymentGateway::class, PaymentGatewayRouter::class);
+
+        // Assistente de orçamento: LLM só no servidor (config/llm.php).
+        $this->app->bind(LlmClient::class, fn () => new GeminiLlmClient(
+            config('llm.gemini.api_key'),
+            (string) config('llm.model'),
+            config('llm.fallback_model') ?: null,
+            (string) config('llm.gemini.base_url'),
+            (int) config('llm.timeout'),
+            (string) config('llm.thinking_level'),
+        ));
 
         // Os webhooks do Stripe entram só por /api/v1/pagamentos/webhooks/stripe, com a assinatura sempre
         // verificada. A rota /stripe/webhook do Cashier aceita pedidos sem assinatura quando falta o segredo.

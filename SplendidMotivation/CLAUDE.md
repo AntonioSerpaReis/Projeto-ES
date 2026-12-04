@@ -28,7 +28,7 @@ Se o código e um contrato divergirem, pergunta antes de mudar o contrato. Se mu
 | Pagamentos | Stripe através do Laravel Cashier (test mode); Eupago depois, atrás da mesma interface |
 | Email | Mailpit em local, Amazon SES em produção |
 | Mapas | Leaflet + OpenStreetMap, Nominatim (geocoding), OpenRouteService (rotas) |
-| IA | LLM via `app/Integrations/Llm` (chave só no servidor) |
+| IA | Google Gemini (API REST, sem SDK) atrás de `App\Contracts\LlmClient`, em `app/Integrations/Llm` (chave só no servidor; modelo em `LLM_MODEL`) |
 | Testes | PHPUnit (backend), Vitest + Testing Library (componentes React), Playwright (E2E e comparação visual) |
 | Desenvolvimento | Docker Compose próprio (`docker-compose.yml` + `infra/docker/`) — não usamos Sail |
 | Deploy | Imagem Docker + Kubernetes (Kustomize em `k8s/`) |
@@ -288,7 +288,7 @@ Quando terminares qualquer alteração, testa antes de responder. Não digas que
 - [ ] **Fase 5 — Pagamentos:** Cashier/Stripe, caução, webhooks, faturas PDF.
 - [ ] **Fase 6 — Eventos e notificações:** RabbitMQ, Alertar Utilizador, Reverb, email.
 - [ ] **Fase 7 — Logística (Staff):** entregas, mapa e rotas, levantamentos, devoluções, avarias, acerto.
-- [ ] **Fase 8 — Assistente de IA no Pedir Orçamento.**
+- [x] **Fase 8 — Assistente de IA no Pedir Orçamento.** *Concluída a 2026-12-04 (branch `feat/8-orcamento-ia`): API `orcamentoia` (conversa + adicionar ao carrinho) com Gemini por function calling sobre o catálogo; o servidor valida stock e orçamento e calcula os preços; dados pessoais apagados antes de ir para o LLM; modelo de reserva quando o principal está sobrecarregado. Página Assistente de Orçamento com dados reais. A conversa é por REST (o WebSocket do diagrama fica para a Fase 6).*
 - [ ] **Fase 9 — Dashboard e relatórios do Admin, Gerir Utilizadores.**
 - [ ] **Fase 10 — Testes E2E, acessibilidade, desempenho, deploy final.**
 
