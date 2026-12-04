@@ -38,6 +38,8 @@
     "dependencies": {
         "@fullcalendar/react": "^7.1.4",
         "@inertiajs/react": "^2.3.29",
+        "@stripe/react-stripe-js": "^8.0.0",
+        "@stripe/stripe-js": "^10.5.0",
         "react-phone-number-input": "^3.4.18",
         "temporal-polyfill": "^1.0.8"
     }
