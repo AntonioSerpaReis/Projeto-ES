@@ -428,6 +428,86 @@ paths:
         '404':
           description: Reserva não encontrada.
 
+  /pagamentos/webhooks/stripe:
+    post:
+      summary: Webhook do Stripe
+      description: >
+        Chamado pelo Stripe (não pelo site). Sem sessão nem token: a autenticação é a assinatura
+        `Stripe-Signature`, validada com `STRIPE_WEBHOOK_SECRET` (tolerância de 5 min).
+        Trata `payment_intent.succeeded` (aluguer pago), `payment_intent.amount_capturable_updated`
+        (caução cativada), `payment_intent.payment_failed` e `payment_intent.canceled`; os outros eventos são ignorados.
+        Idempotente: o mesmo evento só é aplicado uma vez. Quando o aluguer e a caução estão concluídos,
+        emite a fatura e publica `payment.confirmed`.
+      security: []
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+          example: "t=1764876000,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56ff536d0ce8e108d8bd"
+      requestBody:
+        required: true
+        description: Evento do Stripe (objeto `event`), tal como enviado pelo Stripe.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Evento recebido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookReceived'
+        '400':
+          description: Assinatura em falta, inválida ou antiga.
+        '429':
+          description: Demasiados pedidos (limite de 120 por minuto).
+        '503':
+          description: Webhook não configurado (falta o segredo no servidor); o Stripe volta a tentar.
+
+  /pagamentos/webhooks/eupago:
+    post:
+      summary: Webhook da Eupago (MB WAY e Multibanco)
+      description: >
+        Chamado pela Eupago (Webhooks 2.0), não pelo site. Sem sessão nem token: a autenticação é a assinatura
+        HMAC-SHA256 em `X-Signature`, calculada com `EUPAGO_WEBHOOK_SECRET`. Se o canal tiver cifra ativa, o corpo vem
+        cifrado em `data` e o vetor de inicialização em `X-Initialization-Vector`.
+        Um pagamento pago com valor inferior ao esperado não confirma a reserva. Idempotente.
+      security: []
+      parameters:
+        - name: X-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Initialization-Vector
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        description: Notificação da Eupago, tal como enviada pela Eupago.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Notificação recebida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookReceived'
+        '400':
+          description: Assinatura em falta ou inválida.
+        '429':
+          description: Demasiados pedidos (limite de 120 por minuto).
+        '503':
+          description: Webhook não configurado (falta o segredo no servidor); a Eupago volta a tentar.
+
 components:
   securitySchemes:
     BearerAuth:
@@ -436,6 +516,16 @@ components:
       bearerFormat: JWT
 
   schemas:
+    WebhookReceived:
+      type: object
+      properties:
+        received:
+          type: boolean
+          example: true
+        duplicate:
+          type: boolean
+          description: true se o evento já tinha sido processado (não volta a ser aplicado)
+          example: false
     FinancialSummary:
       type: object
       properties:

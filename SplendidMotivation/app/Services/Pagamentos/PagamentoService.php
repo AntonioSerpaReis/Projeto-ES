@@ -25,8 +25,9 @@ use Illuminate\Support\Facades\Log;
  * Pagamento do aluguer e da caução (pagamentosopenapi_1.yaml: POST /checkout/pagamento e
  * GET /checkout/sucesso/{id}) e confirmação pelos webhooks dos gateways.
  *
- * Lê e escreve só `payments`, `bills` e `payment_webhook_events`. A reserva é confirmada pela
- * Reservas API ao receber `payment.confirmed` (Listeners/Reservas/ConfirmReservationOnPayment).
+ * Lê e escreve só `payments`, `bills` e `payment_webhook_events`. Tudo o que é da reserva (bloqueio,
+ * estado, valores) pede-se à Reservas API (CheckoutService/ReservaService); a reserva é confirmada por
+ * ela ao receber `payment.confirmed` (Listeners/Reservas/ConfirmReservationOnPayment).
  *
  * Fluxo: (1) numa transação, bloqueia a reserva, valida e regista os pagamentos `pending`;
  * (2) fala com o gateway fora da transação; (3) grava o resultado. Um segundo pedido em paralelo
@@ -37,6 +38,7 @@ class PagamentoService
     public function __construct(
         private readonly PaymentGateway $gateway,
         private readonly CheckoutService $checkout,
+        private readonly ReservaService $reservas,
         private readonly FaturaService $faturas,
         private readonly PagamentoQueryService $queries,
     ) {}
@@ -57,17 +59,18 @@ class PagamentoService
 
         // (1) Regista as tentativas de pagamento (aluguer + caução) como `pending`.
         $rows = DB::transaction(function () use ($reservation, $method) {
-            /** @var Reservation $locked */
-            $locked = Reservation::query()->with('items')->lockForUpdate()->findOrFail($reservation->id);
+            // A Reservas API bloqueia a reserva até ao fim da transação e diz o estado e os valores.
+            $snapshot = $this->checkout->lockForPayment($reservation->id)
+                ?? throw new PaymentNotAllowedException(__('Reserva não encontrada.'));
 
-            $this->assertPayable($locked);
+            $this->assertPayable($reservation->id, $snapshot['status'], $snapshot['expired']);
 
-            $summary = $this->checkout->financialSummaryFor($locked);
+            $summary = $snapshot['summary'];
             $deposit = $summary['deposit_amount'];
-            $rows = collect([$this->newPayment($locked->id, 'payment', round($summary['total_amount'] - $deposit, 2), $method)]);
+            $rows = collect([$this->newPayment($reservation->id, 'payment', round($summary['total_amount'] - $deposit, 2), $method)]);
 
             if ($deposit > 0) {
-                $rows->push($this->newPayment($locked->id, 'deposit', $deposit, $method));
+                $rows->push($this->newPayment($reservation->id, 'deposit', $deposit, $method));
             }
 
             return $rows;
@@ -142,7 +145,7 @@ class PagamentoService
         try {
             return DB::transaction(function () use ($notification) {
                 $reservationExists = $notification->reservationId !== null
-                    && Reservation::query()->whereKey($notification->reservationId)->exists();
+                    && $this->reservas->exists($notification->reservationId);
 
                 PaymentWebhookEvent::query()->create([
                     'provider' => $notification->provider,
@@ -299,9 +302,7 @@ class PagamentoService
      */
     private function finalize(int $reservationId, string $method, Collection $rows): void
     {
-        $reservation = Reservation::query()->with('items')->findOrFail($reservationId);
-
-        $this->faturas->issueForReservation($reservationId, $this->checkout->financialSummaryFor($reservation));
+        $this->faturas->issueForReservation($reservationId, $this->checkout->financialSummaryForId($reservationId));
 
         PaymentConfirmed::dispatch(
             $reservationId,
@@ -314,22 +315,22 @@ class PagamentoService
     /**
      * @throws PaymentNotAllowedException
      */
-    private function assertPayable(Reservation $reservation): void
+    private function assertPayable(int $reservationId, string $status, bool $expired): void
     {
-        if ($reservation->status === 'cancelled') {
+        if ($status === 'cancelled') {
             throw new PaymentNotAllowedException(__('Esta reserva foi cancelada.'));
         }
 
-        if ($reservation->status !== 'pending') {
+        if ($status !== 'pending') {
             throw new PaymentNotAllowedException(__('Esta reserva já está paga.'));
         }
 
-        if ($reservation->expires_at !== null && $reservation->expires_at->isPast()) {
+        if ($expired) {
             throw new PaymentNotAllowedException(__('O tempo para pagar esta reserva expirou. Faça o checkout de novo.'));
         }
 
         $previous = Payment::query()
-            ->where('reservations_id', $reservation->id)
+            ->where('reservations_id', $reservationId)
             ->whereIn('type', ['payment', 'deposit'])
             ->whereIn('status', ['pending', 'completed'])
             ->get();

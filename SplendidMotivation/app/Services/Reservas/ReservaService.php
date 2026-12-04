@@ -87,6 +87,11 @@ class ReservaService
         return $reservation === null ? null : $this->withEquipmentNames(collect([$reservation]))->first();
     }
 
+    public function exists(int $id): bool
+    {
+        return Reservation::query()->whereKey($id)->exists();
+    }
+
     /**
      * Cancela a reserva (`status = cancelled`). O stock fica livre de imediato: as reservas canceladas
      * deixam de contar no ReservedStockQueryService. Publica `reservation.cancelled` depois do commit.
