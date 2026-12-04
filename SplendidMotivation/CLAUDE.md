@@ -58,6 +58,7 @@ Regras:
 | `app` | Esta app Laravel (PHP 8.4, `infra/docker/php/Dockerfile`), código por bind mount de `.`, `vendor/` num volume | 8000 |
 | `vite` | Node 22 a correr `npm run dev` desta mesma pasta (Inertia + React), `node_modules/` num volume, polling ativo | 5173 |
 | `queue` | Mesma imagem da `app`, corre `php artisan queue:work` (e mais tarde o consumidor do RabbitMQ) | — |
+| `scheduler` | Mesma imagem da `app`, corre `php artisan schedule:work` (tarefas de `routes/console.php`, ex.: libertar reservas `pending` expiradas) | — |
 | `mysql` | MySQL 8.4, uma base `splendid` | 3307 no host (3306 no Docker); testes em `splendid_testing` |
 | `rabbitmq` | RabbitMQ 4 com painel, vhost `splendid`, exchange `splendid.events` | 5672 / 15672 |
 | `mailpit` | Caixa de email falsa | 1025 / 8025 |

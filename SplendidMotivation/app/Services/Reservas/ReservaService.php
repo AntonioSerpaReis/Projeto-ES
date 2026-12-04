@@ -3,6 +3,7 @@
 namespace App\Services\Reservas;
 
 use App\Events\Reservas\ReservationCancelled;
+use App\Events\Reservas\ReservationExpired;
 use App\Exceptions\Reservas\ReservationNotCancellableException;
 use App\Models\Reservation;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Services\Equipamentos\EquipmentLookupService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Reservas do cliente (reservasopenapi_1.yaml): listagem com métricas, detalhe, cancelamento e
@@ -107,6 +109,48 @@ class ReservaService
         ReservationCancelled::dispatch($locked, $reason, $comment);
 
         return $locked;
+    }
+
+    /**
+     * Cancela as reservas `pending` cujo bloqueio do checkout expirou há mais de
+     * `reservas.expiry_grace_minutes` (margem para um MB WAY ou 3-D Secure ainda em curso).
+     * O stock já estava livre desde `expires_at`; aqui só se acerta o estado e se publica
+     * `reservation.expired`. Um pagamento que chegue depois é reembolsado (CheckoutService::confirmAfterPayment).
+     *
+     * @return int número de reservas canceladas
+     */
+    public function expirePending(): int
+    {
+        $cutoff = now()->subMinutes((int) config('reservas.expiry_grace_minutes'));
+        $expired = 0;
+
+        Reservation::query()
+            ->where('status', 'pending')
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '<', $cutoff)
+            ->orderBy('id')
+            ->pluck('id')
+            ->each(function (int $id) use ($cutoff, &$expired) {
+                DB::transaction(function () use ($id, $cutoff, &$expired) {
+                    /** @var Reservation|null $locked */
+                    $locked = Reservation::query()->lockForUpdate()->find($id);
+
+                    // Pode ter sido paga ou prolongada (Multibanco) entretanto.
+                    if ($locked === null || $locked->status !== 'pending'
+                        || $locked->expires_at === null || $locked->expires_at->gte($cutoff)) {
+                        return;
+                    }
+
+                    $locked->status = 'cancelled';
+                    $locked->expires_at = null;
+                    $locked->save();
+
+                    ReservationExpired::dispatch($locked);
+                    $expired++;
+                });
+            });
+
+        return $expired;
     }
 
     /**

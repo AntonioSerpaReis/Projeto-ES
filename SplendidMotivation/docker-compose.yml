@@ -40,6 +40,16 @@ services:
       app:
         condition: service_healthy
 
+  # Tarefas agendadas (routes/console.php): ex. libertar reservas pending expiradas.
+  scheduler:
+    <<: *php
+    command: ["php", "artisan", "schedule:work"]
+    environment:
+      SKIP_SETUP: "1"
+    depends_on:
+      app:
+        condition: service_healthy
+
   vite:
     build:
       context: ./infra/docker/node
