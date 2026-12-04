@@ -8,7 +8,7 @@ info:
     No site a conversa decorre em tempo real pelo WebSocket da Web EAPI; este endpoint REST é o contrato equivalente.
     A base de dados não tem tabela de conversas, por isso o assistente é stateless: o frontend envia o histórico da conversa
     em cada pedido. As recomendações usam apenas equipamentos reais da tabela `equipment`, e o pacote é adicionado a `cart_items`.
-  version: 1.1.0
+  version: 1.2.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -48,6 +48,15 @@ paths:
                   type: [string, "null"]
                   format: date
                   example: "2026-12-12"
+                budget:
+                  type: [number, "null"]
+                  format: double
+                  minimum: 1
+                  description: >
+                    Opcional. Orçamento máximo do cliente em euros, comparado com o custo do aluguer com IVA
+                    (`subtotal_estimated + vat_23`, sem a caução, que é devolvida). O pacote sugerido nunca o ultrapassa;
+                    se não for possível, o assistente explica o mínimo necessário e `suggested_package` vem `null`.
+                  example: 1600.00
               required:
                 - message
       responses:
@@ -70,8 +79,18 @@ paths:
           description: Não autenticado.
         '422':
           description: Erro de validação nos dados enviados.
+        '429':
+          description: Demasiadas mensagens (limite de 10 por minuto por utilizador).
         '503':
-          description: Serviço externo de IA indisponível.
+          description: Serviço externo de IA indisponível (o catálogo e o checkout continuam a funcionar).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "O assistente está indisponível neste momento. Tenta dentro de momentos ou explora o catálogo."
 
   /assistente-ia/adicionar-carrinho:
     post:
@@ -128,7 +147,8 @@ paths:
                     example: "Pacote adicionado ao carrinho com sucesso."
                   cart_total_items:
                     type: integer
-                    example: 10
+                    description: Número de linhas no carrinho depois de adicionar (igual a `total_items` de GET /carrinho).
+                    example: 5
         '401':
           description: Não autenticado.
         '422':
@@ -192,7 +212,16 @@ components:
         total_estimated:
           type: number
           format: double
+          description: Custo do aluguer com IVA (`subtotal_estimated + vat_23`), sem a caução, que é devolvida.
           example: 1555.95
+        within_budget:
+          type: [boolean, "null"]
+          description: "`true` se o custo com IVA (sem caução) cabe no `budget` enviado; `null` quando não foi indicado orçamento."
+          example: true
+        note:
+          type: [string, "null"]
+          description: Justificação curta das escolhas, mostrada por baixo da proposta.
+          example: "Para 300 pessoas ao ar livre, 4 colunas garantem cobertura uniforme. O palco de 4×3 m acomoda uma banda de 5 elementos."
 
     SuggestedItem:
       type: object
