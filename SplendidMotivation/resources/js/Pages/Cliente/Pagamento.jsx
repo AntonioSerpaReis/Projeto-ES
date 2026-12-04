@@ -63,7 +63,7 @@ function CardFields({ name, onName }) {
         <fieldset className="flex flex-col gap-4">
             <legend className="sr-only">Dados do cartão</legend>
             <StripeField label="Número do cartão">
-                <CardNumberElement options={{ ...stripeStyle, placeholder: '1234 5678 9012 3456', showIcon: true }} />
+                <CardNumberElement options={{ ...stripeStyle, placeholder: '1234 5678 9012 3456', disableLink: true }} />
             </StripeField>
             <label className="flex flex-col gap-2">
                 <span className="text-sm font-medium text-text-muted">Nome no cartão</span>

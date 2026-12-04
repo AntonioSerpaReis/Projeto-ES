@@ -28,7 +28,7 @@ export default function Carrinho({ cart, unavailable = {} }) {
         setError(null);
         try {
             await request();
-            router.reload({ only: ['cart', 'unavailable'] });
+            router.reload({ only: ['cart', 'unavailable', 'cart_count'] });
         } catch (e) {
             setError({ id, message: errorMessage(e, 'Não foi possível atualizar o carrinho.') });
         } finally {

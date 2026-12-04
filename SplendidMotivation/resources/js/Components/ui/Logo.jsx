@@ -11,7 +11,7 @@ export default function Logo({ href = null, className = '' }) {
             alt="Splendid Motivation"
             width={258}
             height={32}
-            className="h-7 w-auto sm:h-8"
+            className="h-6 w-auto min-[400px]:h-7 sm:h-8"
         />
     );
 

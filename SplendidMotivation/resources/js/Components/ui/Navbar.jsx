@@ -40,7 +40,7 @@ function NavLinks({ url, className }) {
 
 function IconLink({ href, label, count, children }) {
     return (
-        <Link href={href} aria-label={count ? `${label} (${count})` : label} className="flex items-center gap-2">
+        <Link href={href} aria-label={count ? `${label} (${count})` : label} className="flex items-center gap-1 sm:gap-2">
             {children}
             <CountBadge count={count} />
         </Link>
@@ -66,7 +66,7 @@ export default function Navbar({ cartCount = 0, notificationsCount = 0 }) {
 
                 <NavLinks url={url} className="hidden items-center gap-10 lg:flex" />
 
-                <div className="flex items-center gap-3 sm:gap-5">
+                <div className="flex items-center gap-2 sm:gap-5">
                     {user && (
                         <IconLink href={notificationsHref} label="Notificações" count={notificationsCount}>
                             <BellIcon />
@@ -94,7 +94,7 @@ export default function Navbar({ cartCount = 0, notificationsCount = 0 }) {
                     </div>
 
                     <DisclosureButton
-                        className="rounded p-2 text-text lg:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-text"
+                        className="-mr-2 rounded p-2 text-text lg:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-text"
                         aria-label="Abrir menu"
                     >
                         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
