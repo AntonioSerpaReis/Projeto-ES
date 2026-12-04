@@ -33,6 +33,12 @@ class CarrinhoService
         return $this->withPricing($items);
     }
 
+    /** Número de linhas no carrinho (badge da navbar). */
+    public function count(User $user): int
+    {
+        return CartItem::query()->where('user_id', $user->id)->count();
+    }
+
     public function find(User $user, int $id): ?CartItem
     {
         $item = CartItem::query()->where('user_id', $user->id)->find($id);

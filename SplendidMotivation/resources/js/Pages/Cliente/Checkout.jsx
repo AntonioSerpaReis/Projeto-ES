@@ -5,21 +5,39 @@ import Card from '@/Components/ui/Card';
 import { MapPinIcon, TruckIcon } from '@/Components/ui/Icons';
 import Input from '@/Components/ui/Input';
 import AppLayout from '@/Layouts/AppLayout';
+import { deliverySlots, loadCheckout, rentalPeriod, saveCheckout } from '@/lib/checkout';
 import { euroCents } from '@/lib/money';
 import { Head, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 /**
  * Checkout (ecrã 12, Figma 41:896) e opção de entrega no local (ecrã 12b, Figma 55:1733).
- * Sugestões de morada, rota e taxa são de exemplo até à Fase 7 (Nominatim + OpenRouteService);
- * se o serviço de mapas falhar, o checkout continua a funcionar sem o mapa.
+ * Os totais de cada opção vêm do servidor (`totals_by_method`). "Continuar para pagamento" guarda
+ * os dados no browser (lib/checkout.js): a reserva só é criada no passo seguinte, ao pagar.
+ *
+ * Até à Fase 7 (Nominatim + OpenRouteService) as moradas de entrega são só as sugestões abaixo,
+ * com coordenadas aproximadas, e a rota no mapa é ilustrativa; a montagem no local segue nas
+ * notas da entrega (o contrato ainda não tem preço de montagem).
  */
-const VAT = 0.23;
 const fieldClasses =
     'w-full rounded border border-border bg-surface-2 px-4 py-[13px] text-base text-text focus:border-text focus:ring-0 [color-scheme:dark]';
 const suggestions = [
-    { name: 'Parque Urbano de Ponta Delgada', place: '9500-000 Ponta Delgada, Açores' },
-    { name: 'Parque Urbano da Lagoa', place: '9560-000 Lagoa, Açores' },
+    {
+        name: 'Parque Urbano de Ponta Delgada',
+        place: '9500-000 Ponta Delgada, Açores',
+        postal_code: '9500-000',
+        city: 'Ponta Delgada',
+        latitude: 37.7412,
+        longitude: -25.6756,
+    },
+    {
+        name: 'Parque Urbano da Lagoa',
+        place: '9560-000 Lagoa, Açores',
+        postal_code: '9560-000',
+        city: 'Lagoa',
+        latitude: 37.745,
+        longitude: -25.5717,
+    },
 ];
 
 function Option({ value, checked, onChange, title, subtitle, children }) {
@@ -77,23 +95,62 @@ function RoutePreview() {
     );
 }
 
-export default function Checkout({ cart, contact, delivery_fee: deliveryFee, assembly_fee: assemblyFee }) {
-    const [fulfilment, setFulfilment] = useState('pickup');
-    const [address, setAddress] = useState('');
+export default function Checkout({ cart, totals_by_method: totalsByMethod, contact: profile, delivery_fee: deliveryFee, pickup_location: pickupLocation }) {
+    const saved = useMemo(() => loadCheckout(), []);
+    const period = rentalPeriod(cart.items);
+    const slots = useMemo(() => deliverySlots(cart.items), [cart.items]);
+
+    const [contact, setContact] = useState(() => ({
+        name: saved?.contact?.name ?? profile.name ?? '',
+        email: saved?.contact?.email ?? profile.email ?? '',
+        phone: saved?.contact?.phone ?? profile.phone ?? '',
+        nif: saved?.contact?.nif ?? profile.nif ?? '',
+    }));
+    const [fulfilment, setFulfilment] = useState(saved?.delivery_method ?? 'pickup');
+    const [pickupDate, setPickupDate] = useState(saved?.pickup?.date ?? period.start);
+    const [pickupTime, setPickupTime] = useState(saved?.pickup?.time ?? '10:00');
+    const [address, setAddress] = useState(saved?.delivery?.address ?? '');
+    const [place, setPlace] = useState(() => suggestions.find((s) => s.name === saved?.delivery?.address) ?? null);
     const [showSuggestions, setShowSuggestions] = useState(false);
-    const [assembly, setAssembly] = useState(false);
+    const [deliverySlot, setDeliverySlot] = useState(slots.delivery[0]?.value ?? '');
+    const [collectionSlot, setCollectionSlot] = useState(slots.collection[0]?.value ?? '');
+    const [assembly, setAssembly] = useState(saved?.delivery?.assembly ?? false);
     const [terms, setTerms] = useState(false);
     const [deposit, setDeposit] = useState(false);
 
-    const extra =
-        fulfilment === 'delivery'
-            ? [
-                  { label: 'Entrega e recolha', value: deliveryFee, vat: Math.round(deliveryFee * VAT * 100) / 100 },
-                  ...(assembly ? [{ label: 'Montagem no local', value: assemblyFee, vat: Math.round(assemblyFee * VAT * 100) / 100 }] : []),
-              ]
-            : [];
+    const totals = totalsByMethod[fulfilment] ?? cart.totals;
+    const setField = (field) => (e) => setContact((c) => ({ ...c, [field]: e.target.value }));
+    const contactOk = Object.values(contact).every((v) => String(v).trim() !== '');
+    const fulfilmentOk =
+        fulfilment === 'pickup' ? Boolean(pickupDate && pickupTime) : Boolean(place && deliverySlot);
+    const canContinue = terms && deposit && contactOk && fulfilmentOk;
 
-    const canContinue = terms && deposit && (fulfilment === 'pickup' || address.trim() !== '');
+    const continueToPayment = () => {
+        saveCheckout({
+            contact,
+            delivery_method: fulfilment,
+            pickup: { date: pickupDate, time: pickupTime },
+            delivery: place
+                ? {
+                      address: place.name,
+                      postal_code: place.postal_code,
+                      city: place.city,
+                      latitude: place.latitude,
+                      longitude: place.longitude,
+                      scheduled_at: deliverySlot,
+                      collection_label: slots.collection.find((s) => s.value === collectionSlot)?.label ?? null,
+                      assembly,
+                  }
+                : null,
+        });
+        router.visit(route('checkout.pagamento', { entrega: fulfilment }));
+    };
+
+    const help = !contactOk
+        ? 'Preenche os dados de contacto para continuar.'
+        : fulfilment === 'delivery' && !place
+          ? 'Escolhe a morada do evento na lista de sugestões para continuar.'
+          : `Aceita os termos e a caução${fulfilment === 'delivery' ? ' e indica a morada' : ''} para continuar.`;
 
     return (
         <AppLayout>
@@ -112,10 +169,10 @@ export default function Checkout({ cart, contact, delivery_fee: deliveryFee, ass
                     <div className="flex min-w-0 flex-1 flex-col gap-6">
                         <Card title="Dados de contacto" subtitle="Usados para enviar a confirmação e o recibo.">
                             <div className="grid gap-5 sm:grid-cols-2">
-                                <Input label="Nome completo" defaultValue={contact.name} autoComplete="name" />
-                                <Input label="Email" type="email" defaultValue={contact.email} autoComplete="email" />
-                                <Input label="Telemóvel" type="tel" defaultValue={contact.phone ?? ''} autoComplete="tel" />
-                                <Input label="NIF (para fatura)" defaultValue={contact.nif ?? ''} inputMode="numeric" />
+                                <Input label="Nome completo" value={contact.name} onChange={setField('name')} autoComplete="name" required />
+                                <Input label="Email" type="email" value={contact.email} onChange={setField('email')} autoComplete="email" required />
+                                <Input label="Telemóvel" type="tel" value={contact.phone} onChange={setField('phone')} autoComplete="tel" required />
+                                <Input label="NIF (para fatura)" value={contact.nif} onChange={setField('nif')} inputMode="numeric" required />
                             </div>
                         </Card>
 
@@ -126,14 +183,28 @@ export default function Checkout({ cart, contact, delivery_fee: deliveryFee, ass
                                     checked={fulfilment === 'pickup'}
                                     onChange={() => setFulfilment('pickup')}
                                     title="Levantar na sede"
-                                    subtitle="Rua Exemplo 12, Ponta Delgada · Seg–Sex 9h00–18h00"
+                                    subtitle={`${pickupLocation.replace(/^Armazém Principal - /, '').replace(/, \d{4}(-\d{3})? /, ', ')} · Seg–Sex 9h00–18h00`}
                                 >
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <Field label="Data de levantamento">
-                                            <input type="date" defaultValue="2026-12-12" className={fieldClasses} />
+                                            <input
+                                                type="date"
+                                                value={pickupDate ?? ''}
+                                                max={period.start ?? undefined}
+                                                onChange={(e) => setPickupDate(e.target.value)}
+                                                className={fieldClasses}
+                                            />
                                         </Field>
                                         <Field label="Hora de levantamento">
-                                            <input type="time" defaultValue="10:00" min="09:00" max="18:00" step="1800" className={fieldClasses} />
+                                            <input
+                                                type="time"
+                                                value={pickupTime}
+                                                min="09:00"
+                                                max="18:00"
+                                                step="1800"
+                                                onChange={(e) => setPickupTime(e.target.value)}
+                                                className={fieldClasses}
+                                            />
                                         </Field>
                                     </div>
                                 </Option>
@@ -156,6 +227,7 @@ export default function Checkout({ cart, contact, delivery_fee: deliveryFee, ass
                                                 value={address}
                                                 onChange={(e) => {
                                                     setAddress(e.target.value);
+                                                    setPlace(null);
                                                     setShowSuggestions(e.target.value.length > 2);
                                                 }}
                                                 placeholder="Pesquisar morada ou local"
@@ -171,6 +243,7 @@ export default function Checkout({ cart, contact, delivery_fee: deliveryFee, ass
                                                             type="button"
                                                             onClick={() => {
                                                                 setAddress(s.name);
+                                                                setPlace(s);
                                                                 setShowSuggestions(false);
                                                             }}
                                                             className={`flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2 ${i === 0 ? 'bg-surface-2' : 'bg-bg'}`}
@@ -189,25 +262,29 @@ export default function Checkout({ cart, contact, delivery_fee: deliveryFee, ass
                                     </div>
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <Field label="Entrega">
-                                            <select className={fieldClasses} defaultValue="12-09">
-                                                <option value="12-09">12 dez 2026 · 09:00–11:00</option>
-                                                <option value="12-11">12 dez 2026 · 11:00–13:00</option>
-                                                <option value="11-16">11 dez 2026 · 16:00–18:00</option>
+                                            <select className={fieldClasses} value={deliverySlot} onChange={(e) => setDeliverySlot(e.target.value)}>
+                                                {slots.delivery.map((s) => (
+                                                    <option key={s.value} value={s.value}>
+                                                        {s.label}
+                                                    </option>
+                                                ))}
                                             </select>
                                         </Field>
                                         <Field label="Recolha">
-                                            <select className={fieldClasses} defaultValue="13-10">
-                                                <option value="13-10">13 dez 2026 · 10:00–12:00</option>
-                                                <option value="15-10">15 dez 2026 · 10:00–12:00</option>
-                                                <option value="15-14">15 dez 2026 · 14:00–16:00</option>
+                                            <select className={fieldClasses} value={collectionSlot} onChange={(e) => setCollectionSlot(e.target.value)}>
+                                                {slots.collection.map((s) => (
+                                                    <option key={s.value} value={s.value}>
+                                                        {s.label}
+                                                    </option>
+                                                ))}
                                             </select>
                                         </Field>
                                     </div>
-                                    {address && <RoutePreview />}
+                                    {place && <RoutePreview />}
                                     <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs+">
                                         <span className="flex items-center gap-2 text-text-muted">
                                             <TruckIcon className="size-4" />
-                                            {address ? '6,2 km desde a sede · ~14 min' : 'Indica a morada para calcular a distância'}
+                                            {place ? `${place.city} · distância calculada na confirmação da entrega` : 'Indica a morada para calcular a distância'}
                                         </span>
                                         <span className="font-semibold text-text">Taxa de entrega e recolha: {euroCents(deliveryFee)}</span>
                                     </p>
@@ -218,7 +295,7 @@ export default function Checkout({ cart, contact, delivery_fee: deliveryFee, ass
                                             onChange={(e) => setAssembly(e.target.checked)}
                                             className="size-[18px] rounded-[4px] border-border bg-surface-2 text-primary focus:ring-text focus:ring-offset-bg"
                                         />
-                                        <span className="text-sm text-text-muted">Preciso de montagem no local (+{euroCents(assemblyFee)})</span>
+                                        <span className="text-sm text-text-muted">Preciso de montagem no local (orçamentada à parte)</span>
                                     </label>
                                 </Option>
                             </div>
@@ -243,7 +320,7 @@ export default function Checkout({ cart, contact, delivery_fee: deliveryFee, ass
                                         className="size-[18px] rounded-[4px] border-border bg-surface-2 text-primary focus:ring-text focus:ring-offset-bg"
                                     />
                                     <span className="text-sm+ text-text">
-                                        Autorizo a retenção da caução de {euroCents(cart.totals.deposit)} (reembolsável após a devolução)
+                                        Autorizo a retenção da caução de {euroCents(totals.deposit)} (reembolsável após a devolução)
                                     </span>
                                 </label>
                             </div>
@@ -251,18 +328,18 @@ export default function Checkout({ cart, contact, delivery_fee: deliveryFee, ass
                     </div>
 
                     <div className="lg:w-[420px] lg:shrink-0">
-                        <OrderSummary items={cart.items} totals={cart.totals} extra={extra}>
+                        <OrderSummary items={cart.items} totals={totals}>
                             <Button
                                 className="w-full"
                                 disabled={!canContinue}
-                                onClick={() => router.visit(route('checkout.pagamento'))}
+                                onClick={continueToPayment}
                                 aria-describedby={canContinue ? undefined : 'checkout-ajuda'}
                             >
                                 Continuar para pagamento
                             </Button>
                             {!canContinue && (
                                 <p id="checkout-ajuda" className="text-xs+ text-text-muted">
-                                    Aceita os termos e a caução{fulfilment === 'delivery' ? ' e indica a morada' : ''} para continuar.
+                                    {help}
                                 </p>
                             )}
                             <Button variant="outline" href={route('carrinho')} className="w-full">

@@ -15,17 +15,25 @@ class ClientePagesTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** Páginas que abrem sem dados (o checkout, o pagamento e a fatura testam-se em CheckoutPagesTest). */
     public static function pages(): array
     {
         return [
             'carrinho' => ['/carrinho', 'Cliente/Carrinho', 'cart.items'],
-            'checkout' => ['/checkout', 'Cliente/Checkout', 'cart.items'],
-            'pagamento' => ['/checkout/pagamento', 'Cliente/Pagamento', 'cart.totals'],
-            'confirmado' => ['/checkout/confirmado', 'Cliente/PedidoConfirmado', 'order'],
             'historico' => ['/reservas', 'Cliente/Historico', 'reservations'],
-            'fatura' => ['/reservas/418/fatura', 'Cliente/Fatura', 'order.items'],
             'notificacoes' => ['/notificacoes', 'Cliente/Notificacoes', 'notifications'],
             'orcamento' => ['/orcamento', 'Cliente/Orcamento', 'proposal'],
+        ];
+    }
+
+    /** Todas as páginas do cliente, para as regras de acesso. */
+    public static function protectedPages(): array
+    {
+        return array_map(fn (array $page) => [$page[0]], self::pages()) + [
+            'checkout' => ['/checkout'],
+            'pagamento' => ['/checkout/pagamento'],
+            'confirmado' => ['/checkout/confirmado'],
+            'fatura' => ['/reservas/418/fatura'],
         ];
     }
 
@@ -38,32 +46,16 @@ class ClientePagesTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->component($component)->has($prop));
     }
 
-    #[DataProvider('pages')]
+    #[DataProvider('protectedPages')]
     public function test_guest_is_redirected_to_login(string $url): void
     {
         $this->get($url)->assertRedirect(route('login'));
     }
 
-    #[DataProvider('pages')]
+    #[DataProvider('protectedPages')]
     public function test_staff_and_admin_get_403(string $url): void
     {
         $this->actingAs(User::factory()->staff()->create())->get($url)->assertForbidden();
         $this->actingAs(User::factory()->admin()->create())->get($url)->assertForbidden();
-    }
-
-    public function test_cart_totals_are_calculated_on_the_server(): void
-    {
-        $this->actingAs(User::factory()->create())
-            ->get('/carrinho')
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('cart.items.0.subtotal', 720) // €120 × 3 dias × 2 un.
-                ->where('cart.totals.subtotal', 1905)
-                ->where('cart.totals.vat', 438.15)
-                ->where('cart.totals.total', 2643.15));
-    }
-
-    public function test_unknown_invoice_is_404(): void
-    {
-        $this->actingAs(User::factory()->create())->get('/reservas/9999/fatura')->assertNotFound();
     }
 }

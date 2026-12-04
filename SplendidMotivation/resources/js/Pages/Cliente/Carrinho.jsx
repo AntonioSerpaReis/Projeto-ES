@@ -3,35 +3,41 @@ import Button from '@/Components/ui/Button';
 import { ArrowLeftIcon } from '@/Components/ui/Icons';
 import Stepper from '@/Components/ui/Stepper';
 import AppLayout from '@/Layouts/AppLayout';
+import api, { errorMessage } from '@/lib/api';
 import { shortDate } from '@/lib/dates';
+import { summary } from '@/lib/equipment';
 import { euro } from '@/lib/money';
-import { Head, Link } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { Head, Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 
 /**
  * Carrinho (ecrã 5, Figma 4:466).
- * Quantidades e remoção em estado local; na Fase 4 passam pela API do carrinho e o total
- * volta a ser calculado no servidor (daily_rate × dias × quantidade).
+ * Os itens e os totais vêm do servidor (daily_rate × dias × quantidade). Alterar a quantidade e
+ * remover passam pela API do carrinho (/api/v1/carrinho), que volta a verificar o stock; depois
+ * a página pede de novo os props `cart` e `unavailable`.
  */
-const VAT = 0.23;
-
-function recompute(items) {
-    const subtotal = items.reduce((s, i) => s + i.daily_rate * i.days * i.quantity, 0);
-    const deposit = items.reduce((s, i) => s + i.depositPerUnit * i.quantity, 0);
-    const vat = Math.round(subtotal * VAT * 100) / 100;
-
-    return { subtotal, deposit, vat, total: subtotal + deposit + vat };
-}
-
-export default function Carrinho({ cart }) {
-    const [items, setItems] = useState(() =>
-        cart.items.map((i) => ({ ...i, depositPerUnit: i.quantity ? i.deposit / i.quantity : 0 })),
-    );
-    const totals = useMemo(() => recompute(items), [items]);
+export default function Carrinho({ cart, unavailable = {} }) {
+    const { items, totals } = cart;
+    const [busy, setBusy] = useState(null);
+    const [error, setError] = useState(null);
     const units = items.length;
+    const blocked = Object.keys(unavailable).length > 0;
 
-    const setQuantity = (id, quantity) => setItems((list) => list.map((i) => (i.id === id ? { ...i, quantity } : i)));
-    const remove = (id) => setItems((list) => list.filter((i) => i.id !== id));
+    const change = async (id, request) => {
+        setBusy(id);
+        setError(null);
+        try {
+            await request();
+            router.reload({ only: ['cart', 'unavailable', 'cart_count'] });
+        } catch (e) {
+            setError({ id, message: errorMessage(e, 'Não foi possível atualizar o carrinho.') });
+        } finally {
+            setBusy(null);
+        }
+    };
+
+    const setQuantity = (id, quantity) => change(id, () => api.patch(`/carrinho/${id}`, { quantity }));
+    const remove = (id) => change(id, () => api.delete(`/carrinho/${id}`));
 
     return (
         <AppLayout>
@@ -56,7 +62,7 @@ export default function Carrinho({ cart }) {
                         <div className="flex min-w-0 flex-1 flex-col gap-4">
                             <ul className="flex flex-col gap-4">
                                 {items.map((item) => {
-                                    const lineTotal = item.daily_rate * item.days * item.quantity;
+                                    const message = error?.id === item.id ? error.message : unavailable[item.id];
 
                                     return (
                                         <li
@@ -64,36 +70,55 @@ export default function Carrinho({ cart }) {
                                             className="flex flex-col gap-5 rounded-frame border border-border bg-surface p-6 sm:flex-row sm:items-center"
                                         >
                                             <div className="flex flex-1 items-center gap-6">
-                                                <div className="flex size-[100px] shrink-0 items-center justify-center rounded-card bg-gradient-to-r from-[#333] to-[#0a0a0a] text-xs+ text-text-muted">
-                                                    Foto
-                                                </div>
+                                                {item.image_url ? (
+                                                    <img
+                                                        src={item.image_url}
+                                                        alt={item.name}
+                                                        className="size-[100px] shrink-0 rounded-card object-cover"
+                                                    />
+                                                ) : (
+                                                    <div className="flex size-[100px] shrink-0 items-center justify-center rounded-card bg-gradient-to-r from-[#333] to-[#0a0a0a] text-xs+ text-text-muted">
+                                                        Foto
+                                                    </div>
+                                                )}
                                                 <div className="flex min-w-0 flex-col items-start gap-1.5">
-                                                    <Link href={route('catalogo.show', item.slug)} className="text-lg font-semibold text-text hover:underline">
-                                                        {item.name}
-                                                    </Link>
-                                                    <p className="text-sm+ text-text-muted">{item.summary}</p>
+                                                    {item.slug ? (
+                                                        <Link href={route('catalogo.show', item.slug)} className="text-lg font-semibold text-text hover:underline">
+                                                            {item.name}
+                                                        </Link>
+                                                    ) : (
+                                                        <span className="text-lg font-semibold text-text">{item.name}</span>
+                                                    )}
+                                                    <p className="text-sm+ text-text-muted">{summary(item)}</p>
                                                     <span className="rounded border border-border px-2.5 py-1 text-xs+ font-medium text-text">
                                                         {shortDate(item.start_date).replace(/ \d{4}$/, '')} – {shortDate(item.end_date)} ·{' '}
                                                         {item.days} {item.days === 1 ? 'dia' : 'dias'}
                                                     </span>
+                                                    {message && (
+                                                        <p role="alert" className="text-xs+ text-red-400">
+                                                            {message}
+                                                        </p>
+                                                    )}
                                                 </div>
                                             </div>
                                             <div className="flex items-center justify-between gap-6 sm:contents">
                                                 <Stepper
+                                                    disabled={busy !== null}
                                                     value={item.quantity}
                                                     onChange={(q) => setQuantity(item.id, q)}
                                                     label={`Quantidade de ${item.name}`}
                                                 />
                                                 <div className="flex flex-col items-end gap-1 sm:w-[170px]">
-                                                    <span className="text-[22px] font-bold text-text">{euro(lineTotal)}</span>
+                                                    <span className="text-[22px] font-bold text-text">{euro(item.subtotal)}</span>
                                                     <span className="text-xs+ text-text-muted">
-                                                        {euro(item.daily_rate)} / dia × {item.days} dias
+                                                        {euro(item.daily_rate)} / dia × {item.days} {item.days === 1 ? 'dia' : 'dias'}
                                                         {item.quantity > 1 ? ` × ${item.quantity} un.` : ''}
                                                     </span>
                                                     <button
                                                         type="button"
                                                         onClick={() => remove(item.id)}
-                                                        className="text-xs+ text-text-muted hover:text-text"
+                                                        disabled={busy !== null}
+                                                        className="text-xs+ text-text-muted hover:text-text disabled:opacity-40"
                                                         aria-label={`Remover ${item.name}`}
                                                     >
                                                         Remover
@@ -112,9 +137,20 @@ export default function Carrinho({ cart }) {
 
                         <div className="lg:w-[420px] lg:shrink-0">
                             <OrderSummary totals={totals}>
-                                <Button href={route('checkout')} className="w-full">
-                                    Finalizar compra
-                                </Button>
+                                {blocked ? (
+                                    <Button className="w-full" disabled aria-describedby="carrinho-ajuda">
+                                        Finalizar compra
+                                    </Button>
+                                ) : (
+                                    <Button href={route('checkout')} className="w-full">
+                                        Finalizar compra
+                                    </Button>
+                                )}
+                                {blocked && (
+                                    <p id="carrinho-ajuda" className="text-xs+ text-red-400">
+                                        Há equipamentos sem stock para as datas escolhidas. Reduz a quantidade ou remove-os.
+                                    </p>
+                                )}
                                 <p className="text-xs+ text-text-muted">Pagamento seguro · Cartão, MB WAY e Multibanco</p>
                                 <p className="text-xs+ leading-[18px] text-text-muted">
                                     Ao finalizar aceitas os termos e condições de aluguer. A caução é devolvida após a

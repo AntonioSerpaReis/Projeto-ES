@@ -3,7 +3,8 @@ import { euroCents } from '@/lib/money';
 
 /**
  * Cartão "Resumo da encomenda" (carrinho, checkout e pagamento).
- * `extra` = linhas adicionais antes do IVA (ex.: Entrega e recolha).
+ * Os totais vêm do servidor (FinancialSummary): aqui não se fazem contas.
+ * `totals.delivery_fee` > 0 mostra a linha "Entrega e recolha".
  */
 function range(item) {
     const [s, e] = [dayMonth(item.start_date), dayMonth(item.end_date)];
@@ -12,9 +13,8 @@ function range(item) {
     return sameMonth ? `${s.split(' ')[0]}–${e}` : `${s} – ${e}`;
 }
 
-export default function OrderSummary({ items = null, totals, extra = [], children }) {
-    const vat = totals.vat + extra.reduce((sum, l) => sum + (l.vat ?? 0), 0);
-    const total = totals.total + extra.reduce((sum, l) => sum + l.value + (l.vat ?? 0), 0);
+export default function OrderSummary({ items = null, totals, children }) {
+    const taxRate = totals.tax_rate ?? 23;
 
     return (
         <aside aria-labelledby="resumo-titulo" className="flex flex-col gap-5 rounded-frame border border-border bg-surface p-6 sm:p-7">
@@ -50,21 +50,21 @@ export default function OrderSummary({ items = null, totals, extra = [], childre
                     <dt className="text-text-muted">Caução reembolsável</dt>
                     <dd className="text-text">{euroCents(totals.deposit)}</dd>
                 </div>
-                {extra.map((line) => (
-                    <div key={line.label} className="flex justify-between">
-                        <dt className="text-text-muted">{line.label}</dt>
-                        <dd className="text-text">{euroCents(line.value)}</dd>
+                {totals.delivery_fee > 0 && (
+                    <div className="flex justify-between">
+                        <dt className="text-text-muted">Entrega e recolha</dt>
+                        <dd className="text-text">{euroCents(totals.delivery_fee)}</dd>
                     </div>
-                ))}
+                )}
                 <div className="flex justify-between">
-                    <dt className="text-text-muted">IVA (23%)</dt>
-                    <dd className="text-text">{euroCents(vat)}</dd>
+                    <dt className="text-text-muted">IVA ({String(taxRate).replace('.', ',')}%)</dt>
+                    <dd className="text-text">{euroCents(totals.vat)}</dd>
                 </div>
             </dl>
             <div className="h-px bg-border" />
             <div className="flex items-center justify-between">
                 <span className="text-[15px] font-semibold text-text">Total</span>
-                <span className="text-[28px] font-bold text-text">{euroCents(total)}</span>
+                <span className="text-[28px] font-bold text-text">{euroCents(totals.total)}</span>
             </div>
 
             {children}

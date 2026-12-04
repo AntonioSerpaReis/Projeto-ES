@@ -114,6 +114,15 @@ export default function Fatura({ order }) {
                                         <td className="px-4 py-4 text-right">{euroCents(item.subtotal)}</td>
                                     </tr>
                                 ))}
+                                {totals.delivery_fee > 0 && (
+                                    <tr className="border-b border-border text-text">
+                                        <td className="px-4 py-4">Entrega e recolha</td>
+                                        <td className="px-4 py-4 text-right">1</td>
+                                        <td className="px-4 py-4 text-right">—</td>
+                                        <td className="px-4 py-4 text-right">—</td>
+                                        <td className="px-4 py-4 text-right">{euroCents(totals.delivery_fee)}</td>
+                                    </tr>
+                                )}
                             </tbody>
                         </table>
                     </div>

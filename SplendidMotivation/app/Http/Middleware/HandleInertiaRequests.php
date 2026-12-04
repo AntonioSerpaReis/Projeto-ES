@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Reservas\CarrinhoService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -35,6 +36,10 @@ class HandleInertiaRequests extends Middleware
                 // Só o necessário para a navbar e para o RBAC no React (sem NIF, morada, telefone).
                 'user' => $request->user()?->only(['id', 'name', 'email', 'role', 'avatar_url']),
             ],
+            // Linhas no carrinho (badge da navbar); só os clientes têm carrinho.
+            'cart_count' => fn () => $request->user()?->role === 'user'
+                ? app(CarrinhoService::class)->count($request->user())
+                : 0,
             // Mensagens de uma só vez (redirect()->with('success' | 'error', ...)).
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
