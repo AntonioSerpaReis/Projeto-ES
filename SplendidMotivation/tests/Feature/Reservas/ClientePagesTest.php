@@ -22,7 +22,7 @@ class ClientePagesTest extends TestCase
             'carrinho' => ['/carrinho', 'Cliente/Carrinho', 'cart.items'],
             'historico' => ['/reservas', 'Cliente/Historico', 'reservations'],
             'notificacoes' => ['/notificacoes', 'Cliente/Notificacoes', 'notifications'],
-            'orcamento' => ['/orcamento', 'Cliente/Orcamento', 'proposal'],
+            'orcamento' => ['/orcamento', 'Cliente/Orcamento', 'greeting'],
         ];
     }
 
