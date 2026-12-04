@@ -33,7 +33,8 @@ class FaturaController extends Controller
         abort_if($order === null, 404);
         abort_unless((int) $order->user_id === (int) $request->user()->id, 403);
 
-        $bill = $this->faturas->findForReservation($order->id);
+        // Mostra também a fatura anulada (reserva cancelada), com o aviso na página.
+        $bill = $this->faturas->latestForReservation($order->id);
         abort_if($bill === null, 404);
 
         $user = $request->user();

@@ -33,6 +33,14 @@ return [
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
         // Diferença máxima (segundos) entre a assinatura do webhook e o relógio do servidor.
         'webhook_tolerance' => (int) env('STRIPE_WEBHOOK_TOLERANCE', 300),
+
+        // Caução no cartão. Uma cativação vale ~7 dias com o cliente presente e ~5 sem ele (Visa).
+        // Reservas que começam depois deste número de dias: a caução é cativada mais tarde, com o
+        // cartão guardado, `deposit_authorize_days_before` dias antes do início.
+        'deposit_hold_max_days' => (int) env('STRIPE_DEPOSIT_HOLD_MAX_DAYS', 5),
+        'deposit_authorize_days_before' => (int) env('STRIPE_DEPOSIT_AUTHORIZE_DAYS_BEFORE', 2),
+        // Durante o aluguer, a cativação é renovada quando tem mais de estas horas (antes de expirar).
+        'deposit_renew_after_hours' => (int) env('STRIPE_DEPOSIT_RENEW_AFTER_HOURS', 96),
     ],
 
     'eupago' => [
@@ -42,6 +50,10 @@ return [
         // Chave do canal para os Webhooks 2.0 (assinatura HMAC e, se ativa, encriptação AES-256-CBC).
         // Sem ela os webhooks do Eupago são sempre recusados.
         'webhook_secret' => env('EUPAGO_WEBHOOK_SECRET'),
+        // OAuth da API de gestão (reembolsos). Não é a chave da API: pede-se ao suporte do Eupago.
+        // Sem estas credenciais os reembolsos MB WAY/Multibanco ficam `pending` e fazem-se no backoffice.
+        'client_id' => env('EUPAGO_CLIENT_ID'),
+        'client_secret' => env('EUPAGO_CLIENT_SECRET'),
         // Dias para pagar uma referência Multibanco; a reserva fica bloqueada até ao fim desse prazo.
         'multibanco_days' => (int) env('EUPAGO_MULTIBANCO_DAYS', 2),
         // O cliente tem cerca de 5 minutos para aceitar o MB WAY na app; depois pode tentar de novo.

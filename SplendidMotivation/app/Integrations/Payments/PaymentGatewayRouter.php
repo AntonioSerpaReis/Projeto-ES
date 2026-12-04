@@ -7,6 +7,8 @@ use App\Integrations\Eupago\EupagoPaymentGateway;
 use App\Integrations\Stripe\StripePaymentGateway;
 use App\Support\Pagamentos\PaymentCharge;
 use App\Support\Pagamentos\PaymentResult;
+use App\Support\Pagamentos\RefundResult;
+use App\Support\Pagamentos\SavedCardCharge;
 use App\Support\Pagamentos\WebhookNotification;
 use InvalidArgumentException;
 
@@ -23,10 +25,35 @@ class PaymentGatewayRouter implements PaymentGateway
 
     public function charge(PaymentCharge $charge): PaymentResult
     {
-        return match ($charge->method) {
-            'credit_card' => $this->stripe->charge($charge),
-            'mbway', 'reference' => $this->eupago->charge($charge),
-            default => throw new InvalidArgumentException("Meio de pagamento desconhecido: {$charge->method}."),
+        return $this->for($charge->method)->charge($charge);
+    }
+
+    public function chargeSavedCard(SavedCardCharge $charge): PaymentResult
+    {
+        return $this->stripe->chargeSavedCard($charge);
+    }
+
+    public function releaseDeposit(string $method, string $reference): void
+    {
+        $this->for($method)->releaseDeposit($method, $reference);
+    }
+
+    public function captureDeposit(string $method, string $reference, float $amount): void
+    {
+        $this->for($method)->captureDeposit($method, $reference, $amount);
+    }
+
+    public function refund(string $method, string $reference, float $amount, string $idempotencyKey): RefundResult
+    {
+        return $this->for($method)->refund($method, $reference, $amount, $idempotencyKey);
+    }
+
+    private function for(string $method): PaymentGateway
+    {
+        return match ($method) {
+            'credit_card' => $this->stripe,
+            'mbway', 'reference' => $this->eupago,
+            default => throw new InvalidArgumentException("Meio de pagamento desconhecido: {$method}."),
         };
     }
 

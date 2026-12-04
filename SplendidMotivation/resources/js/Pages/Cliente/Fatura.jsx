@@ -22,6 +22,7 @@ function Row({ label, value }) {
 
 export default function Fatura({ order }) {
     const { customer, totals } = order;
+    const cancelled = order.status === 'cancelled';
 
     return (
         <AppLayout>
@@ -50,6 +51,15 @@ export default function Fatura({ order }) {
                     </div>
                 </header>
 
+                {cancelled && (
+                    <p
+                        role="status"
+                        className="mx-auto mb-6 flex max-w-[836px] items-center gap-3 rounded-card border border-border bg-surface-2 px-5 py-4 text-sm+ text-text"
+                    >
+                        Fatura anulada: a reserva foi cancelada e o valor pago é reembolsado pelo mesmo meio de pagamento.
+                    </p>
+                )}
+
                 <article className="mx-auto flex max-w-[836px] flex-col gap-8 rounded-frame border border-border bg-surface p-6 sm:p-12">
                     <div className="flex flex-col justify-between gap-6 border-b border-border pb-8 sm:flex-row">
                         <div className="flex flex-col gap-3">
@@ -60,9 +70,15 @@ export default function Fatura({ order }) {
                             <p className="text-[28px] font-bold text-text">FATURA</p>
                             <p className="text-sm+ font-semibold text-text">{order.invoice_number}</p>
                             <p className="text-sm text-text-muted">Data: {pad(order.issued_at)}</p>
-                            <span className="mt-1 rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-on-primary">
-                                Paga
-                            </span>
+                            {cancelled ? (
+                                <span className="mt-1 rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-text-muted">
+                                    Anulada
+                                </span>
+                            ) : (
+                                <span className="mt-1 rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-on-primary">
+                                    Paga
+                                </span>
+                            )}
                         </div>
                     </div>
 

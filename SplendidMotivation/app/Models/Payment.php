@@ -17,12 +17,20 @@ class Payment extends Model
         'status',
         'payment_method',
         'transaction_reference',
+        'gateway_customer_id',
+        'gateway_payment_method_id',
+        'authorize_on',
+        'authorized_at',
+        'captured_at',
     ];
 
     protected function casts(): array
     {
         return [
             'amount' => 'decimal:2',
+            'authorize_on' => 'date',
+            'authorized_at' => 'datetime',
+            'captured_at' => 'datetime',
         ];
     }
 

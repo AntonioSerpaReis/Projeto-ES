@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Web\Reservas;
 
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
+use App\Services\Pagamentos\PagamentoQueryService;
 use App\Services\Pagamentos\PagamentoService;
 use App\Services\Reservas\CheckoutService;
 use App\Services\Reservas\ReservaService;
 use App\Support\Reservas\OrderPresenter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,6 +29,7 @@ class CheckoutController extends Controller
         private readonly ReservaService $reservas,
         private readonly PagamentoService $pagamentos,
         private readonly OrderPresenter $presenter,
+        private readonly PagamentoQueryService $depositos,
     ) {}
 
     public function show(Request $request): Response|RedirectResponse
@@ -34,21 +37,22 @@ class CheckoutController extends Controller
         $user = $request->user();
 
         try {
-            $pickup = $this->checkout->summary($user, 'pickup');
-            $delivery = $this->checkout->summary($user, 'delivery');
+            $cart = $this->checkout->summaries($user);
         } catch (ValidationException) {
             // carrinho vazio ou sem stock: o carrinho mostra o que falta
             return redirect()->route('carrinho');
         }
 
+        $pickup = $this->presenter->totals($cart['summaries']['pickup']);
+
         return Inertia::render('Cliente/Checkout', [
             'cart' => [
-                'items' => $this->presenter->cartItems($pickup['items']),
-                'totals' => $this->presenter->totals($pickup['summary']),
+                'items' => $this->presenter->cartItems($cart['items']),
+                'totals' => $pickup,
             ],
             'totals_by_method' => [
-                'pickup' => $this->presenter->totals($pickup['summary']),
-                'delivery' => $this->presenter->totals($delivery['summary']),
+                'pickup' => $pickup,
+                'delivery' => $this->presenter->totals($cart['summaries']['delivery']),
             ],
             'contact' => [
                 'name' => $user->name,
@@ -112,6 +116,8 @@ class CheckoutController extends Controller
 
         $reservation = $this->ownedOrFail($request, $reservationId);
         $receipt = $this->pagamentos->receipt($reservation, $request->user());
+        $deposit = $this->depositos->depositState($reservation->id);
+        $latest = $this->pagamentos->latestAttemptStatus($reservation->id);
 
         return Inertia::render('Cliente/PedidoConfirmado', [
             'order' => [
@@ -122,11 +128,28 @@ class CheckoutController extends Controller
                 'start_date' => $receipt['start_date'],
                 'end_date' => $receipt['end_date'],
                 'payment_method' => OrderPresenter::paymentMethodLabel($receipt['payment_method']),
-                'deposit' => $receipt['deposit_amount'],
+                'deposit' => $deposit['amount'],
+                'deposit_label' => self::depositLabel($deposit),
                 'total_paid' => $receipt['total_paid'],
+                // A página volta a pedir os dados enquanto o MB WAY/Multibanco está por pagar.
+                'awaiting_payment' => $reservation->status === 'pending' && $latest === 'pending',
             ],
-            'email' => $request->user()->email,
         ]);
+    }
+
+    /**
+     * @param  array{state: string, amount: float, method: string|null, authorize_on: string|null}  $deposit
+     */
+    private static function depositLabel(array $deposit): string
+    {
+        return match ($deposit['state']) {
+            'held' => __('Caução cativada no cartão'),
+            'scheduled' => __('Caução a cativar a :date', ['date' => Carbon::parse($deposit['authorize_on'])->format('d/m/Y')]),
+            'charged' => __('Caução paga (devolvida no fim)'),
+            'returned' => __('Caução devolvida'),
+            'failed' => __('Caução por garantir'),
+            default => __('Caução'),
+        };
     }
 
     /** 404 se não existir, 403 se for de outro utilizador. */

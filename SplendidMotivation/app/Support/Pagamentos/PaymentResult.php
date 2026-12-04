@@ -18,8 +18,12 @@ final readonly class PaymentResult
 
     public const FAILED = 'failed';
 
+    /** Caução no cartão adiada: o cartão fica guardado e a cativação é feita perto da data. */
+    public const DEFERRED = 'deferred';
+
     /**
      * @param  array{entity: string, reference: string, amount: float}|null  $multibanco
+     * @param  string|null  $depositStatus  estado da caução quando difere do pagamento (cartão: deferred)
      */
     public function __construct(
         public string $status,
@@ -27,6 +31,9 @@ final readonly class PaymentResult
         public ?string $depositReference = null,
         public ?string $failureMessage = null,
         public ?array $multibanco = null,
+        public ?string $depositStatus = null,
+        public ?string $gatewayCustomerId = null,
+        public ?string $paymentMethodId = null,
     ) {}
 
     public static function failed(string $message, ?string $paymentReference = null): self

@@ -321,7 +321,8 @@ class PagamentoApiTest extends TestCase
             ->assertJsonPath('start_date', now()->addDays(10)->toDateString())
             ->assertJsonPath('end_date', now()->addDays(13)->toDateString())
             ->assertJsonPath('reservation.status', 'confirmed');
-        $this->assertStringContainsString('joao@exemplo.pt', $response->json('status_message'));
+        $this->assertStringStartsWith('Reserva confirmada.', $response->json('status_message'));
+        $this->assertStringNotContainsString('joao@exemplo.pt', $response->json('status_message'));
         $this->assertEquals(100.0, $response->json('deposit_amount'));
         $this->assertEquals(838.0, $response->json('total_paid'));
     }

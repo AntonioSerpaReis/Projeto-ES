@@ -93,6 +93,25 @@ class ReservaService
     }
 
     /**
+     * Estado de cada reserva (para a Pagamentos API decidir sobre faturas e cauções).
+     *
+     * @param  array<int, int>  $ids
+     * @return array<int, string> [id => status]
+     */
+    public function statusesByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return Reservation::query()
+            ->whereIn('id', array_values(array_unique($ids)))
+            ->pluck('status', 'id')
+            ->map(fn ($status) => (string) $status)
+            ->all();
+    }
+
+    /**
      * Cancela a reserva (`status = cancelled`). O stock fica livre de imediato: as reservas canceladas
      * deixam de contar no ReservedStockQueryService. Publica `reservation.cancelled` depois do commit.
      *

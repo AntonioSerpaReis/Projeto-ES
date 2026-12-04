@@ -2,6 +2,7 @@
 
 namespace App\Services\Reservas;
 
+use App\Events\Reservas\ReservationCancelled;
 use App\Events\Reservas\ReservationConfirmed;
 use App\Events\Reservas\ReservationCreated;
 use App\Models\CartItem;
@@ -47,15 +48,31 @@ class CheckoutService
      */
     public function summary(User $user, string $deliveryMethod): array
     {
+        $result = $this->summaries($user);
+
+        return ['items' => $result['items'], 'summary' => $result['summaries'][$deliveryMethod]];
+    }
+
+    /**
+     * Itens e FinancialSummary para os dois métodos de entrega, verificando o stock uma só vez
+     * (ecrã de checkout, que mostra os dois totais).
+     *
+     * @return array{items: Collection<int, CartItem>, summaries: array{pickup: array<string, float>, delivery: array<string, float>}}
+     *
+     * @throws ValidationException carrinho vazio ou sem stock
+     */
+    public function summaries(User $user): array
+    {
         $items = $this->carrinho->items($user);
         $this->assertCheckoutable($items);
+        $lines = CarrinhoService::linesFromCart($items);
 
         return [
             'items' => $items,
-            'summary' => CarrinhoService::financialSummary(
-                CarrinhoService::linesFromCart($items),
-                $this->deliveryFee($deliveryMethod),
-            ),
+            'summaries' => [
+                'pickup' => CarrinhoService::financialSummary($lines, $this->deliveryFee('pickup')),
+                'delivery' => CarrinhoService::financialSummary($lines, $this->deliveryFee('delivery')),
+            ],
         ];
     }
 
@@ -138,16 +155,11 @@ class CheckoutService
     }
 
     /**
-     * FinancialSummary de uma reserva já criada, a partir dos dados guardados: preço diário de cada
-     * item (do momento da reserva), taxa de entrega e total. A caução é o que sobra do total.
-     *
-     * @return array{subtotal: float, delivery_fee: float, deposit_amount: float, tax_rate: float, vat_amount: float, total_amount: float}
-     */
-    /**
      * Bloqueia a reserva para a Pagamentos API cobrar (chamar dentro de uma transação) e devolve o
-     * que ela precisa para decidir: estado, se o bloqueio do checkout expirou e o resumo financeiro.
+     * que ela precisa para decidir: estado, se o bloqueio do checkout expirou, o primeiro dia do
+     * aluguer (para a caução no cartão) e o resumo financeiro.
      *
-     * @return array{status: string, expired: bool, summary: array{subtotal: float, delivery_fee: float, deposit_amount: float, tax_rate: float, vat_amount: float, total_amount: float}}|null
+     * @return array{status: string, expired: bool, start_date: string|null, summary: array{subtotal: float, delivery_fee: float, deposit_amount: float, tax_rate: float, vat_amount: float, total_amount: float}}|null
      */
     public function lockForPayment(int $reservationId): ?array
     {
@@ -161,6 +173,7 @@ class CheckoutService
         return [
             'status' => (string) $reservation->status,
             'expired' => $reservation->expires_at !== null && $reservation->expires_at->isPast(),
+            'start_date' => $reservation->items->min(fn (ReservationItem $item) => $item->start_date->toDateString()),
             'summary' => $this->financialSummaryFor($reservation),
         ];
     }
@@ -175,6 +188,12 @@ class CheckoutService
         return $this->financialSummaryFor(Reservation::query()->with('items')->findOrFail($reservationId));
     }
 
+    /**
+     * FinancialSummary de uma reserva já criada, a partir dos dados guardados: preço diário de cada
+     * item (do momento da reserva), taxa de entrega e total. A caução é o que sobra do total.
+     *
+     * @return array{subtotal: float, delivery_fee: float, deposit_amount: float, tax_rate: float, vat_amount: float, total_amount: float}
+     */
     public function financialSummaryFor(Reservation $reservation): array
     {
         $reservation->loadMissing('items');
@@ -239,6 +258,8 @@ class CheckoutService
                     $reservation->save();
 
                     $this->reembolsos->refundReservation($reservation->id);
+                    // A fatura emitida com o pagamento é anulada (listener de reservation.cancelled).
+                    ReservationCancelled::dispatch($reservation, 'payment_after_expiry');
                     Log::warning('Pagamento recebido depois de expirar o bloqueio e sem stock: reserva cancelada e reembolso pedido.', [
                         'reservation_id' => $reservation->id,
                     ]);

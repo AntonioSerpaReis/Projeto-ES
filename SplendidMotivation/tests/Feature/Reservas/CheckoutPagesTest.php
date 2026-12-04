@@ -167,7 +167,43 @@ class CheckoutPagesTest extends TestCase
                 ->where('order.deposit', 50)
                 ->where('order.total_paid', 419)
                 ->where('order.start_date', $this->day(10))
-                ->where('email', $user->email));
+                ->where('order.deposit_label', 'Caução cativada no cartão')
+                ->where('order.awaiting_payment', false)
+                ->missing('email'));
+    }
+
+    public function test_confirmation_while_mbway_is_pending_polls_and_labels_the_deposit(): void
+    {
+        $user = User::factory()->create();
+        $reservation = $this->reservation($user);
+        Payment::factory()->create(['reservations_id' => $reservation->id, 'type' => 'payment', 'status' => 'pending', 'payment_method' => 'mbway', 'amount' => 369]);
+        Payment::factory()->create(['reservations_id' => $reservation->id, 'type' => 'deposit', 'status' => 'pending', 'payment_method' => 'mbway', 'amount' => 50]);
+
+        $this->actingAs($user)->get("/checkout/confirmado?reserva={$reservation->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Cliente/PedidoConfirmado')
+                ->where('order.status', 'pending')
+                ->where('order.awaiting_payment', true)
+                ->where('order.deposit', 50)
+                ->where('order.deposit_label', 'Caução')
+                ->where('order.status_message', 'Aceite o pagamento na app MB WAY para confirmar a reserva.'));
+    }
+
+    public function test_confirmation_labels_a_deposit_paid_by_mbway_and_a_deferred_card_hold(): void
+    {
+        $user = User::factory()->create();
+        $mbway = $this->reservation($user, 'confirmed');
+        Payment::factory()->create(['reservations_id' => $mbway->id, 'type' => 'payment', 'status' => 'completed', 'payment_method' => 'mbway', 'amount' => 369]);
+        Payment::factory()->create(['reservations_id' => $mbway->id, 'type' => 'deposit', 'status' => 'completed', 'payment_method' => 'mbway', 'amount' => 50]);
+
+        $card = $this->reservation($user, 'confirmed');
+        Payment::factory()->create(['reservations_id' => $card->id, 'type' => 'payment', 'status' => 'completed', 'payment_method' => 'credit_card', 'amount' => 369]);
+        Payment::factory()->create(['reservations_id' => $card->id, 'type' => 'deposit', 'status' => 'pending', 'payment_method' => 'credit_card', 'amount' => 50, 'authorize_on' => '2027-01-08']);
+
+        $this->actingAs($user)->get("/checkout/confirmado?reserva={$mbway->id}")
+            ->assertInertia(fn (Assert $page) => $page->where('order.deposit_label', 'Caução paga (devolvida no fim)')->where('order.deposit', 50));
+        $this->actingAs($user)->get("/checkout/confirmado?reserva={$card->id}")
+            ->assertInertia(fn (Assert $page) => $page->where('order.deposit_label', 'Caução a cativar a 08/01/2027')->where('order.deposit', 50));
     }
 
     public function test_confirmation_rules(): void

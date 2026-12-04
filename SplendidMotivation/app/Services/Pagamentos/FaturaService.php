@@ -20,6 +20,25 @@ class FaturaService
             ->first();
     }
 
+    /** Última fatura da reserva, mesmo anulada (para a mostrar como "Anulada"). */
+    public function latestForReservation(int $reservationId): ?Bill
+    {
+        return Bill::query()->where('reservations_id', $reservationId)->latest('id')->first();
+    }
+
+    /**
+     * Anula a fatura em vigor de uma reserva cancelada (o valor é reembolsado). Idempotente.
+     *
+     * @return bool true se havia uma fatura em vigor
+     */
+    public function cancelForReservation(int $reservationId): bool
+    {
+        return Bill::query()
+            ->where('reservations_id', $reservationId)
+            ->where('status', '<>', 'cancelled')
+            ->update(['status' => 'cancelled']) > 0;
+    }
+
     /**
      * Emite a fatura (já paga) de uma reserva, se ainda não houver uma em vigor (idempotente).
      * A base tributável é o aluguer + a entrega; a caução não é faturada (é devolvida no fim).

@@ -7,10 +7,13 @@ use App\Exceptions\Pagamentos\InvalidWebhookSignatureException;
 use App\Exceptions\Pagamentos\PaymentGatewayException;
 use App\Support\Pagamentos\PaymentCharge;
 use App\Support\Pagamentos\PaymentResult;
+use App\Support\Pagamentos\RefundResult;
+use App\Support\Pagamentos\SavedCardCharge;
 use App\Support\Pagamentos\WebhookNotification;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use Propaganistas\LaravelPhone\PhoneNumber;
@@ -27,7 +30,11 @@ use Throwable;
  *   opcionalmente encriptado (AES-256-CBC, IV em `X-Initialization-Vector`).
  *
  * No MB WAY e no Multibanco não há cativação: a caução é cobrada junto com o aluguer e devolvida
- * no acerto final.
+ * no acerto final (reembolso).
+ *
+ * - Reembolsos: POST /api/management/v1.02/refund/{trid} com um token OAuth (POST /api/auth/token,
+ *   `client_credentials`). As credenciais OAuth não são a chave da API: pedem-se ao suporte do Eupago.
+ *   Sem elas o reembolso fica `pending` e faz-se no backoffice.
  */
 class EupagoPaymentGateway implements PaymentGateway
 {
@@ -36,6 +43,8 @@ class EupagoPaymentGateway implements PaymentGateway
         private readonly ?string $apiKey,
         private readonly ?string $webhookSecret,
         private readonly int $timeout = 15,
+        private readonly ?string $clientId = null,
+        private readonly ?string $clientSecret = null,
     ) {}
 
     public function charge(PaymentCharge $charge): PaymentResult
@@ -45,6 +54,58 @@ class EupagoPaymentGateway implements PaymentGateway
             'reference' => $this->multibanco($charge),
             default => throw new InvalidArgumentException("O Eupago não trata pagamentos {$charge->method}."),
         };
+    }
+
+    public function chargeSavedCard(SavedCardCharge $charge): PaymentResult
+    {
+        throw new InvalidArgumentException('O Eupago não guarda cartões: a caução do MB WAY e do Multibanco é cobrada no checkout.');
+    }
+
+    public function releaseDeposit(string $method, string $reference): void
+    {
+        throw new InvalidArgumentException('No MB WAY e no Multibanco a caução foi cobrada: devolve-se com um reembolso.');
+    }
+
+    public function captureDeposit(string $method, string $reference, float $amount): void
+    {
+        throw new InvalidArgumentException('No MB WAY e no Multibanco a caução já foi cobrada: não há nada a capturar.');
+    }
+
+    public function refund(string $method, string $reference, float $amount, string $idempotencyKey): RefundResult
+    {
+        if (! in_array($method, ['mbway', 'reference'], true)) {
+            throw new InvalidArgumentException("O Eupago não trata pagamentos {$method}.");
+        }
+
+        if (blank($this->clientId) || blank($this->clientSecret)) {
+            throw new PaymentGatewayException(
+                'Falta EUPAGO_CLIENT_ID/EUPAGO_CLIENT_SECRET (pedem-se ao suporte do Eupago): reembolso a fazer no backoffice.',
+                PaymentGatewayException::NOT_CONFIGURED,
+            );
+        }
+
+        $response = $this->send(fn () => $this->http()
+            ->withToken($this->oauthToken())
+            ->post('/api/management/v1.02/refund/'.rawurlencode($reference), ['amount' => round($amount, 2)]));
+
+        if ($response->status() === 401) {
+            Cache::forget($this->tokenCacheKey());
+
+            throw new PaymentGatewayException('Eupago: token OAuth recusado.', PaymentGatewayException::NOT_CONFIGURED);
+        }
+
+        $data = $response->json() ?? [];
+        $status = mb_strtolower((string) ($data['status'] ?? ''));
+
+        if (($data['transactionStatus'] ?? null) !== 'Success' && (int) ($data['estado'] ?? -1) !== 0) {
+            return new RefundResult(RefundResult::FAILED, null, (string) ($data['text'] ?? $data['message'] ?? 'Reembolso recusado pelo Eupago.'));
+        }
+
+        // Multibanco devolve-se por transferência: fica "Pendente" até o banco liquidar.
+        return new RefundResult(
+            str_contains($status, 'pend') ? RefundResult::PENDING : RefundResult::COMPLETED,
+            isset($data['refundId']) ? (string) $data['refundId'] : null,
+        );
     }
 
     public function parseWebhook(string $provider, string $payload, array $headers): WebhookNotification
@@ -234,6 +295,31 @@ class EupagoPaymentGateway implements PaymentGateway
     private function http(): PendingRequest
     {
         return Http::baseUrl(rtrim($this->baseUrl, '/'))->timeout($this->timeout)->acceptJson()->asJson();
+    }
+
+    /** Token OAuth da API de gestão do Eupago (guardado em cache até perto de expirar). */
+    private function oauthToken(): string
+    {
+        return Cache::remember($this->tokenCacheKey(), now()->addMinutes(50), function () {
+            $response = $this->send(fn () => $this->http()->post('/api/auth/token', [
+                'client_id' => $this->clientId,
+                'client_secret' => $this->clientSecret,
+                'grant_type' => 'client_credentials',
+            ]));
+
+            $token = $response->json('access_token');
+
+            if (! is_string($token) || $token === '') {
+                throw new PaymentGatewayException('Eupago: credenciais OAuth recusadas.', PaymentGatewayException::NOT_CONFIGURED);
+            }
+
+            return $token;
+        });
+    }
+
+    private function tokenCacheKey(): string
+    {
+        return 'eupago-oauth-'.sha1((string) $this->clientId);
     }
 
     private function apiKey(): string
