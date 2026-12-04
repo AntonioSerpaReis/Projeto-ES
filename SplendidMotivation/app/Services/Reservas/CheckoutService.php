@@ -143,6 +143,38 @@ class CheckoutService
      *
      * @return array{subtotal: float, delivery_fee: float, deposit_amount: float, tax_rate: float, vat_amount: float, total_amount: float}
      */
+    /**
+     * Bloqueia a reserva para a Pagamentos API cobrar (chamar dentro de uma transação) e devolve o
+     * que ela precisa para decidir: estado, se o bloqueio do checkout expirou e o resumo financeiro.
+     *
+     * @return array{status: string, expired: bool, summary: array{subtotal: float, delivery_fee: float, deposit_amount: float, tax_rate: float, vat_amount: float, total_amount: float}}|null
+     */
+    public function lockForPayment(int $reservationId): ?array
+    {
+        /** @var Reservation|null $reservation */
+        $reservation = Reservation::query()->with('items')->lockForUpdate()->find($reservationId);
+
+        if ($reservation === null) {
+            return null;
+        }
+
+        return [
+            'status' => (string) $reservation->status,
+            'expired' => $reservation->expires_at !== null && $reservation->expires_at->isPast(),
+            'summary' => $this->financialSummaryFor($reservation),
+        ];
+    }
+
+    /**
+     * Resumo financeiro de uma reserva pelo id (usado pela Pagamentos API para emitir a fatura).
+     *
+     * @return array{subtotal: float, delivery_fee: float, deposit_amount: float, tax_rate: float, vat_amount: float, total_amount: float}
+     */
+    public function financialSummaryForId(int $reservationId): array
+    {
+        return $this->financialSummaryFor(Reservation::query()->with('items')->findOrFail($reservationId));
+    }
+
     public function financialSummaryFor(Reservation $reservation): array
     {
         $reservation->loadMissing('items');
