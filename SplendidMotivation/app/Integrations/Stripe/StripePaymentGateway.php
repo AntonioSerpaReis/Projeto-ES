@@ -7,6 +7,8 @@ use App\Exceptions\Pagamentos\InvalidWebhookSignatureException;
 use App\Exceptions\Pagamentos\PaymentGatewayException;
 use App\Support\Pagamentos\PaymentCharge;
 use App\Support\Pagamentos\PaymentResult;
+use App\Support\Pagamentos\RefundResult;
+use App\Support\Pagamentos\SavedCardCharge;
 use App\Support\Pagamentos\WebhookNotification;
 use InvalidArgumentException;
 use Stripe\Exception\ApiErrorException;
@@ -21,9 +23,13 @@ use Stripe\Webhook;
  * Pagamentos com cartão pelo Stripe (PaymentIntents, test mode em local).
  *
  * O cartão nunca passa pelo servidor: o browser envia só o token do Stripe.js (`pm_...` ou `tok_...`).
- * - Caução: PaymentIntent com `capture_method = manual` (fica cativada; o acerto final captura ou liberta);
- * - Aluguer: PaymentIntent cobrado de imediato.
- * A caução é cativada primeiro: se o aluguer for recusado, a caução é libertada logo.
+ * - Aluguer: PaymentIntent cobrado de imediato. O cartão fica guardado no cliente do Stripe
+ *   (`setup_future_usage = off_session`) para a caução ser cativada ou renovada mais tarde.
+ * - Caução: PaymentIntent com `capture_method = manual` (fica cativada). Uma cativação só vale cerca de
+ *   7 dias (5 sem o cliente presente), por isso, se a reserva começa mais tarde, a cativação é adiada
+ *   (CaucaoService) e feita com o cartão guardado; durante o aluguer é renovada antes de expirar.
+ * - Acerto final: captura parcial ou total da caução, ou libertação; danos acima da caução cobram-se
+ *   no cartão guardado.
  * `error_on_requires_action`: cartões que pedem 3-D Secure são recusados em vez de ficarem pendurados
  * (o contrato não tem passo de autenticação).
  */
@@ -42,9 +48,7 @@ class StripePaymentGateway implements PaymentGateway
 
     public function charge(PaymentCharge $charge): PaymentResult
     {
-        if ($charge->method !== 'credit_card') {
-            throw new InvalidArgumentException("O Stripe só trata pagamentos com cartão ({$charge->method}).");
-        }
+        $this->assertCard($charge->method);
 
         if (blank($charge->cardToken)) {
             return PaymentResult::failed(__('Falta o token do cartão.'));
@@ -55,16 +59,18 @@ class StripePaymentGateway implements PaymentGateway
         $depositIntent = null;
 
         try {
-            $customer = $stripe->customers->create([
+            $customerId = $charge->gatewayCustomerId ?? $stripe->customers->create([
                 'email' => $charge->customerEmail,
                 'metadata' => ['user_id' => (string) $charge->customerId],
-            ], ['idempotency_key' => "{$key}-customer"]);
+            ], ['idempotency_key' => "{$key}-customer"])->id;
 
             $paymentMethodId = $this->paymentMethodFrom((string) $charge->cardToken, $key);
-            $stripe->paymentMethods->attach($paymentMethodId, ['customer' => $customer->id], ['idempotency_key' => "{$key}-attach"]);
+            $stripe->paymentMethods->attach($paymentMethodId, ['customer' => $customerId], ['idempotency_key' => "{$key}-attach"]);
 
-            if ($charge->deposit > 0) {
-                $depositIntent = $this->createIntent($charge, $customer->id, $paymentMethodId, $charge->deposit, 'deposit', 'manual');
+            $holdNow = $charge->deposit > 0 && ! $charge->deferDeposit;
+
+            if ($holdNow) {
+                $depositIntent = $this->createIntent($charge, $customerId, $paymentMethodId, $charge->deposit, 'deposit', 'manual');
 
                 if ($depositIntent->status !== PaymentIntent::STATUS_REQUIRES_CAPTURE) {
                     $this->cancelQuietly($depositIntent->id);
@@ -73,7 +79,7 @@ class StripePaymentGateway implements PaymentGateway
                 }
             }
 
-            $paymentIntent = $this->createIntent($charge, $customer->id, $paymentMethodId, $charge->amount, 'payment', 'automatic');
+            $paymentIntent = $this->createIntent($charge, $customerId, $paymentMethodId, $charge->amount, 'payment', 'automatic');
         } catch (CardException $e) {
             if ($depositIntent !== null) {
                 $this->cancelQuietly($depositIntent->id);
@@ -88,11 +94,113 @@ class StripePaymentGateway implements PaymentGateway
             throw new PaymentGatewayException('Stripe: '.$e->getMessage(), PaymentGatewayException::UNAVAILABLE, $e);
         }
 
+        $depositStatus = $charge->deposit > 0 && $charge->deferDeposit ? PaymentResult::DEFERRED : null;
+
         return match ($paymentIntent->status) {
-            PaymentIntent::STATUS_SUCCEEDED => new PaymentResult(PaymentResult::COMPLETED, $paymentIntent->id, $depositIntent?->id),
+            PaymentIntent::STATUS_SUCCEEDED => new PaymentResult(
+                PaymentResult::COMPLETED, $paymentIntent->id, $depositIntent?->id,
+                depositStatus: $depositStatus, gatewayCustomerId: $customerId, paymentMethodId: $paymentMethodId,
+            ),
             // Raro com cartão: o Stripe confirma depois por webhook (payment_intent.succeeded).
-            PaymentIntent::STATUS_PROCESSING => new PaymentResult(PaymentResult::PENDING, $paymentIntent->id, $depositIntent?->id),
+            PaymentIntent::STATUS_PROCESSING => new PaymentResult(
+                PaymentResult::PENDING, $paymentIntent->id, $depositIntent?->id,
+                depositStatus: $depositStatus, gatewayCustomerId: $customerId, paymentMethodId: $paymentMethodId,
+            ),
             default => $this->failAndRelease($paymentIntent->id, $depositIntent?->id),
+        };
+    }
+
+    public function chargeSavedCard(SavedCardCharge $charge): PaymentResult
+    {
+        try {
+            $intent = $this->stripe()->paymentIntents->create([
+                'amount' => (int) round($charge->amount * 100),
+                'currency' => 'eur',
+                'customer' => $charge->customerId,
+                'payment_method' => $charge->paymentMethodId,
+                'payment_method_types' => ['card'],
+                'capture_method' => $charge->capture ? 'automatic' : 'manual',
+                'off_session' => true,
+                'confirm' => true,
+                'description' => $charge->description,
+                'metadata' => [
+                    'reservation_id' => (string) $charge->reservationId,
+                    'type' => $charge->type,
+                ],
+            ], ['idempotency_key' => $charge->idempotencyKey]);
+        } catch (CardException $e) {
+            return PaymentResult::failed($this->declineMessage($e->getDeclineCode() ?? $e->getStripeCode()));
+        } catch (ApiErrorException $e) {
+            throw new PaymentGatewayException('Stripe: '.$e->getMessage(), PaymentGatewayException::UNAVAILABLE, $e);
+        }
+
+        $ok = $charge->capture
+            ? $intent->status === PaymentIntent::STATUS_SUCCEEDED
+            : $intent->status === PaymentIntent::STATUS_REQUIRES_CAPTURE;
+
+        if (! $ok) {
+            $this->cancelQuietly($intent->id);
+
+            return PaymentResult::failed(__('O banco recusou a operação no cartão guardado.'), $intent->id);
+        }
+
+        return new PaymentResult(PaymentResult::COMPLETED, $intent->id, $charge->capture ? null : $intent->id);
+    }
+
+    public function releaseDeposit(string $method, string $reference): void
+    {
+        $this->assertCard($method);
+
+        try {
+            $intent = $this->stripe()->paymentIntents->retrieve($reference);
+
+            // Já libertada, expirada ou capturada: não há nada a libertar.
+            if ($intent->status !== PaymentIntent::STATUS_REQUIRES_CAPTURE) {
+                return;
+            }
+
+            $this->stripe()->paymentIntents->cancel($reference);
+        } catch (ApiErrorException $e) {
+            throw new PaymentGatewayException('Stripe: '.$e->getMessage(), PaymentGatewayException::UNAVAILABLE, $e);
+        }
+    }
+
+    public function captureDeposit(string $method, string $reference, float $amount): void
+    {
+        $this->assertCard($method);
+
+        try {
+            $this->stripe()->paymentIntents->capture($reference, [
+                'amount_to_capture' => (int) round($amount * 100),
+            ], ['idempotency_key' => "capture-{$reference}"]);
+        } catch (ApiErrorException $e) {
+            throw new PaymentGatewayException('Stripe: '.$e->getMessage(), PaymentGatewayException::UNAVAILABLE, $e);
+        }
+    }
+
+    public function refund(string $method, string $reference, float $amount, string $idempotencyKey): RefundResult
+    {
+        $this->assertCard($method);
+
+        try {
+            $refund = $this->stripe()->refunds->create([
+                'payment_intent' => $reference,
+                'amount' => (int) round($amount * 100),
+                'reason' => 'requested_by_customer',
+            ], ['idempotency_key' => $idempotencyKey]);
+        } catch (ApiErrorException $e) {
+            // Erros de pedido (ex.: já reembolsado, valor acima do pago) não se resolvem a repetir.
+            if ($e->getHttpStatus() !== null && $e->getHttpStatus() >= 400 && $e->getHttpStatus() < 500 && $e->getHttpStatus() !== 429) {
+                return new RefundResult(RefundResult::FAILED, null, $e->getMessage());
+            }
+
+            throw new PaymentGatewayException('Stripe: '.$e->getMessage(), PaymentGatewayException::UNAVAILABLE, $e);
+        }
+
+        return match ($refund->status) {
+            'succeeded' => new RefundResult(RefundResult::COMPLETED, $refund->id),
+            'failed', 'canceled' => new RefundResult(RefundResult::FAILED, $refund->id, $refund->failure_reason ?? null),
+            default => new RefundResult(RefundResult::PENDING, $refund->id),
         };
     }
 
@@ -117,7 +225,8 @@ class StripePaymentGateway implements PaymentGateway
         $type = match ($event->type) {
             'payment_intent.succeeded' => WebhookNotification::SUCCEEDED,
             'payment_intent.amount_capturable_updated' => WebhookNotification::AUTHORIZED,
-            'payment_intent.payment_failed', 'payment_intent.canceled' => WebhookNotification::FAILED,
+            'payment_intent.payment_failed' => WebhookNotification::FAILED,
+            'payment_intent.canceled' => WebhookNotification::CANCELED,
             default => WebhookNotification::IGNORED,
         };
 
@@ -150,6 +259,8 @@ class StripePaymentGateway implements PaymentGateway
             'capture_method' => $captureMethod,
             'confirm' => true,
             'error_on_requires_action' => true,
+            // O cartão fica guardado para cativar/renovar a caução e cobrar danos sem o cliente presente.
+            'setup_future_usage' => 'off_session',
             'description' => $type === 'deposit' ? "{$charge->description} · caução" : $charge->description,
             'metadata' => [
                 'reservation_id' => (string) $charge->reservationId,
@@ -185,7 +296,7 @@ class StripePaymentGateway implements PaymentGateway
         try {
             $this->stripe()->paymentIntents->cancel($paymentIntentId);
         } catch (ApiErrorException $e) {
-            report($e); // fica cativada até expirar (7 dias) se não der para libertar agora
+            report($e); // fica cativada até expirar se não der para libertar agora
         }
     }
 
@@ -199,6 +310,13 @@ class StripePaymentGateway implements PaymentGateway
             'authentication_required' => __('O cartão exige autenticação adicional (3-D Secure). Tente outro cartão ou outro meio de pagamento.'),
             default => __('O pagamento foi recusado pelo banco.'),
         };
+    }
+
+    private function assertCard(string $method): void
+    {
+        if ($method !== 'credit_card') {
+            throw new InvalidArgumentException("O Stripe só trata pagamentos com cartão ({$method}).");
+        }
     }
 
     private function stripe(): StripeClient

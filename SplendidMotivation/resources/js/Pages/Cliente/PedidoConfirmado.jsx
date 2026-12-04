@@ -1,26 +1,38 @@
 import CheckoutSteps from '@/Components/Reservas/CheckoutSteps';
 import Button from '@/Components/ui/Button';
-import { CheckIcon } from '@/Components/ui/Icons';
+import { CheckIcon, ClockIcon } from '@/Components/ui/Icons';
 import AppLayout from '@/Layouts/AppLayout';
 import { dayMonth, shortDate } from '@/lib/dates';
 import { euroCents } from '@/lib/money';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
+import { useEffect } from 'react';
 
 /**
  * Pedido confirmado (ecrã 14, Figma 41:1257), com os dados de GET /checkout/sucesso/{id}.
- * Enquanto um MB WAY ou uma referência Multibanco não estão pagos, mostra a mensagem do servidor.
+ * Enquanto um MB WAY ou uma referência Multibanco não estão pagos, mostra a mensagem do servidor
+ * e volta a pedir os dados a cada POLL_MS até o webhook confirmar o pagamento.
  */
 const PAID = ['confirmed', 'in_progress', 'completed'];
+export const POLL_MS = 5000;
 
-export default function PedidoConfirmado({ order, email }) {
+export default function PedidoConfirmado({ order }) {
     const paid = PAID.includes(order.status);
+
+    useEffect(() => {
+        if (!order.awaiting_payment) {
+            return undefined;
+        }
+        const timer = setInterval(() => router.reload({ only: ['order'] }), POLL_MS);
+        return () => clearInterval(timer);
+    }, [order.awaiting_payment]);
+
     const sameMonth = dayMonth(order.start_date).split(' ')[1] === dayMonth(order.end_date).split(' ')[1];
     const period = `${sameMonth ? dayMonth(order.start_date).split(' ')[0] : dayMonth(order.start_date)} – ${shortDate(order.end_date)}`;
     const rows = [
         ['Encomenda', order.number],
         ['Período de aluguer', period],
         ['Método de pagamento', order.payment_method],
-        ['Caução retida', euroCents(order.deposit)],
+        [order.deposit_label, euroCents(order.deposit)],
         ['Total pago', euroCents(order.total_paid)],
     ];
 
@@ -42,12 +54,22 @@ export default function PedidoConfirmado({ order, email }) {
                 </div>
 
                 <section className="mx-auto flex max-w-[680px] flex-col items-center gap-6 rounded-[20px] border border-border bg-surface px-6 py-12 text-center sm:px-12">
-                    <span className="flex size-16 items-center justify-center rounded-full bg-primary text-on-primary">
-                        <CheckIcon className="size-7" />
-                    </span>
+                    {paid ? (
+                        <span className="flex size-16 items-center justify-center rounded-full bg-primary text-on-primary">
+                            <CheckIcon className="size-7" />
+                        </span>
+                    ) : (
+                        <span
+                            className="flex size-16 items-center justify-center rounded-full border border-border bg-surface-2 text-text-muted"
+                            role="status"
+                            aria-label="A aguardar pagamento"
+                        >
+                            <ClockIcon className="size-7" />
+                        </span>
+                    )}
                     <h2 className="text-[28px] font-bold text-text">{paid ? 'Reserva confirmada' : 'A aguardar pagamento'}</h2>
                     <p className="max-w-[560px] text-[15px] leading-6 text-text-muted">
-                        {paid ? `Enviámos o recibo e os detalhes da reserva para ${email}. ` : `${order.status_message} `}
+                        {`${order.status_message} `}
                         Podes acompanhar o estado em &quot;Histórico de reservas&quot;.
                     </p>
                     <dl className="flex w-full flex-col gap-3 rounded-card border border-border bg-surface-2 px-6 py-5 text-[15px]">

@@ -41,6 +41,8 @@ class AppServiceProvider extends ServiceProvider
             apiKey: config('pagamentos.eupago.api_key'),
             webhookSecret: config('pagamentos.eupago.webhook_secret'),
             timeout: (int) config('pagamentos.eupago.timeout'),
+            clientId: config('pagamentos.eupago.client_id'),
+            clientSecret: config('pagamentos.eupago.client_secret'),
         ));
         $this->app->bind(PaymentGateway::class, PaymentGatewayRouter::class);
 

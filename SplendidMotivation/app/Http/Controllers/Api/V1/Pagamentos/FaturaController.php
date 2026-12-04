@@ -32,7 +32,8 @@ class FaturaController extends Controller
             return response()->json(['message' => __('Não tem permissão para aceder a esta reserva.')], 403);
         }
 
-        $bill = $this->faturas->findForReservation($reservation->id);
+        // Mostra também a fatura anulada (reserva cancelada): o `status` diz `cancelled`.
+        $bill = $this->faturas->latestForReservation($reservation->id);
 
         if ($bill === null) {
             return response()->json(['message' => __('Fatura não encontrada.')], 404);

@@ -41,6 +41,46 @@ class PagamentoQueryService
         return $result;
     }
 
+    /**
+     * Estado da caução de uma reserva, para o cliente saber o que aconteceu ao dinheiro:
+     * - `held`: cativada no cartão (não foi cobrada);
+     * - `scheduled`: cartão guardado, cativa-se em `authorize_on` (reserva daqui a mais de uma semana);
+     * - `charged`: paga (MB WAY/Multibanco), devolvida depois da devolução do equipamento;
+     * - `returned`: libertada ou reembolsada; `failed`: não ficou garantida; `none`: sem caução.
+     *
+     * @return array{state: string, amount: float, method: string|null, authorize_on: string|null}
+     */
+    public function depositState(int $reservationId): array
+    {
+        $row = Payment::query()
+            ->where('reservations_id', $reservationId)
+            ->where('type', 'deposit')
+            ->whereNull('captured_at')
+            ->whereIn('status', ['pending', 'completed', 'refunded', 'failed'])
+            ->latest('id')
+            ->first();
+
+        if ($row === null) {
+            return ['state' => 'none', 'amount' => 0.0, 'method' => null, 'authorize_on' => null];
+        }
+
+        $state = match (true) {
+            $row->status === 'refunded' => 'returned',
+            $row->status === 'failed' => 'failed',
+            $row->status === 'pending' && $row->authorize_on !== null => 'scheduled',
+            $row->status === 'pending' => 'none',
+            $row->payment_method === 'credit_card' => 'held',
+            default => 'charged',
+        };
+
+        return [
+            'state' => $state,
+            'amount' => round((float) $row->amount, 2),
+            'method' => $row->payment_method,
+            'authorize_on' => $row->authorize_on?->toDateString(),
+        ];
+    }
+
     /** Meio do último pagamento concluído da reserva (mbway, reference, credit_card) ou null. */
     public function paymentMethod(int $reservationId): ?string
     {

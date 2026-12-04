@@ -7,6 +7,8 @@ use App\Integrations\Eupago\EupagoPaymentGateway;
 use App\Integrations\Stripe\StripePaymentGateway;
 use App\Support\Pagamentos\PaymentCharge;
 use App\Support\Pagamentos\PaymentResult;
+use App\Support\Pagamentos\RefundResult;
+use App\Support\Pagamentos\SavedCardCharge;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Stripe\ApiRequestor;
@@ -213,5 +215,77 @@ class PaymentGatewaysTest extends TestCase
         $this->expectException(PaymentGatewayException::class);
 
         (new StripePaymentGateway(null, null))->charge($this->charge('credit_card'));
+    }
+
+    public function test_stripe_deferred_deposit_saves_the_card_and_reuses_the_customer(): void
+    {
+        $requests = [];
+        $gateway = $this->fakeStripe(fn ($path, $params) => self::stripeOk($path, $params), $requests);
+
+        $result = $gateway->charge($this->charge('credit_card', ['deferDeposit' => true, 'gatewayCustomerId' => 'cus_saved']));
+
+        $this->assertSame(PaymentResult::COMPLETED, $result->status);
+        $this->assertSame(PaymentResult::DEFERRED, $result->depositStatus);
+        $this->assertNull($result->depositReference);
+        $this->assertSame('cus_saved', $result->gatewayCustomerId);
+        $this->assertNotContains('/v1/customers', array_column($requests, 'path'));
+
+        $intents = array_values(array_filter($requests, fn ($r) => $r['path'] === '/v1/payment_intents'));
+        $this->assertCount(1, $intents); // só o aluguer; a caução é cativada mais tarde
+        $this->assertSame(['off_session', 'cus_saved'], [$intents[0]['params']['setup_future_usage'], $intents[0]['params']['customer']]);
+    }
+
+    public function test_stripe_saved_card_release_and_refund(): void
+    {
+        $requests = [];
+        $gateway = $this->fakeStripe(fn ($path, $params) => match (true) {
+            $path === '/v1/payment_intents' => [['id' => 'pi_off', 'object' => 'payment_intent', 'status' => 'requires_capture'], 200],
+            $path === '/v1/payment_intents/pi_hold' => [['id' => 'pi_hold', 'object' => 'payment_intent', 'status' => 'requires_capture'], 200],
+            $path === '/v1/payment_intents/pi_gone' => [['id' => 'pi_gone', 'object' => 'payment_intent', 'status' => 'canceled'], 200],
+            $path === '/v1/refunds' => [['id' => 're_1', 'object' => 'refund', 'status' => 'succeeded'], 200],
+            default => self::stripeOk($path, $params),
+        }, $requests);
+
+        $hold = $gateway->chargeSavedCard(new SavedCardCharge(418, 'Caução', 100.0, 'cus_1', 'pm_1', 'caucao-1'));
+        $this->assertSame([PaymentResult::COMPLETED, 'pi_off'], [$hold->status, $hold->paymentReference]);
+        $offSession = array_values(array_filter($requests, fn ($r) => $r['path'] === '/v1/payment_intents'))[0]['params'];
+        $this->assertSame(['manual', 'true', 'true'], [$offSession['capture_method'], $offSession['off_session'], $offSession['confirm']]);
+
+        $gateway->releaseDeposit('credit_card', 'pi_hold');
+        $gateway->releaseDeposit('credit_card', 'pi_gone'); // já libertada: não volta a cancelar
+        $this->assertSame(['/v1/payment_intents/pi_hold/cancel'], array_values(array_filter(array_column($requests, 'path'), fn ($p) => str_ends_with($p, '/cancel'))));
+
+        $refund = $gateway->refund('credit_card', 'pi_payment', 738.0, 'refund-9');
+        $this->assertSame([RefundResult::COMPLETED, 're_1'], [$refund->status, $refund->reference]);
+        $refundRequest = array_values(array_filter($requests, fn ($r) => $r['path'] === '/v1/refunds'))[0];
+        $this->assertSame(['pi_payment', 73800], [$refundRequest['params']['payment_intent'], $refundRequest['params']['amount']]);
+        $this->assertContains('Idempotency-Key: refund-9', $refundRequest['headers']);
+    }
+
+    public function test_eupago_refund_uses_oauth_and_caches_the_token(): void
+    {
+        Http::fake([
+            'sandbox.eupago.pt/api/auth/token' => Http::response(['access_token' => 'tok-1', 'expires_in' => 3600]),
+            'sandbox.eupago.pt/api/management/v1.02/refund/*' => Http::sequence()
+                ->push(['transactionStatus' => 'Success', 'refundId' => 'rf-1', 'status' => 'Pendente'])
+                ->push(['transactionStatus' => 'Rejected', 'text' => 'Saldo insuficiente']),
+        ]);
+        $gateway = new EupagoPaymentGateway('https://sandbox.eupago.pt', 'demo-key', 'secret', clientId: 'cid', clientSecret: 'csecret');
+
+        $first = $gateway->refund('mbway', '555', 838.0, 'refund-1');
+        $second = $gateway->refund('reference', '556', 10.0, 'refund-2');
+
+        $this->assertSame([RefundResult::PENDING, 'rf-1'], [$first->status, $first->reference]);
+        $this->assertSame([RefundResult::FAILED, 'Saldo insuficiente'], [$second->status, $second->message]);
+        Http::assertSentCount(3); // um só pedido de token
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/refund/555') && $r['amount'] === 838.0 && $r->hasHeader('Authorization', 'Bearer tok-1'));
+    }
+
+    public function test_eupago_refund_without_oauth_credentials_is_not_configured(): void
+    {
+        Http::fake();
+        $this->expectException(PaymentGatewayException::class);
+
+        $this->eupago()->refund('mbway', '555', 10.0, 'refund-1');
     }
 }
