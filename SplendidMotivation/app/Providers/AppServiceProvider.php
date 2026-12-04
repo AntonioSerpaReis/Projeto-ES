@@ -3,11 +3,15 @@
 namespace App\Providers;
 
 use App\Contracts\Auth0Management;
+use App\Contracts\GeocodingProvider;
 use App\Contracts\LlmClient;
 use App\Contracts\PaymentGateway;
+use App\Contracts\RouteProvider;
 use App\Integrations\Auth0Management\Auth0ManagementClient;
 use App\Integrations\Eupago\EupagoPaymentGateway;
 use App\Integrations\Llm\GeminiLlmClient;
+use App\Integrations\OpenRouteService\OpenRouteServiceClient;
+use App\Integrations\OpenStreetMap\NominatimGeocoder;
 use App\Integrations\Payments\PaymentGatewayRouter;
 use App\Integrations\Stripe\StripePaymentGateway;
 use Illuminate\Support\Facades\Vite;
@@ -43,6 +47,23 @@ class AppServiceProvider extends ServiceProvider
             timeout: (int) config('pagamentos.eupago.timeout'),
         ));
         $this->app->bind(PaymentGateway::class, PaymentGatewayRouter::class);
+
+        // Mapas e rotas de entrega (config/mapas.php): chaves só no servidor.
+        $this->app->bind(GeocodingProvider::class, fn () => new NominatimGeocoder(
+            (string) config('mapas.geocoding.base_url'),
+            (string) config('mapas.geocoding.user_agent'),
+            (string) config('mapas.geocoding.country_codes'),
+            config('mapas.geocoding.viewbox') ?: null,
+            (int) config('mapas.timeout'),
+            (bool) config('mapas.geocoding.bounded'),
+        ));
+        $this->app->bind(RouteProvider::class, fn () => new OpenRouteServiceClient(
+            config('mapas.openrouteservice.api_key'),
+            (string) config('mapas.openrouteservice.base_url'),
+            (string) config('mapas.openrouteservice.optimization_url'),
+            (string) config('mapas.openrouteservice.profile'),
+            (int) config('mapas.timeout'),
+        ));
 
         // Assistente de orçamento: LLM só no servidor (config/llm.php).
         $this->app->bind(LlmClient::class, fn () => new GeminiLlmClient(
