@@ -73,7 +73,8 @@ class CheckoutPagesTest extends TestCase
                 ->where('cart.totals.deposit', 300)
                 ->where('cart.totals.vat', 165.6)
                 ->where('cart.totals.total', 1185.6)
-                ->where('unavailable', []));
+                ->where('unavailable', [])
+                ->where('cart_count', 1)); // badge da navbar
     }
 
     public function test_cart_flags_lines_without_stock(): void
@@ -198,6 +199,7 @@ class CheckoutPagesTest extends TestCase
                 ->where('order.customer.address', 'Rua Exemplo 12, 9500-000 Ponta Delgada')
                 ->where('order.items.0.days', 3)
                 ->where('order.totals.subtotal', 300)
+                ->where('order.totals.delivery_fee', 0)
                 ->where('order.totals.vat', 69)
                 ->where('order.totals.deposit', 50)
                 ->where('order.totals.total', 419));

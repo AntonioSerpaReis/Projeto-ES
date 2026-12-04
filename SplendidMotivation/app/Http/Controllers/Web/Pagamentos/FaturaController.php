@@ -37,7 +37,8 @@ class FaturaController extends Controller
         abort_if($bill === null, 404);
 
         $user = $request->user();
-        $deposit = $this->checkout->financialSummaryFor($order)['deposit_amount'];
+        $summary = $this->checkout->financialSummaryFor($order);
+        $deposit = $summary['deposit_amount'];
         $place = trim(implode(' ', array_filter([$user->postal_code, $user->city])));
 
         return Inertia::render('Cliente/Fatura', [
@@ -57,6 +58,8 @@ class FaturaController extends Controller
                 'items' => $this->presenter->reservationItems($order->items),
                 'totals' => [
                     'subtotal' => (float) $bill->subtotal,
+                    // a entrega é faturada (entra no subtotal): aparece como linha própria na tabela
+                    'delivery_fee' => $summary['delivery_fee'],
                     'vat' => (float) $bill->tax_amount,
                     'tax_rate' => (float) $bill->tax_rate,
                     'deposit' => $deposit,
