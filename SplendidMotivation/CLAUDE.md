@@ -83,7 +83,7 @@ docker compose exec vite npm run lint                # lint JS (ESLint 9, eslint
 docker compose exec vite npm run test -- --run       # Vitest
 docker compose exec vite npm run build               # build de produção
 docker compose run --rm playwright                    # E2E e comparação visual (Playwright em contentor)
-stripe listen --forward-to localhost:8000/stripe/webhook   # webhooks do Stripe/Cashier em local
+stripe listen --forward-to localhost:8000/api/v1/pagamentos/webhooks/stripe   # webhooks do Stripe em local (mostra o whsec_ para STRIPE_WEBHOOK_SECRET)
 ```
 
 ### Particularidades deste ambiente (Windows)
@@ -91,6 +91,10 @@ stripe listen --forward-to localhost:8000/stripe/webhook   # webhooks do Stripe/
 - O host tem Node 22 (preciso para o servidor MCP `playwright` via `npx`), mas o projeto **não** usa o `node_modules/` do host: `npm` corre sempre no contentor `vite`.
 - O GitHub CLI (`gh`) não está instalado e o repositório é privado: o Claude não consegue ver PRs nem o CI. Para isso: `winget install GitHub.cli` + `gh auth login`.
 - `php artisan tinker <ficheiro>` com `exec -T` fica à espera de input no fim; para scripts de verificação usa um teste ou `php artisan tinker --execute="..."`.
+- Vite em dev: um package novo que só é importado numa página (ex.: `@stripe/react-stripe-js`) faz o Vite reotimizar as dependências a meio da sessão e o browser fica com duas cópias do React ("Invalid hook call"). Acrescenta-o a `optimizeDeps.include` no `vite.config.js` e reinicia o contentor `vite`.
+- Playwright MCP: os screenshots só podem ser gravados dentro do projeto (ex.: `.playwright-mcp/`, ignorado pelo Git).
+- Pagamentos com cartão em local: `STRIPE_KEY` é a `pk_test_...` (pública) e `STRIPE_SECRET` a `sk_test_...`. Cartão de teste `4242 4242 4242 4242`.
+- Gemini: o modelo principal às vezes responde 503 ("high demand"); o cliente tenta o `LLM_FALLBACK_MODEL`. O `gemini-3.5-flash` completo demorava 15-35 s por resposta, por isso o padrão é o `gemini-3.5-flash-lite` com `LLM_THINKING_LEVEL=minimal` (1-4 s).
 - Pastas com `node_modules/` fora dos volumes (ex.: clones temporários) podem ter caminhos longos demais para o Windows apagar; apaga-as a partir de um contentor (`docker run --rm -v <pasta>:/x alpine rm -rf /x/...`).
 
 ## Estrutura (estrutura base do Laravel + subpastas por domínio)
@@ -111,6 +115,8 @@ app/
   Integrations/<Fornecedor>/         implementações (Stripe/Cashier, OpenRouteService, Llm, Auth0Management)
   Events/<Dominio>/  Listeners/<Dominio>/  Jobs/<Dominio>/
   Policies/
+  Support/                           objetos de apoio (Llm, Pagamentos, Reservas/OrderPresenter)
+  Support/DemoData/                  dados de exemplo das páginas ainda não ligadas; apaga o ficheiro quando a página passar a dados reais
 database/migrations/  database/factories/  database/seeders/
 routes/
   web.php                            só faz require de routes/web/<dominio>.php
@@ -122,7 +128,7 @@ resources/js/
   Components/ui/                     componentes base tirados do frame Componentes do Figma
   Components/<Dominio>/              componentes de domínio (EquipmentCard, CartSummary, ...)
   lib/                               cliente axios, helpers de datas e preços
-tests/Feature/<Dominio>/  tests/Unit/<Dominio>/  tests/e2e/ (Playwright)  tests/js/setup.js (Vitest)
+tests/Feature/<Dominio>/  tests/Unit/<Dominio>/  tests/Fakes/ (ex.: FakeLlmClient)  tests/e2e/ (Playwright)  tests/js/ (Vitest)
 config/rabbitmq.php                  ligação AMQP e exchange splendid.events (php-amqplib)
 docs/openapi/                        os 8 contratos
 k8s/                                 manifests Kubernetes (base + overlays)
@@ -283,15 +289,17 @@ Quando terminares qualquer alteração, testa antes de responder. Não digas que
 - [x] **Fase 0 — Setup:** `docker-compose.yml` + `infra/docker/` para esta app (serviços da tabela acima); MySQL em vez de SQLite no `.env.example`; remover Bref e `serverless.yml`; resolver o conflito Tailwind 3 / `@tailwindcss/vite` 4 no `package.json` (fica um só); instalar ESLint, Vitest, Playwright; `APP_LOCALE=pt_PT`; CI no GitHub Actions. O Breeze só sai na Fase 1. *Concluída a 2026-11-28 (PR #2). Ficou para depois: traduções em `lang/pt_PT` (Fase 1) e migrations do Cashier (Fase 5).*
 - [x] **Fase 1 — Auth0 e RBAC:** `auth0/login`, remover Breeze, `users.auth0_id` + `users.role`, middleware `role`, completar perfil, layouts com navbar e avatar. *Concluída a 2026-11-29 (branch `feat/1-utilizadores`): API `utilizadores` completa (perfil + gestão Admin), páginas Completar perfil e Perfil, NIF com dígito de controlo, telemóvel com indicativo por país (E.164). Ficou para depois: página Admin · Utilizadores (Fase 9), `AdminLayout`/`StaffLayout` (com a primeira página de admin/staff), `user.registered` no RabbitMQ (Fase 6), E2E do login (Fase 10). O branding do Universal Login (ecrãs 2, 3, 16) e o idioma pt-PT configuram-se no painel do Auth0.*
 - Nota Auth0: o SDK guarda em cache 5 s o utilizador lido da sessão. Depois de alterar o utilizador autenticado num controller Web, chama `Auth::setUser($user)`, senão o pedido seguinte vê os dados antigos.
-- [ ] **Fase 2 — Equipamentos e categorias:** catálogo, detalhe, inventário do Admin (medialibrary + MinIO, query-builder). *Em curso (branch `feat/2-equipamentos`): API `catalogo` + `categorias` completa, páginas Catálogo, Detalhe e Admin · Inventário com dados reais (popups gravam pela API, fotos pela medialibrary). Os filtros do catálogo seguem o contrato (`?category=`), por isso não usam o `spatie/laravel-query-builder` (que exige `filter[...]`). `equipment.specs` é texto com JSON (a coluna JSON do MySQL baralhava a ordem). Falta: página Admin · Manutenção (dados de exemplo).*
-- [ ] **Fase 3 — Kubernetes local:** manifests em `k8s/`, Ingress, Job de migrations, HPA.
-- [ ] **Fase 4 — Carrinho e reservas:** bloqueio de 15 min, anti double-booking, histórico, cancelar, FullCalendar.
-- [ ] **Fase 5 — Pagamentos:** Cashier/Stripe, caução, webhooks, faturas PDF.
-- [ ] **Fase 6 — Eventos e notificações:** RabbitMQ, Alertar Utilizador, Reverb, email.
-- [ ] **Fase 7 — Logística (Staff):** entregas, mapa e rotas, levantamentos, devoluções, avarias, acerto.
-- [x] **Fase 8 — Assistente de IA no Pedir Orçamento.** *Concluída a 2026-12-04 (branch `feat/8-orcamento-ia`): API `orcamentoia` (conversa + adicionar ao carrinho) com Gemini por function calling sobre o catálogo; o servidor valida stock e orçamento e calcula os preços; dados pessoais apagados antes de ir para o LLM; modelo de reserva quando o principal está sobrecarregado. Página Assistente de Orçamento com dados reais. A conversa é por REST (o WebSocket do diagrama fica para a Fase 6).*
-- [ ] **Fase 9 — Dashboard e relatórios do Admin, Gerir Utilizadores.**
-- [ ] **Fase 10 — Testes E2E, acessibilidade, desempenho, deploy final.**
+- [x] **Fase 2 — Equipamentos e categorias:** catálogo, detalhe, inventário do Admin (medialibrary + MinIO, query-builder). *Concluída (PR #10): API `catalogo` + `categorias` completa, páginas Catálogo, Detalhe e Admin · Inventário com dados reais (popups gravam pela API, fotos pela medialibrary). Os filtros do catálogo seguem o contrato (`?category=`), por isso não usam o `spatie/laravel-query-builder` (que exige `filter[...]`). `equipment.specs` é texto com JSON (a coluna JSON do MySQL baralhava a ordem). A página Admin · Manutenção passa para a Fase 7 (usa os endpoints `/manutencoes` do contrato de Logística).*
+- [ ] **Fase 3 — Kubernetes local:** manifests em `k8s/`, Ingress, Job de migrations, HPA. *Por começar: a pasta `k8s/` não existe; falta também a imagem Docker de produção.*
+- [ ] **Fase 4 — Carrinho e reservas:** bloqueio de 15 min, anti double-booking, histórico, cancelar, FullCalendar. *Em curso (PRs #11 e #16): API `reservas` e carrinho completos; páginas Carrinho, Checkout, Histórico e Cancelar com dados reais; badge do carrinho (`cart_count` partilhado). Falta: integrar `fix/reservas-expirar-pendentes` (job a cada minuto que cancela `pending` expiradas + serviço `scheduler`); usar o FullCalendar (instalado, nenhuma página o usa); teste de concorrência com pedidos em paralelo (o atual é sequencial).*
+- [ ] **Fase 5 — Pagamentos:** Cashier/Stripe, caução, webhooks, faturas PDF. *Em curso (PRs #12 e #16): cartão por Stripe Elements (só o `pm_...` chega ao servidor), caução cativada (captura manual), MB WAY e Multibanco (Eupago), webhooks assinados, páginas Pagamento, Pedido Confirmado e Fatura com dados reais. O código usa o `stripe-php` diretamente (o Cashier está instalado mas não é usado: decidir se fica). Falta: integrar `fix/pagamentos-fronteira`; **reembolsos reais** (hoje o cancelamento só grava um `refund` `pending`, nunca chega ao Stripe, e conta a caução cativada como paga); acerto final da caução (3 cenários, com a Fase 7); fatura em PDF; guardar marca/últimos 4 dígitos do cartão; testar webhooks reais (Stripe CLI, sandbox Eupago).*
+- [ ] **Fase 6 — Eventos e notificações:** RabbitMQ, Alertar Utilizador, Reverb, email. *Por começar: há eventos Laravel (`reservation.*`, `payment.*`, `user.registered`) mas nada publica no RabbitMQ (`config/rabbitmq.php` sem uso); falta a API `notificacoes` (3 endpoints), as páginas de Notificações (cliente e staff, ainda com `NotificacoesDemo`), os emails (nenhum Mailable), o Reverb + Echo (sem serviço `reverb` no Compose) e o scheduler `schedule.*`.*
+- [ ] **Fase 7 — Logística (Staff):** entregas, mapa e rotas, levantamentos, devoluções, avarias, acerto. *Por começar: nenhum endpoint de `logisticaopenapi_2.yaml` existe; as 5 páginas do Staff e Admin · Manutenção usam `LogisticaDemo`/`AdminDemo`. O checkout com entrega usa 2 moradas fixas com coordenadas aproximadas e um mapa ilustrativo até haver Nominatim e OpenRouteService.*
+- [x] **Fase 8 — Assistente de IA no Pedir Orçamento.** *Concluída a 2026-12-04 (PR #17): API `orcamentoia` (conversa + adicionar ao carrinho) com Gemini por function calling sobre o catálogo; o servidor valida stock e orçamento e calcula os preços; dados pessoais apagados antes de ir para o LLM; modelo de reserva quando o principal está sobrecarregado. Página Assistente de Orçamento com dados reais. A conversa é por REST (o WebSocket do diagrama fica para a Fase 6).*
+- [ ] **Fase 9 — Dashboard e relatórios do Admin, Gerir Utilizadores.** *Gerir Utilizadores já está feito (Fase 1). Falta a API `relatorios` (dashboard, financeiros, export CSV e PDF) e as páginas Admin · Dashboard e Relatórios (ainda com `AdminDemo`).*
+- [ ] **Fase 10 — Testes E2E, acessibilidade, desempenho, deploy final.** *Os E2E são só o `smoke.spec.js`; falta um por fluxo principal e pô-los no CI. Conhecido: 9 px de overflow horizontal a 360 px.*
+
+Fora do código (contas e documentos): branding e pt-PT do Universal Login no Auth0 (ecrãs 2, 3, 16); plano e limite de gasto da chave Gemini (o plano gratuito pode usar as conversas para treino); diagrama de arquitetura no Figma e SDD ainda dizem "LLM (Claude API)".
 
 Atualiza esta lista quando uma fase ficar concluída.
 
