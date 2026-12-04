@@ -1,11 +1,11 @@
+import DeliveryAddress from '@/Components/Logistica/DeliveryAddress';
 import CheckoutSteps from '@/Components/Reservas/CheckoutSteps';
 import OrderSummary from '@/Components/Reservas/OrderSummary';
 import Button from '@/Components/ui/Button';
 import Card from '@/Components/ui/Card';
-import { MapPinIcon, TruckIcon } from '@/Components/ui/Icons';
 import Input from '@/Components/ui/Input';
 import AppLayout from '@/Layouts/AppLayout';
-import { deliverySlots, loadCheckout, rentalPeriod, saveCheckout } from '@/lib/checkout';
+import { deliverySlots, loadCheckout, POSTAL_CODE, rentalPeriod, saveCheckout } from '@/lib/checkout';
 import { euroCents } from '@/lib/money';
 import { Head, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
@@ -15,30 +15,11 @@ import { useMemo, useState } from 'react';
  * Os totais de cada opção vêm do servidor (`totals_by_method`). "Continuar para pagamento" guarda
  * os dados no browser (lib/checkout.js): a reserva só é criada no passo seguinte, ao pagar.
  *
- * Até à Fase 7 (Nominatim + OpenRouteService) as moradas de entrega são só as sugestões abaixo,
- * com coordenadas aproximadas, e a rota no mapa é ilustrativa; a montagem no local segue nas
- * notas da entrega (o contrato ainda não tem preço de montagem).
+ * A morada da entrega e a rota vêm de /api/v1/mapas (Nominatim + OpenRouteService, no servidor);
+ * a montagem no local segue nas notas da entrega (o contrato ainda não tem preço de montagem).
  */
 const fieldClasses =
     'w-full rounded border border-border bg-surface-2 px-4 py-[13px] text-base text-text focus:border-text focus:ring-0 [color-scheme:dark]';
-const suggestions = [
-    {
-        name: 'Parque Urbano de Ponta Delgada',
-        place: '9500-000 Ponta Delgada, Açores',
-        postal_code: '9500-000',
-        city: 'Ponta Delgada',
-        latitude: 37.7412,
-        longitude: -25.6756,
-    },
-    {
-        name: 'Parque Urbano da Lagoa',
-        place: '9560-000 Lagoa, Açores',
-        postal_code: '9560-000',
-        city: 'Lagoa',
-        latitude: 37.745,
-        longitude: -25.5717,
-    },
-];
 
 function Option({ value, checked, onChange, title, subtitle, children }) {
     return (
@@ -71,30 +52,6 @@ function Field({ label, children }) {
     );
 }
 
-/** Mapa ilustrativo da rota sede → local (substituído por Leaflet + OpenStreetMap na Fase 7). */
-function RoutePreview() {
-    return (
-        <div className="relative h-[190px] overflow-hidden rounded-card border border-border bg-surface-2" role="img" aria-label="Mapa com a rota desde a sede até ao local do evento">
-            <svg viewBox="0 0 720 190" preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden="true">
-                {[45, 105, 150].map((y) => (
-                    <rect key={y} x="0" y={y} width="720" height="10" fill="#262626" />
-                ))}
-                {[90, 315, 450, 590].map((x) => (
-                    <rect key={x} x={x} y="0" width="10" height="190" fill="#262626" />
-                ))}
-                <path d="M95 150 V105 H320 V45 H590" fill="none" stroke="#fff" strokeWidth="4" />
-            </svg>
-            <span className="absolute left-[13.2%] top-[150px] flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-text bg-bg text-2xs font-bold text-text">
-                S
-            </span>
-            <span className="absolute left-[82%] top-[45px] flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-text bg-primary text-2xs font-bold text-on-primary">
-                1
-            </span>
-            <span className="absolute bottom-2 right-3 text-2xs text-text-muted">OpenStreetMap</span>
-        </div>
-    );
-}
-
 export default function Checkout({ cart, totals_by_method: totalsByMethod, contact: profile, delivery_fee: deliveryFee, pickup_location: pickupLocation }) {
     const saved = useMemo(() => loadCheckout(), []);
     const period = rentalPeriod(cart.items);
@@ -109,9 +66,8 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
     const [fulfilment, setFulfilment] = useState(saved?.delivery_method ?? 'pickup');
     const [pickupDate, setPickupDate] = useState(saved?.pickup?.date ?? period.start);
     const [pickupTime, setPickupTime] = useState(saved?.pickup?.time ?? '10:00');
-    const [address, setAddress] = useState(saved?.delivery?.address ?? '');
-    const [place, setPlace] = useState(() => suggestions.find((s) => s.name === saved?.delivery?.address) ?? null);
-    const [showSuggestions, setShowSuggestions] = useState(false);
+    // Morada escolhida na pesquisa (com coordenadas); volta a aparecer se o cliente regressar do pagamento.
+    const [place, setPlace] = useState(() => (saved?.delivery?.latitude ? { ...saved.delivery } : null));
     const [deliverySlot, setDeliverySlot] = useState(slots.delivery[0]?.value ?? '');
     const [collectionSlot, setCollectionSlot] = useState(slots.collection[0]?.value ?? '');
     const [assembly, setAssembly] = useState(saved?.delivery?.assembly ?? false);
@@ -122,7 +78,9 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
     const setField = (field) => (e) => setContact((c) => ({ ...c, [field]: e.target.value }));
     const contactOk = Object.values(contact).every((v) => String(v).trim() !== '');
     const fulfilmentOk =
-        fulfilment === 'pickup' ? Boolean(pickupDate && pickupTime) : Boolean(place && deliverySlot);
+        fulfilment === 'pickup'
+            ? Boolean(pickupDate && pickupTime)
+            : Boolean(place && POSTAL_CODE.test(place.postal_code ?? '') && deliverySlot);
     const canContinue = terms && deposit && contactOk && fulfilmentOk;
 
     const continueToPayment = () => {
@@ -132,7 +90,7 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
             pickup: { date: pickupDate, time: pickupTime },
             delivery: place
                 ? {
-                      address: place.name,
+                      address: place.address,
                       postal_code: place.postal_code,
                       city: place.city,
                       latitude: place.latitude,
@@ -149,7 +107,9 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
     const help = !contactOk
         ? 'Preenche os dados de contacto para continuar.'
         : fulfilment === 'delivery' && !place
-          ? 'Escolhe a morada do evento na lista de sugestões para continuar.'
+          ? 'Procura a morada do evento e escolhe-a na lista para continuar.'
+          : fulfilment === 'delivery' && !POSTAL_CODE.test(place.postal_code ?? '')
+            ? 'Indica o código postal do local (ex.: 9500-000) para continuar.'
           : `Aceita os termos e a caução${fulfilment === 'delivery' ? ' e indica a morada' : ''} para continuar.`;
 
     return (
@@ -220,46 +180,7 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
                                             : 'Custo calculado mediante orçamento'
                                     }
                                 >
-                                    <div className="relative">
-                                        <Field label="Morada do evento">
-                                            <input
-                                                type="text"
-                                                value={address}
-                                                onChange={(e) => {
-                                                    setAddress(e.target.value);
-                                                    setPlace(null);
-                                                    setShowSuggestions(e.target.value.length > 2);
-                                                }}
-                                                placeholder="Pesquisar morada ou local"
-                                                autoComplete="street-address"
-                                                className={`${fieldClasses} placeholder:text-text-muted`}
-                                            />
-                                        </Field>
-                                        {showSuggestions && (
-                                            <ul className="mt-2 overflow-hidden rounded-card border border-border" aria-label="Sugestões de morada">
-                                                {suggestions.map((s, i) => (
-                                                    <li key={s.name}>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setAddress(s.name);
-                                                                setPlace(s);
-                                                                setShowSuggestions(false);
-                                                            }}
-                                                            className={`flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2 ${i === 0 ? 'bg-surface-2' : 'bg-bg'}`}
-                                                        >
-                                                            <MapPinIcon className="size-4 text-text" />
-                                                            <span className="flex flex-col">
-                                                                <span className="text-sm font-semibold text-text">{s.name}</span>
-                                                                <span className="text-xs+ text-text-muted">{s.place}</span>
-                                                            </span>
-                                                        </button>
-                                                    </li>
-                                                ))}
-                                                <li className="bg-bg px-4 pb-2 text-right text-2xs text-text-muted">sugestões por OpenStreetMap</li>
-                                            </ul>
-                                        )}
-                                    </div>
+                                    <DeliveryAddress value={place} onChange={setPlace} deliveryFee={deliveryFee}>
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <Field label="Entrega">
                                             <select className={fieldClasses} value={deliverySlot} onChange={(e) => setDeliverySlot(e.target.value)}>
@@ -280,14 +201,7 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
                                             </select>
                                         </Field>
                                     </div>
-                                    {place && <RoutePreview />}
-                                    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs+">
-                                        <span className="flex items-center gap-2 text-text-muted">
-                                            <TruckIcon className="size-4" />
-                                            {place ? `${place.city} · distância calculada na confirmação da entrega` : 'Indica a morada para calcular a distância'}
-                                        </span>
-                                        <span className="font-semibold text-text">Taxa de entrega e recolha: {euroCents(deliveryFee)}</span>
-                                    </p>
+                                    </DeliveryAddress>
                                     <label className="flex cursor-pointer items-center gap-2.5">
                                         <input
                                             type="checkbox"

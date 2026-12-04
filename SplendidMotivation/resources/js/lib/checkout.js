@@ -8,6 +8,9 @@ import { parseIso, shortDate, toIso } from '@/lib/dates';
  */
 const KEY = 'splendid.checkout';
 
+/** Código postal português: 9500 ou 9500-000 (obrigatório na entrega). */
+export const POSTAL_CODE = /^\d{4}(-\d{3})?$/;
+
 export function saveCheckout(data) {
     try {
         sessionStorage.setItem(KEY, JSON.stringify(data));

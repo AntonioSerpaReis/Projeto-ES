@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkoutPayload, clearCheckout, deliverySlots, loadCheckout, rentalPeriod, saveCheckout, toUtcIso } from './checkout';
+import { checkoutPayload, clearCheckout, deliverySlots, loadCheckout, POSTAL_CODE, rentalPeriod, saveCheckout, toUtcIso } from './checkout';
 
 const items = [
     { start_date: '2026-12-14', end_date: '2026-12-16' },
@@ -17,6 +17,11 @@ describe('checkout', () => {
         expect(loadCheckout()).toEqual({ contact });
         clearCheckout();
         expect(loadCheckout()).toBeNull();
+    });
+
+    it('valida o código postal português', () => {
+        expect(['9500', '9500-000', '9545'].every((c) => POSTAL_CODE.test(c))).toBe(true);
+        expect(['', '950', '9500-00', 'abcd', '9500 000'].some((c) => POSTAL_CODE.test(c))).toBe(false);
     });
 
     it('calcula o período do aluguer (primeiro início, último fim)', () => {
