@@ -7,15 +7,100 @@ info:
     (maintenances, devolutions, devolution_items, deliveries, rentals).
     Exposta pela Web EAPI e servida pela **Gerir Logística** (Process API), que usa a Equipamentos API (manutenções),
     a Reservas API (levantamentos, entregas, devoluções) e a Pagamentos API (caução). Publica `delivery.*` e `equipment.damaged`
-    e consome `reservation.*`. O mapa e a rota de entrega são desenhados no frontend (não há API de mapas no backend).
+    e consome `reservation.*`. O mapa e a rota são desenhados no frontend (Leaflet + OpenStreetMap), mas as moradas e as rotas
+    vêm de `/mapas/*`: o browser nunca chama o Nominatim nem o OpenRouteService (a chave fica no servidor).
     As entregas são criadas no `POST /checkout` (API de Pagamentos); aqui é feita a sua gestão pelo Staff.
-  version: 1.2.0
+  version: 1.3.0
 
 servers:
   - url: http://localhost:8000/api/v1
     description: Servidor de Desenvolvimento (Laravel)
 
 paths:
+  /mapas/moradas:
+    get:
+      summary: Pesquisar Moradas (geocoding)
+      description: >
+        Converte uma morada ou local em coordenadas (Nominatim/OpenStreetMap), só dentro dos Açores. Usado no checkout com
+        entrega. Pela política do Nominatim, o site só pesquisa quando o cliente confirma (Enter/Procurar), nunca enquanto
+        escreve; as respostas ficam em cache. Alguns locais não têm código postal (`postal_code` null): o cliente indica-o.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Morada ou nome do local
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 200
+          example: "Portas da Cidade, Ponta Delgada"
+      responses:
+        '200':
+          description: Até 5 moradas encontradas (lista vazia se não houver resultados).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    maxItems: 5
+                    items:
+                      $ref: '#/components/schemas/GeocodedPlace'
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Texto em falta ou com menos de 3 caracteres.
+        '429':
+          description: Demasiados pedidos (30 por minuto).
+        '503':
+          description: Serviço de moradas indisponível (o checkout continua a funcionar).
+
+  /mapas/rota:
+    get:
+      summary: Calcular Rota de Entrega
+      description: >
+        Melhor percurso de carro desde o armazém (`MAPAS_ARMAZEM_LAT/LNG`) até ao local de entrega (OpenRouteService).
+        Devolve a distância, o tempo, a linha para desenhar no mapa e as instruções. Respostas em cache.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: latitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+          example: 37.7395
+        - name: longitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+          example: -25.6685
+      responses:
+        '200':
+          description: Rota calculada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryRoute'
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Coordenadas em falta ou fora dos limites.
+        '429':
+          description: Demasiados pedidos (30 por minuto).
+        '503':
+          description: Serviço de rotas indisponível (a entrega continua disponível, só sem mapa).
+
   /manutencoes:
     get:
       summary: Listar Manutenções de Equipamentos
@@ -751,6 +836,90 @@ components:
       bearerFormat: JWT
 
   schemas:
+    GeocodedPlace:
+      type: object
+      properties:
+        label:
+          type: string
+          example: "Portas da Cidade, Praça Gonçalo Velho Cabral"
+        place:
+          type: string
+          description: Código postal e localidade, para mostrar por baixo da morada
+          example: "9545 Ponta Delgada"
+        address:
+          type: string
+          example: "Portas da Cidade, Praça Gonçalo Velho Cabral"
+        postal_code:
+          type: [string, "null"]
+          example: "9545"
+        city:
+          type: [string, "null"]
+          example: "Ponta Delgada"
+        latitude:
+          type: number
+          format: double
+          example: 37.7395091
+        longitude:
+          type: number
+          format: double
+          example: -25.6684646
+
+    DeliveryRoute:
+      type: object
+      properties:
+        origin:
+          type: object
+          properties:
+            name:
+              type: string
+              example: "Armazém Splendid Motivation"
+            latitude:
+              type: number
+              format: double
+              example: 37.756228
+            longitude:
+              type: number
+              format: double
+              example: -25.704707
+        destination:
+          type: object
+          properties:
+            latitude:
+              type: number
+              format: double
+            longitude:
+              type: number
+              format: double
+        distance_km:
+          type: number
+          format: double
+          example: 4.9
+        duration_min:
+          type: integer
+          example: 10
+        geometry:
+          type: array
+          description: Linha do percurso para o mapa, como pares [latitude, longitude] (no máximo 500 pontos)
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+              format: double
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              instruction:
+                type: string
+                example: "Siga para oeste em direção a Rua Engenheiro Costa Matos"
+              distance_m:
+                type: number
+                format: double
+                example: 265
+
     Maintenance:
       type: object
       description: Tabela `maintenances`
