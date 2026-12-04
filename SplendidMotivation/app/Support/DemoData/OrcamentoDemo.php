@@ -29,7 +29,7 @@ class OrcamentoDemo
             ['slug' => 'palco-modular-4x3', 'name' => 'Palco Modular 4×3 m', 'quantity' => 1, 'daily_rate' => 210.0],
         ];
         $subtotal = array_sum(array_map(fn ($i) => $i['quantity'] * $i['daily_rate'], $items));
-        $vat = round($subtotal * ReservasDemo::VAT_RATE, 2);
+        $vat = round($subtotal * (float) config('pagamentos.checkout.tax_rate') / 100, 2);
 
         return [
             'tags' => ['Concerto', '300 pessoas', 'Exterior', '12 dez', '6 horas'],

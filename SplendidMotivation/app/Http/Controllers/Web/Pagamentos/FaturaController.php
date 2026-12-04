@@ -3,20 +3,66 @@
 namespace App\Http\Controllers\Web\Pagamentos;
 
 use App\Http\Controllers\Controller;
-use App\Support\DemoData\ReservasDemo;
+use App\Services\Pagamentos\FaturaService;
+use App\Services\Pagamentos\PagamentoQueryService;
+use App\Services\Reservas\CheckoutService;
+use App\Services\Reservas\ReservaService;
+use App\Support\Reservas\OrderPresenter;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Fatura (ecrã 15, Figma 44:1103). Dados de exemplo até à Fase 5 (faturas PDF).
+ * Fatura (ecrã 15, Figma 44:1103) de uma reserva paga. "Imprimir" usa a impressão do browser.
+ * A base tributável é o aluguer + a entrega; a caução não é faturada, mas aparece no total pago.
  */
 class FaturaController extends Controller
 {
-    public function __invoke(int $reservation): Response
-    {
-        $order = ReservasDemo::order();
-        abort_unless(in_array($reservation, array_column(ReservasDemo::history(), 'id'), true), 404);
+    public function __construct(
+        private readonly ReservaService $reservas,
+        private readonly CheckoutService $checkout,
+        private readonly FaturaService $faturas,
+        private readonly PagamentoQueryService $pagamentos,
+        private readonly OrderPresenter $presenter,
+    ) {}
 
-        return Inertia::render('Cliente/Fatura', ['order' => ['id' => $reservation] + $order]);
+    public function __invoke(Request $request, int $reservation): Response
+    {
+        $order = $this->reservas->find($reservation);
+
+        abort_if($order === null, 404);
+        abort_unless((int) $order->user_id === (int) $request->user()->id, 403);
+
+        $bill = $this->faturas->findForReservation($order->id);
+        abort_if($bill === null, 404);
+
+        $user = $request->user();
+        $deposit = $this->checkout->financialSummaryFor($order)['deposit_amount'];
+        $place = trim(implode(' ', array_filter([$user->postal_code, $user->city])));
+
+        return Inertia::render('Cliente/Fatura', [
+            'order' => [
+                'id' => $order->id,
+                'number' => ReservaService::reference($order->id),
+                'invoice_number' => $bill->invoice_number,
+                'issued_at' => $bill->issued_at->toDateString(),
+                'status' => $bill->status,
+                'payment_method' => OrderPresenter::paymentMethodLabel($this->pagamentos->paymentMethod($order->id)),
+                'customer' => [
+                    'name' => $user->billing_name ?: $user->name,
+                    'nif' => $user->nif,
+                    'address' => implode(', ', array_filter([$user->address, $place])),
+                    'email' => $user->email,
+                ],
+                'items' => $this->presenter->reservationItems($order->items),
+                'totals' => [
+                    'subtotal' => (float) $bill->subtotal,
+                    'vat' => (float) $bill->tax_amount,
+                    'tax_rate' => (float) $bill->tax_rate,
+                    'deposit' => $deposit,
+                    'total' => round((float) $bill->total_amount + $deposit, 2),
+                ],
+            ],
+        ]);
     }
 }
