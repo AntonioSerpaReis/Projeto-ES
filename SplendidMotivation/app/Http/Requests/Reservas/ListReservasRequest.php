@@ -21,7 +21,7 @@ class ListReservasRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'status' => ['sometimes', Rule::in(['pending', 'confirmed', 'cancelled', 'completed'])],
+            'status' => ['sometimes', Rule::in(['pending', 'confirmed', 'in_progress', 'cancelled', 'completed'])],
             'search' => ['sometimes', 'nullable', 'string', 'max:255'],
             'from' => ['sometimes', 'date_format:Y-m-d'],
             'to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:from'],

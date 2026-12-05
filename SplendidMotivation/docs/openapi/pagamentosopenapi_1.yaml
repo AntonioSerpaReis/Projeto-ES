@@ -672,7 +672,7 @@ components:
           example: 2643.15
         status:
           type: [string, "null"]
-          enum: [pending, confirmed, cancelled, completed, null]
+          enum: [pending, confirmed, in_progress, cancelled, completed, null]
           example: pending
         delivery_method:
           type: string
