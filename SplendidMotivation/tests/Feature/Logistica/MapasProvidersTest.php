@@ -88,6 +88,29 @@ class MapasProvidersTest extends TestCase
             && $r['language'] === 'pt');
     }
 
+    public function test_route_via_several_points_returns_one_leg_per_pair(): void
+    {
+        Http::fake(['ors.test/openrouteservice/*' => Http::response(['features' => [[
+            'geometry' => ['coordinates' => [[-25.70, 37.75], [-25.66, 37.74], [-25.52, 37.82], [-25.70, 37.75]]],
+            'properties' => [
+                'summary' => ['distance' => 30000, 'duration' => 2400],
+                'segments' => [
+                    ['distance' => 4900, 'duration' => 600, 'steps' => [['instruction' => 'Siga para oeste', 'distance' => 4900]]],
+                    ['distance' => 20100, 'duration' => 1440, 'steps' => [['instruction' => 'Vire à direita', 'distance' => 20100]]],
+                    ['distance' => 5000, 'duration' => 360, 'steps' => []],
+                ],
+            ],
+        ]]])]);
+
+        $route = $this->ors()->routeVia([[37.75, -25.70], [37.74, -25.66], [37.82, -25.52], [37.75, -25.70]]);
+
+        $this->assertSame(30000.0, $route['distance_m']);
+        $this->assertCount(3, $route['legs']);
+        $this->assertSame(20100.0, $route['legs'][1]['distance_m']);
+        $this->assertSame('Vire à direita', $route['legs'][1]['steps'][0]['instruction']);
+        Http::assertSent(fn (Request $r) => $r['coordinates'] === [[-25.70, 37.75], [-25.66, 37.74], [-25.52, 37.82], [-25.70, 37.75]]);
+    }
+
     public function test_long_routes_are_simplified(): void
     {
         $line = array_map(fn ($i) => [-25.7 + $i / 10000, 37.7], range(0, 1999));

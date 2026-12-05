@@ -66,6 +66,11 @@ class MapasApiTest extends TestCase
                 ];
             }
 
+            public function routeVia(array $points): array
+            {
+                return ['distance_m' => 0.0, 'duration_s' => 0.0, 'geometry' => $points, 'legs' => []];
+            }
+
             public function optimize(array $start, array $stops): array
             {
                 return ['order' => array_keys($stops), 'duration_s' => 0.0];

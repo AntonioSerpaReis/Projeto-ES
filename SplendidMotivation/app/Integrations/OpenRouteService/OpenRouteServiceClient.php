@@ -28,8 +28,24 @@ class OpenRouteServiceClient implements RouteProvider
 
     public function route(array $from, array $to): array
     {
+        $route = $this->routeVia([$from, $to]);
+
+        return [
+            'distance_m' => $route['distance_m'],
+            'duration_s' => $route['duration_s'],
+            'geometry' => $route['geometry'],
+            'steps' => $route['legs'][0]['steps'] ?? [],
+        ];
+    }
+
+    public function routeVia(array $points): array
+    {
+        if (count($points) < 2) {
+            throw new MapasUnavailableException('OpenRouteService: são precisos pelo menos 2 pontos.');
+        }
+
         $response = $this->post(rtrim($this->baseUrl, '/')."/v2/directions/{$this->profile}/geojson", [
-            'coordinates' => [[$from[1], $from[0]], [$to[1], $to[0]]],
+            'coordinates' => array_map(fn (array $p) => [$p[1], $p[0]], array_values($points)),
             'language' => 'pt',
             'instructions' => true,
         ]);
@@ -40,18 +56,22 @@ class OpenRouteServiceClient implements RouteProvider
         }
 
         $line = array_map(fn (array $p) => [(float) $p[1], (float) $p[0]], $feature['geometry']['coordinates'] ?? []);
-        $steps = [];
-        foreach ($feature['properties']['segments'] ?? [] as $segment) {
-            foreach ($segment['steps'] ?? [] as $step) {
-                $steps[] = ['instruction' => (string) $step['instruction'], 'distance_m' => (float) $step['distance']];
-            }
-        }
+
+        // Um "segment" por troço entre pontos consecutivos.
+        $legs = array_map(fn (array $segment) => [
+            'distance_m' => (float) ($segment['distance'] ?? 0),
+            'duration_s' => (float) ($segment['duration'] ?? 0),
+            'steps' => array_map(fn (array $step) => [
+                'instruction' => (string) $step['instruction'],
+                'distance_m' => (float) $step['distance'],
+            ], $segment['steps'] ?? []),
+        ], $feature['properties']['segments'] ?? []);
 
         return [
             'distance_m' => (float) ($feature['properties']['summary']['distance'] ?? 0),
             'duration_s' => (float) ($feature['properties']['summary']['duration'] ?? 0),
             'geometry' => self::simplify($line),
-            'steps' => $steps,
+            'legs' => $legs,
         ];
     }
 
