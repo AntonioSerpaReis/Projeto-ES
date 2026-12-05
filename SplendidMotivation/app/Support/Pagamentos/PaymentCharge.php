@@ -22,6 +22,8 @@ final readonly class PaymentCharge
         public ?string $cardToken = null,   // tok_... ou pm_... (Stripe.js)
         public ?string $mbwayPhone = null,  // E.164 (+351912345678)
         public ?CarbonInterface $referenceExpiresOn = null, // prazo da referência Multibanco
+        public ?string $gatewayCustomerId = null,           // cliente já existente no gateway (cus_...)
+        public bool $deferDeposit = false,                   // cartão: guardar o cartão e cativar a caução mais tarde
     ) {}
 
     /** Identificador da reserva no gateway (volta nos webhooks). */

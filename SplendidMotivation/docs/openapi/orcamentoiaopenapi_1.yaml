@@ -77,6 +77,8 @@ paths:
                     description: "`null` enquanto o assistente ainda precisa de mais informação."
         '401':
           description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
         '422':
           description: Erro de validação nos dados enviados.
         '429':
@@ -151,6 +153,8 @@ paths:
                     example: 5
         '401':
           description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
         '422':
           description: Erro de validação ou stock indisponível para algum dos itens sugeridos.
 

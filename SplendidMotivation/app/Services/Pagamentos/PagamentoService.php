@@ -3,11 +3,13 @@
 namespace App\Services\Pagamentos;
 
 use App\Contracts\PaymentGateway;
+use App\Events\Pagamentos\DepositHoldLost;
 use App\Events\Pagamentos\PaymentConfirmed;
 use App\Events\Pagamentos\PaymentFailed;
 use App\Exceptions\Pagamentos\PaymentGatewayException;
 use App\Exceptions\Pagamentos\PaymentNotAllowedException;
 use App\Models\Payment;
+use App\Models\PaymentCustomer;
 use App\Models\PaymentWebhookEvent;
 use App\Models\Reservation;
 use App\Models\User;
@@ -16,7 +18,9 @@ use App\Services\Reservas\ReservaService;
 use App\Support\Pagamentos\PaymentCharge;
 use App\Support\Pagamentos\PaymentResult;
 use App\Support\Pagamentos\WebhookNotification;
+use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -25,13 +29,17 @@ use Illuminate\Support\Facades\Log;
  * Pagamento do aluguer e da caução (pagamentosopenapi_1.yaml: POST /checkout/pagamento e
  * GET /checkout/sucesso/{id}) e confirmação pelos webhooks dos gateways.
  *
- * Lê e escreve só `payments`, `bills` e `payment_webhook_events`. Tudo o que é da reserva (bloqueio,
- * estado, valores) pede-se à Reservas API (CheckoutService/ReservaService); a reserva é confirmada por
- * ela ao receber `payment.confirmed` (Listeners/Reservas/ConfirmReservationOnPayment).
+ * Lê e escreve só `payments`, `payment_customers`, `bills` e `payment_webhook_events`. Tudo o que é da
+ * reserva (bloqueio, estado, valores) pede-se à Reservas API (CheckoutService/ReservaService); a reserva
+ * é confirmada por ela ao receber `payment.confirmed` (Listeners/Reservas/ConfirmReservationOnPayment).
  *
  * Fluxo: (1) numa transação, bloqueia a reserva, valida e regista os pagamentos `pending`;
  * (2) fala com o gateway fora da transação; (3) grava o resultado. Um segundo pedido em paralelo
  * vê os pagamentos `pending` e é recusado (422), por isso o cliente nunca é cobrado duas vezes.
+ *
+ * Caução no cartão de uma reserva que começa depois da validade de uma cativação (~7 dias): fica
+ * `pending` com `authorize_on` e o cartão guardado; o CaucaoService cativa-a perto da data. Não impede
+ * a confirmação da reserva.
  */
 class PagamentoService
 {
@@ -58,7 +66,7 @@ class PagamentoService
             : null;
 
         // (1) Regista as tentativas de pagamento (aluguer + caução) como `pending`.
-        $rows = DB::transaction(function () use ($reservation, $method) {
+        [$rows, $authorizeOn] = DB::transaction(function () use ($reservation, $method) {
             // A Reservas API bloqueia a reserva até ao fim da transação e diz o estado e os valores.
             $snapshot = $this->checkout->lockForPayment($reservation->id)
                 ?? throw new PaymentNotAllowedException(__('Reserva não encontrada.'));
@@ -73,7 +81,7 @@ class PagamentoService
                 $rows->push($this->newPayment($reservation->id, 'deposit', $deposit, $method));
             }
 
-            return $rows;
+            return [$rows, $method === 'credit_card' && $deposit > 0 ? self::depositAuthorizeOn($snapshot['start_date']) : null];
         });
 
         $paymentRow = $rows->firstWhere('type', 'payment');
@@ -93,6 +101,8 @@ class PagamentoService
                 cardToken: $data['card_token'] ?? null,
                 mbwayPhone: $data['mbway_phone'] ?? null,
                 referenceExpiresOn: $referenceExpiresOn,
+                gatewayCustomerId: $method === 'credit_card' ? $this->customerId($user, 'stripe') : null,
+                deferDeposit: $authorizeOn !== null,
             ));
         } catch (PaymentGatewayException $e) {
             Payment::query()->whereKey($rows->pluck('id'))->update(['status' => 'failed']);
@@ -102,20 +112,36 @@ class PagamentoService
         }
 
         // (3) Resultado.
-        DB::transaction(function () use ($result, $rows, $paymentRow, $depositRow, $reservation, $method, $referenceExpiresOn) {
-            $paymentRow->transaction_reference = $result->paymentReference;
-            $depositRow?->setAttribute('transaction_reference', $result->depositReference ?? $result->paymentReference);
-
+        DB::transaction(function () use ($result, $user, $rows, $paymentRow, $depositRow, $reservation, $method, $referenceExpiresOn, $authorizeOn) {
             $status = match ($result->status) {
                 PaymentResult::COMPLETED => 'completed',
                 PaymentResult::FAILED => 'failed',
                 default => 'pending',
             };
 
-            $rows->each(function (Payment $row) use ($status) {
-                $row->status = $status;
-                $row->save();
-            });
+            $paymentRow->fill(['status' => $status, 'transaction_reference' => $result->paymentReference])->save();
+
+            if ($depositRow !== null) {
+                $deferred = $result->depositStatus === PaymentResult::DEFERRED && $status !== 'failed';
+
+                $depositRow->fill([
+                    'status' => $deferred ? 'pending' : $status,
+                    'transaction_reference' => $deferred ? null : ($result->depositReference ?? $result->paymentReference),
+                    'authorize_on' => $deferred ? $authorizeOn : null,
+                    'authorized_at' => $method === 'credit_card' && ! $deferred && $status !== 'failed' ? now() : null,
+                ]);
+            }
+
+            // Cartão guardado para cativar/renovar a caução e cobrar danos sem o cliente presente.
+            if ($method === 'credit_card' && $result->gatewayCustomerId !== null) {
+                $this->rememberCustomer($user, 'stripe', $result->gatewayCustomerId);
+                $depositRow?->fill([
+                    'gateway_customer_id' => $result->gatewayCustomerId,
+                    'gateway_payment_method_id' => $result->paymentMethodId,
+                ]);
+            }
+
+            $depositRow?->save();
 
             if ($result->status === PaymentResult::COMPLETED) {
                 $this->finalize($reservation->id, $method, $rows);
@@ -165,6 +191,21 @@ class PagamentoService
     }
 
     /**
+     * A reserva expirou sem pagamento (`reservation.expired`): as tentativas que ficaram a meio
+     * (ex.: MB WAY não aceite) passam a `failed`. Um pagamento que ainda chegue é tratado no webhook.
+     *
+     * @return int pagamentos marcados como falhados
+     */
+    public function failPending(int $reservationId): int
+    {
+        return Payment::query()
+            ->where('reservations_id', $reservationId)
+            ->whereIn('type', ['payment', 'deposit'])
+            ->where('status', 'pending')
+            ->update(['status' => 'failed']);
+    }
+
+    /**
      * Dados do ecrã "Pedido confirmado" (GET /checkout/sucesso/{id}).
      *
      * @return array<string, mixed>
@@ -179,10 +220,10 @@ class PagamentoService
             ->get();
 
         $completed = $payments->where('status', 'completed');
-        $latest = $payments->sortByDesc('id')->first();
+        $latest = $payments->where('type', 'payment')->sortByDesc('id')->first();
 
         $statusMessage = match (true) {
-            $reservation->status === 'confirmed' || $reservation->status === 'completed' || $reservation->status === 'in_progress' => __('Reserva confirmada. O recibo e os detalhes da reserva seguem para :email.', ['email' => $user->email]),
+            in_array($reservation->status, ['confirmed', 'in_progress', 'completed'], true) => __('Reserva confirmada. Os detalhes e a fatura ficam no histórico de reservas.'),
             $reservation->status === 'cancelled' => __('Esta reserva foi cancelada.'),
             $latest?->status === 'pending' && $latest->payment_method === 'mbway' => __('Aceite o pagamento na app MB WAY para confirmar a reserva.'),
             $latest?->status === 'pending' && $latest->payment_method === 'reference' => __('A reserva fica confirmada assim que a referência Multibanco for paga.'),
@@ -200,12 +241,35 @@ class PagamentoService
         ];
     }
 
+    /** Estado da última tentativa de pagamento do aluguer (pending, completed, failed) ou null. */
+    public function latestAttemptStatus(int $reservationId): ?string
+    {
+        return Payment::query()->where('reservations_id', $reservationId)->where('type', 'payment')
+            ->latest('id')->value('status');
+    }
+
+    /** Dia em que a caução no cartão é cativada, ou null se pode ser já (a reserva começa em breve). */
+    public static function depositAuthorizeOn(?string $startDate): ?CarbonInterface
+    {
+        if ($startDate === null) {
+            return null;
+        }
+
+        $start = Carbon::parse($startDate)->startOfDay();
+
+        if ($start->lte(today()->addDays((int) config('pagamentos.stripe.deposit_hold_max_days')))) {
+            return null;
+        }
+
+        return $start->subDays((int) config('pagamentos.stripe.deposit_authorize_days_before'));
+    }
+
     private function apply(WebhookNotification $notification): void
     {
         $rows = $this->rowsFor($notification);
 
         if ($rows->isEmpty()) {
-            Log::info('Webhook de pagamento sem pagamentos pendentes associados.', [
+            Log::info('Webhook de pagamento sem pagamentos associados.', [
                 'provider' => $notification->provider,
                 'event_id' => $notification->eventId,
                 'reservation_id' => $notification->reservationId,
@@ -217,14 +281,8 @@ class PagamentoService
         $reservationId = (int) $rows->first()->reservations_id;
         $method = (string) $rows->first()->payment_method;
 
-        if ($notification->type === WebhookNotification::FAILED) {
-            $pending = $rows->where('status', 'pending');
-
-            // Ex.: caução libertada no acerto final (payment_intent.canceled de uma linha concluída): nada a fazer.
-            if ($pending->isNotEmpty()) {
-                $pending->each(fn (Payment $row) => $row->update(['status' => 'failed']));
-                PaymentFailed::dispatch($reservationId, $method, $notification->message);
-            }
+        if ($notification->type === WebhookNotification::FAILED || $notification->type === WebhookNotification::CANCELED) {
+            $this->applyFailure($notification, $rows, $reservationId, $method);
 
             return;
         }
@@ -252,26 +310,60 @@ class PagamentoService
 
         $changed = false;
         foreach ($toComplete as $row) {
-            if ($row->status === 'pending') {
-                $row->update(['status' => 'completed']);
+            if (in_array($row->status, ['pending', 'failed'], true)) {
+                $row->status = 'completed';
+                // Eupago: guarda o trid (o reembolso pede-o).
+                if ($notification->provider === 'eupago' && $notification->transactionReference !== null) {
+                    $row->transaction_reference = $notification->transactionReference;
+                }
+                $row->save();
                 $changed = true;
             }
         }
 
-        // Fica confirmado quando o aluguer e a caução desta tentativa estão todos concluídos.
+        // Fica confirmado quando o aluguer e a caução desta tentativa estão concluídos (uma caução
+        // adiada, a cativar perto da data, não conta).
         $attempt = Payment::query()
             ->where('reservations_id', $reservationId)
             ->whereIn('type', ['payment', 'deposit'])
             ->whereIn('status', ['pending', 'completed'])
             ->get();
+        $waiting = $attempt->where('status', 'pending')->filter(fn (Payment $p) => $p->authorize_on === null);
 
-        if ($changed && $attempt->where('status', 'pending')->isEmpty() && $attempt->contains('type', 'payment')) {
-            $this->finalize($reservationId, $method, $attempt);
+        if ($changed && $waiting->isEmpty() && $attempt->where('type', 'payment')->contains('status', 'completed')) {
+            $this->finalize($reservationId, $method, $attempt->where('status', 'completed'));
         }
     }
 
     /**
-     * Pagamentos `pending` (ou já concluídos) a que o webhook se refere, bloqueados até ao fim da transação.
+     * @param  Collection<int, Payment>  $rows
+     */
+    private function applyFailure(WebhookNotification $notification, Collection $rows, int $reservationId, string $method): void
+    {
+        $pending = $rows->where('status', 'pending');
+
+        if ($pending->isNotEmpty()) {
+            $pending->each(fn (Payment $row) => $row->update(['status' => 'failed']));
+            PaymentFailed::dispatch($reservationId, $method, $notification->message);
+
+            return;
+        }
+
+        // Cativação da caução que ainda contávamos como ativa foi cancelada pelo gateway: expirou.
+        // (Quando somos nós a libertá-la, a linha já passou a `refunded` antes do webhook chegar.)
+        if ($notification->type === WebhookNotification::CANCELED) {
+            $rows->where('type', 'deposit')
+                ->where('status', 'completed')
+                ->whereNull('captured_at')
+                ->each(function (Payment $row) {
+                    $row->update(['status' => 'failed']);
+                    DepositHoldLost::dispatch($row->reservations_id, (float) $row->amount, __('A cativação da caução expirou.'));
+                });
+        }
+    }
+
+    /**
+     * Pagamentos a que o webhook se refere, bloqueados até ao fim da transação.
      *
      * @return Collection<int, Payment>
      */
@@ -287,12 +379,29 @@ class PagamentoService
                     ->get();
         }
 
-        return $notification->reservationId === null
-            ? collect()
-            : $query->where('reservations_id', $notification->reservationId)
+        if ($notification->reservationId === null) {
+            return collect();
+        }
+
+        $rows = (clone $query)->where('reservations_id', $notification->reservationId)
+            ->whereIn('payment_method', ['mbway', 'reference'])
+            ->where('status', 'pending')
+            ->get();
+
+        // Dinheiro que chega depois de a tentativa ter sido dada como falhada (ex.: a reserva expirou):
+        // regista-se na mesma (a reserva cancelada é reembolsada). Procura a última tentativa com esse valor.
+        if ($rows->isEmpty() && $notification->type === WebhookNotification::SUCCEEDED && $notification->amount !== null) {
+            $failed = (clone $query)->where('reservations_id', $notification->reservationId)
                 ->whereIn('payment_method', ['mbway', 'reference'])
-                ->where('status', 'pending')
-                ->get();
+                ->where('status', 'failed')
+                ->orderByDesc('id')
+                ->get()
+                ->groupBy(fn (Payment $p) => $p->created_at->toDateTimeString());
+
+            $rows = $failed->first(fn (Collection $attempt) => abs((float) $attempt->sum('amount') - $notification->amount) < 0.01) ?? collect();
+        }
+
+        return $rows;
     }
 
     /**
@@ -302,13 +411,18 @@ class PagamentoService
      */
     private function finalize(int $reservationId, string $method, Collection $rows): void
     {
-        $this->faturas->issueForReservation($reservationId, $this->checkout->financialSummaryForId($reservationId));
+        // Pagamento que chega para uma reserva já cancelada: não se fatura (a Reservas API pede o reembolso).
+        if (($this->reservas->statusesByIds([$reservationId])[$reservationId] ?? null) !== 'cancelled') {
+            $this->faturas->issueForReservation($reservationId, $this->checkout->financialSummaryForId($reservationId));
+        }
+
+        $completed = $rows->where('status', 'completed');
 
         PaymentConfirmed::dispatch(
             $reservationId,
             $method,
-            round((float) $rows->sum('amount'), 2),
-            $rows->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+            round((float) $completed->sum('amount'), 2),
+            $completed->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
         );
     }
 
@@ -335,7 +449,7 @@ class PagamentoService
             ->whereIn('status', ['pending', 'completed'])
             ->get();
 
-        if ($previous->contains('status', 'completed')) {
+        if ($previous->where('type', 'payment')->contains('status', 'completed')) {
             throw new PaymentNotAllowedException(__('Esta reserva já está paga.'));
         }
 
@@ -352,6 +466,19 @@ class PagamentoService
                 ? __('Já foi gerada uma referência Multibanco para esta reserva.')
                 : __('Já há um pagamento em curso para esta reserva.'));
         }
+    }
+
+    private function customerId(User $user, string $provider): ?string
+    {
+        return PaymentCustomer::query()->where('user_id', $user->id)->where('provider', $provider)->value('customer_id');
+    }
+
+    private function rememberCustomer(User $user, string $provider, string $customerId): void
+    {
+        PaymentCustomer::query()->updateOrCreate(
+            ['user_id' => $user->id, 'provider' => $provider],
+            ['customer_id' => $customerId],
+        );
     }
 
     private function newPayment(int $reservationId, string $type, float $amount, string $method): Payment

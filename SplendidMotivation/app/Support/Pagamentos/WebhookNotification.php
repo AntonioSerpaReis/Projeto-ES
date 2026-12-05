@@ -16,6 +16,9 @@ final readonly class WebhookNotification
     /** Recusado, cancelado ou expirado. */
     public const FAILED = 'failed';
 
+    /** Cativação cancelada no gateway (libertada por nós ou expirada ao fim de ~7 dias). */
+    public const CANCELED = 'canceled';
+
     /** Evento que não interessa (é aceite com 200 para o gateway não repetir). */
     public const IGNORED = 'ignored';
 

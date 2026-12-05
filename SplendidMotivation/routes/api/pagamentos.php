@@ -7,8 +7,8 @@ use App\Http\Controllers\Api\V1\Pagamentos\WebhookController;
 use App\Http\Middleware\StartSessionForFirstPartyApi;
 use Illuminate\Support\Facades\Route;
 
-// Carrinho, checkout e pagamento (pagamentosopenapi_1.yaml), sempre do utilizador autenticado.
-Route::middleware('auth:api,web')->group(function () {
+// Carrinho, checkout e pagamento (pagamentosopenapi_1.yaml): só clientes (Staff/Admin recebem 403).
+Route::middleware(['auth:api,web', 'role:user'])->group(function () {
     Route::get('/carrinho', [CarrinhoController::class, 'index'])->name('api.carrinho.index');
     Route::post('/carrinho', [CarrinhoController::class, 'store'])->name('api.carrinho.store');
     Route::patch('/carrinho/{id}', [CarrinhoController::class, 'update'])->whereNumber('id')->name('api.carrinho.update');

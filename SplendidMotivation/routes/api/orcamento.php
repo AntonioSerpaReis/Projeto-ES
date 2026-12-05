@@ -3,8 +3,8 @@
 use App\Http\Controllers\Api\V1\Orcamento\AssistenteController;
 use Illuminate\Support\Facades\Route;
 
-// Assistente de orçamento com IA (orcamentoiaopenapi_1.yaml), sempre do utilizador autenticado.
-Route::middleware('auth:api,web')->prefix('assistente-ia')->group(function () {
+// Assistente de orçamento com IA (orcamentoiaopenapi_1.yaml): só clientes (Staff/Admin recebem 403).
+Route::middleware(['auth:api,web', 'role:user'])->prefix('assistente-ia')->group(function () {
     // Cada mensagem chama o LLM (custa dinheiro): no máximo 10 por minuto por utilizador.
     Route::post('/conversas', [AssistenteController::class, 'conversar'])
         ->middleware('throttle:10,1')

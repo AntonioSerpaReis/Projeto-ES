@@ -113,12 +113,13 @@ function MultibancoReference({ data, reservationId }) {
     );
 }
 
-function PaymentForm({ cart, deliveryMethod, initialReservationId, phone }) {
+function PaymentForm({ cart, deliveryMethod, initialReservationId, phone, cardAvailable }) {
     const stripe = useStripe();
     const elements = useElements();
     const saved = useMemo(() => loadCheckout(), []);
 
-    const [method, setMethod] = useState('credit_card');
+    // Sem chave pública do Stripe (STRIPE_KEY) o cartão não carrega: paga-se por MB WAY ou Multibanco.
+    const [method, setMethod] = useState(cardAvailable ? 'credit_card' : 'mbway');
     const [cardName, setCardName] = useState('');
     const [mbwayPhone, setMbwayPhone] = useState(saved?.contact?.phone ?? phone ?? '');
     const [reservationId, setReservationId] = useState(initialReservationId);
@@ -131,7 +132,7 @@ function PaymentForm({ cart, deliveryMethod, initialReservationId, phone }) {
     const createReservation = async () => {
         const { data } = await api.post('/checkout', checkoutPayload(saved, method));
         const id = data.reservation.id;
-                setReservationId(id);
+        setReservationId(id);
         // Ao recarregar, a página paga esta reserva (o carrinho já foi esvaziado).
         window.history.replaceState(window.history.state, '', route('checkout.pagamento', { reserva: id }));
 
@@ -197,20 +198,27 @@ function PaymentForm({ cart, deliveryMethod, initialReservationId, phone }) {
                     <div role="radiogroup" aria-labelledby="metodo-titulo" className="flex flex-col gap-4">
                         {methods.map((m) => {
                             const checked = method === m.key;
+                            const disabled = m.key === 'credit_card' && !cardAvailable;
 
                             return (
-                                <div key={m.key} className={`rounded-card border ${checked ? 'border-text' : 'border-border'}`}>
-                                    <label className="flex cursor-pointer items-start gap-4 p-5">
+                                <div
+                                    key={m.key}
+                                    className={`rounded-card border ${checked ? 'border-text' : 'border-border'} ${disabled ? 'opacity-50' : ''}`}
+                                >
+                                    <label className={`flex items-start gap-4 p-5 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
                                         <input
                                             type="radio"
                                             name="method"
                                             checked={checked}
+                                            disabled={disabled}
                                             onChange={() => setMethod(m.key)}
                                             className="mt-0.5 size-[18px] border-text-muted bg-transparent text-primary focus:ring-text focus:ring-offset-bg"
                                         />
                                         <span className="flex flex-col gap-1">
                                             <span className="text-[15px] font-semibold text-text">{m.title}</span>
-                                            <span className="text-sm text-text-muted">{m.subtitle}</span>
+                                            <span className="text-sm text-text-muted">
+                                                {disabled ? 'Indisponível de momento' : m.subtitle}
+                                            </span>
                                         </span>
                                     </label>
                                     {checked && m.key === 'credit_card' && (
@@ -300,7 +308,13 @@ export default function Pagamento({ cart, delivery_method: deliveryMethod, reser
                 </div>
 
                 <Elements stripe={stripePromise} options={{ locale: 'pt' }}>
-                    <PaymentForm cart={cart} deliveryMethod={deliveryMethod} initialReservationId={reservationId} phone={phone} />
+                    <PaymentForm
+                        cart={cart}
+                        deliveryMethod={deliveryMethod}
+                        initialReservationId={reservationId}
+                        phone={phone}
+                        cardAvailable={Boolean(stripeKey)}
+                    />
                 </Elements>
             </div>
         </AppLayout>

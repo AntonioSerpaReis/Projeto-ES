@@ -43,6 +43,8 @@ paths:
                   - $ref: '#/components/schemas/FinancialSummary'
         '401':
           description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
 
     post:
       summary: Adicionar Item ao Carrinho
@@ -92,6 +94,8 @@ paths:
                     $ref: '#/components/schemas/CartItem'
         '401':
           description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
         '422':
           description: Erro de validação ou stock indisponível para as datas selecionadas.
 
@@ -137,6 +141,8 @@ paths:
                 $ref: '#/components/schemas/CartItem'
         '401':
           description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
         '404':
           description: Item não encontrado no carrinho.
         '422':
@@ -160,6 +166,8 @@ paths:
                     example: "Item removido do carrinho com sucesso."
         '401':
           description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
         '404':
           description: Item não encontrado no carrinho.
 
@@ -197,6 +205,8 @@ paths:
                   - $ref: '#/components/schemas/FinancialSummary'
         '401':
           description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
         '422':
           description: Carrinho vazio ou algum equipamento deixou de ter stock para as datas selecionadas.
 
@@ -293,6 +303,8 @@ paths:
                     example: "payment"
         '401':
           description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
         '422':
           description: Carrinho vazio, stock indisponível, dados de entrega/levantamento em falta ou termos não aceites.
 
@@ -364,6 +376,8 @@ paths:
                         example: 2643.15
         '401':
           description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
         '402':
           description: Pagamento recusado pelo gateway (`payments.status = failed`).
         '404':
@@ -424,7 +438,7 @@ paths:
         '401':
           description: Não autenticado.
         '403':
-          description: Acesso negado (a reserva pertence a outro utilizador).
+          description: Acesso negado (a reserva pertence a outro utilizador, ou o papel não é `user`).
         '404':
           description: Reserva não encontrada.
 
