@@ -117,7 +117,7 @@ jobs:
       - name: Migrations e arranque
         run: |
           # Variáveis do .env.example, com a base de dados do serviço mysql deste job.
-          grep -E '^[A-Z0-9_]+=' .env.example | grep -vE '^(APP_ENV|APP_DEBUG|APP_KEY|DB_HOST|DB_DATABASE|MEDIA_DISK)=' > /tmp/ci.env
+          grep -E '^[A-Z0-9_]+=' .env.example | grep -vE '^(APP_ENV|APP_DEBUG|APP_KEY|DB_HOST|DB_DATABASE|MEDIA_DISK|AUTH0_DOMAIN|AUTH0_CLIENT_ID|AUTH0_CLIENT_SECRET)=' > /tmp/ci.env
           {
             echo "APP_ENV=production"
             echo "APP_DEBUG=false"
@@ -127,6 +127,10 @@ jobs:
             echo "DB_DATABASE=splendid"
             echo "MEDIA_DISK=public"
             echo "LOG_CHANNEL=stderr"
+            # O SDK do Auth0 exige configuração para mostrar a página (não faz pedidos ao Auth0 aqui).
+            echo "AUTH0_DOMAIN=ci.eu.auth0.com"
+            echo "AUTH0_CLIENT_ID=ci-client-id"
+            echo "AUTH0_CLIENT_SECRET=ci-client-secret-ci-client-secret"
           } >> /tmp/ci.env
 
           docker run --rm --network host --env-file /tmp/ci.env splendid-app:ci \
