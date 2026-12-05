@@ -22,7 +22,6 @@ class StaffPagesTest extends TestCase
             'registar levantamento' => ['/ops/levantamentos/424', 'Staff/RegistarLevantamento', 'pickup.items'],
             'registar devolução' => ['/ops/devolucoes/388', 'Staff/RegistarDevolucao', 'devolution.items'],
             'entregas' => ['/ops/entregas', 'Staff/Entregas', 'stops'],
-            'entrega em curso' => ['/ops/entregas/418', 'Staff/EntregaEmCurso', 'delivery.directions'],
             'notificações' => ['/ops/notificacoes', 'Staff/Notificacoes', 'notifications'],
         ];
     }

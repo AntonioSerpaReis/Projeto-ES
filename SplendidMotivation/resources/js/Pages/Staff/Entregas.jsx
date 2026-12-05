@@ -1,41 +1,48 @@
-import RouteMap from '@/Components/Logistica/RouteMap';
 import Button from '@/Components/ui/Button';
 import { MapPinIcon } from '@/Components/ui/Icons';
 import PageHeader from '@/Components/ui/PageHeader';
 import StatCard from '@/Components/ui/StatCard';
 import StatusBadge from '@/Components/ui/StatusBadge';
 import StaffLayout from '@/Layouts/StaffLayout';
-import { paddedDate } from '@/lib/dates';
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
+import { lazy, Suspense } from 'react';
 
 /**
- * Staff · Entregas (ecrã 29, Figma 56:1813): paragens do dia pela ordem da rota e mapa da rota.
- * Rota otimizada pelo OpenRouteService na Fase 7; dados de exemplo até lá.
+ * Staff · Entregas (ecrã 29, Figma 56:1813): paragens do dia pela ordem do caminho mais curto
+ * (OpenRouteService, a partir do armazém) e o percurso real no mapa. Se o serviço de mapas falhar,
+ * a lista continua (pela hora marcada) e o mapa dá lugar a um aviso.
  */
+const LeafletRouteMap = lazy(() => import('@/Components/Logistica/LeafletRouteMap'));
 const small = 'px-3.5 py-2 text-xs+';
 
-const routePath = [
-    [12, 88],
-    [12, 82],
-    [40, 82],
-    [40, 50],
-    [62, 50],
-    [62, 22],
-    [86, 22],
-    [86, 9],
-    [12, 9],
-    [12, 22],
-];
-const routeStops = [
-    { label: 'S', x: 12, y: 88 },
-    { label: '1', x: 40, y: 82 },
-    { label: '2', x: 62, y: 50 },
-    { label: '3', x: 86, y: 22 },
-    { label: '4', x: 49, y: 9 },
-    { label: '5', x: 12, y: 22 },
-];
+function DayMap({ map }) {
+    if (!map) {
+        return (
+            <div className="flex h-[430px] items-center justify-center rounded-card border border-dashed border-border px-6 text-center text-sm text-text-muted">
+                Mapa indisponível neste momento. As paragens continuam na lista.
+            </div>
+        );
+    }
 
-export default function Entregas({ date, stats, stops, route: routeInfo, upcoming }) {
+    const points = [
+        { label: 'S', origin: true, latitude: map.origin.latitude, longitude: map.origin.longitude, title: map.origin.name },
+        ...map.stops.map((s) => ({ ...s, title: `Paragem ${s.label}` })),
+    ];
+
+    return (
+        <Suspense fallback={<div className="h-[430px] rounded-card border border-border bg-surface-2" />}>
+            <LeafletRouteMap
+                path={map.path}
+                points={points}
+                label={`Mapa com o caminho mais curto do dia, a partir do armazém, e as ${map.stops.length} paragens`}
+            />
+        </Suspense>
+    );
+}
+
+export default function Entregas({ date, days = [], stats, stops, route: routeInfo, map = null, directions_url: directionsUrl = null, upcoming }) {
+    const goTo = (params) => router.get(route('ops.entregas'), params, { preserveScroll: true });
+
     return (
         <StaffLayout active="entregas">
             <Head title="Entregas" />
@@ -46,10 +53,15 @@ export default function Entregas({ date, stats, stops, route: routeInfo, upcomin
                 actions={
                     <select
                         aria-label="Dia"
+                        value={date}
+                        onChange={(e) => goTo({ date: e.target.value })}
                         className="rounded border border-border bg-bg py-3 pl-4 pr-9 text-sm+ font-medium text-text focus:border-text focus:ring-0"
                     >
-                        <option>Hoje · {paddedDate(date)}</option>
-                        <option>Amanhã</option>
+                        {days.map((d) => (
+                            <option key={d.value} value={d.value}>
+                                {d.label}
+                            </option>
+                        ))}
                     </select>
                 }
             />
@@ -63,8 +75,13 @@ export default function Entregas({ date, stats, stops, route: routeInfo, upcomin
             <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
                 <section aria-labelledby="paragens-titulo" className="flex min-w-0 flex-1 flex-col gap-4">
                     <h2 id="paragens-titulo" className="text-[20px] font-semibold text-text">
-                        Paragens de hoje (ordem da rota)
+                        Paragens (ordem do caminho mais curto)
                     </h2>
+                    {stops.length === 0 && (
+                        <p className="rounded-frame border border-dashed border-border px-6 py-10 text-center text-sm text-text-muted">
+                            Não tens entregas atribuídas neste dia.
+                        </p>
+                    )}
                     <ol className="flex flex-col gap-3.5">
                         {stops.map((s) => {
                             const enRoute = s.status === 'Em rota';
@@ -91,6 +108,7 @@ export default function Entregas({ date, stats, stops, route: routeInfo, upcomin
                                             {s.place}
                                         </p>
                                         <p className="text-xs+ text-text-muted">{s.equipment}</p>
+                                        {s.leg && <p className="text-xs+ text-text-muted">{s.leg}</p>}
                                     </div>
                                     <div className="flex gap-2 sm:flex-col">
                                         <Button
@@ -117,11 +135,11 @@ export default function Entregas({ date, stats, stops, route: routeInfo, upcomin
                         </h2>
                         <p className="text-xs+ text-text-muted">{routeInfo}</p>
                     </div>
-                    <RouteMap path={routePath} stops={routeStops} label="Mapa com a rota otimizada do dia e as 5 paragens" />
+                    <DayMap map={map} />
                     <div className="flex flex-wrap gap-5 text-xs+ text-text-muted">
                         <span className="flex items-center gap-2">
                             <span className="flex size-4 items-center justify-center rounded-full border border-text text-[9px] font-bold text-text">S</span>
-                            Sede (partida e chegada)
+                            Armazém (partida e chegada)
                         </span>
                         <span className="flex items-center gap-2">
                             <span className="flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-on-primary">1</span>
@@ -129,18 +147,14 @@ export default function Entregas({ date, stats, stops, route: routeInfo, upcomin
                         </span>
                     </div>
                     <div className="flex flex-wrap gap-3">
-                        <Button variant="outline" disabled title="Disponível em breve" className={small}>
+                        <Button variant="outline" onClick={() => goTo({ date, refresh: 1 })} disabled={stops.length === 0} className={small}>
                             Recalcular rota
                         </Button>
-                        <Button
-                            href="https://www.openstreetmap.org/directions"
-                            external
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={small}
-                        >
-                            Abrir no mapa
-                        </Button>
+                        {directionsUrl && (
+                            <Button href={directionsUrl} external target="_blank" rel="noopener noreferrer" className={small}>
+                                Abrir no mapa
+                            </Button>
+                        )}
                     </div>
                     <div className="flex flex-col gap-3 border-t border-border pt-5">
                         <p className="text-xs font-semibold tracking-label text-text-muted">PRÓXIMOS DIAS</p>
