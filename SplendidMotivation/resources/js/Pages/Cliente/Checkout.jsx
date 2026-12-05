@@ -96,7 +96,7 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
                       latitude: place.latitude,
                       longitude: place.longitude,
                       scheduled_at: deliverySlot,
-                      collection_label: slots.collection.find((s) => s.value === collectionSlot)?.label ?? null,
+                      collection_scheduled_at: collectionSlot || null,
                       assembly,
                   }
                 : null,

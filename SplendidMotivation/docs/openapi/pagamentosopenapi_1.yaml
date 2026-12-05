@@ -8,7 +8,7 @@ info:
     - pagamento, caução e faturas → **Pagamentos API** (`payments`, `bills`), que fala com o Gateway de pagamentos (Stripe / Eupago) e recebe a confirmação por webhook assinado.
     A Pagamentos API publica `payment.*`; a Reservas API consome `payment.*` e confirma a reserva, publicando `reservation.*`.
     O `POST /checkout` é o único endpoint que cria reservas (a partir do carrinho).
-  version: 1.1.0
+  version: 1.2.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -631,6 +631,13 @@ components:
           type: string
           format: date-time
           example: "2026-12-12T09:00:00Z"
+        collection_scheduled_at:
+          type: [string, "null"]
+          format: date-time
+          description: >
+            Opcional. Início da janela de recolha no fim do aluguer (depois de `scheduled_at`). Cria uma segunda paragem
+            em `deliveries` com `type = collection`, mesma morada e taxa 0, para o painel do Staff.
+          example: "2026-12-15T10:00:00Z"
         notes:
           type: [string, "null"]
           example: "Entrada pelo portão norte."

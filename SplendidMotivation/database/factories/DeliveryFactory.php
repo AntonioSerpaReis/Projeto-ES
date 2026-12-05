@@ -21,6 +21,7 @@ class DeliveryFactory extends Factory
         return [
             'reservations_id' => Reservation::factory(),
             'staff_id' => User::factory()->staff(),
+            'type' => 'delivery',
             'is_delivered' => $delivered,
             'address' => fake()->streetAddress(),
             'postal_code' => fake()->numerify('95##-###'),

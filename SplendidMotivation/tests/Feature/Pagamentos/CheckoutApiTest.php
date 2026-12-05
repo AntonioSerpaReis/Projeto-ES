@@ -191,10 +191,46 @@ class CheckoutApiTest extends TestCase
 
         $this->assertDatabaseHas('deliveries', [
             'reservations_id' => $response->json('reservation.id'),
+            'type' => 'delivery',
             'staff_id' => $free->id, // o que tem menos entregas nesse dia
             'delivery_fee' => 30,
             'city' => 'Ponta Delgada',
         ]);
+        // sem hora de recolha, só a entrega
+        $this->assertSame(1, Delivery::query()->where('reservations_id', $response->json('reservation.id'))->count());
+    }
+
+    public function test_delivery_with_collection_creates_both_stops(): void
+    {
+        [$user] = $this->userWithCart();
+        User::factory()->staff()->create();
+        $payload = $this->deliveryPayload();
+        $payload['delivery']['collection_scheduled_at'] = now()->addDays(13)->setTime(10, 0)->toIso8601String();
+
+        $response = $this->actingAs($user)->postJson('/api/v1/checkout', $payload)->assertCreated();
+        $id = $response->json('reservation.id');
+
+        $this->assertEquals(30.0, $response->json('financial_summary.delivery_fee')); // a recolha não paga taxa
+        $this->assertDatabaseHas('deliveries', ['reservations_id' => $id, 'type' => 'delivery', 'delivery_fee' => 30]);
+        $this->assertDatabaseHas('deliveries', [
+            'reservations_id' => $id,
+            'type' => 'collection',
+            'delivery_fee' => 0,
+            'address' => 'Parque Urbano de Ponta Delgada',
+            'latitude' => 37.7412,
+            'scheduled_at' => now()->addDays(13)->setTime(10, 0)->toDateTimeString(),
+        ]);
+    }
+
+    public function test_collection_must_be_after_the_delivery(): void
+    {
+        [$user] = $this->userWithCart();
+        $payload = $this->deliveryPayload();
+        $payload['delivery']['collection_scheduled_at'] = now()->addDays(9)->toIso8601String();
+
+        $this->actingAs($user)->postJson('/api/v1/checkout', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('delivery.collection_scheduled_at');
     }
 
     public function test_validates_payload(): void

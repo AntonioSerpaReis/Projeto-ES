@@ -13,18 +13,32 @@ use Illuminate\Support\Carbon;
 class EntregaService
 {
     /**
-     * Agenda a entrega de uma reserva e atribui automaticamente o membro do Staff com menos
-     * entregas por fazer nesse dia (null se não houver Staff: o Admin atribui depois).
+     * Agenda a entrega de uma reserva e, se vier a hora, a recolha no fim do aluguer (mesma morada).
+     * Cada uma fica com o membro do Staff com menos paragens por fazer nesse dia (null se não houver
+     * Staff: o Admin atribui depois). A taxa fica toda na entrega (a recolha tem taxa 0).
      *
-     * @param  array{address: string, postal_code: string, city: string, latitude: float|string, longitude: float|string, scheduled_at: string, notes?: string|null}  $data
+     * @param  array{address: string, postal_code: string, city: string, latitude: float|string, longitude: float|string, scheduled_at: string, collection_scheduled_at?: string|null, notes?: string|null}  $data
      */
     public function schedule(int $reservationId, array $data, float $fee): Delivery
     {
-        $scheduledAt = Carbon::parse($data['scheduled_at']);
+        $delivery = $this->createStop($reservationId, Delivery::TYPE_DELIVERY, $data, Carbon::parse($data['scheduled_at']), $fee);
 
+        if (! empty($data['collection_scheduled_at'])) {
+            $this->createStop($reservationId, Delivery::TYPE_COLLECTION, $data, Carbon::parse($data['collection_scheduled_at']), 0.0);
+        }
+
+        return $delivery;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function createStop(int $reservationId, string $type, array $data, Carbon $scheduledAt, float $fee): Delivery
+    {
         return Delivery::query()->create([
             'reservations_id' => $reservationId,
             'staff_id' => $this->leastBusyStaffId($scheduledAt),
+            'type' => $type,
             'is_delivered' => false,
             'address' => $data['address'],
             'postal_code' => $data['postal_code'],

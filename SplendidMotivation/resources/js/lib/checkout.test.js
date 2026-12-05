@@ -58,7 +58,7 @@ describe('checkout', () => {
         });
     });
 
-    it('monta o pedido de entrega com a recolha e a montagem nas notas', () => {
+    it('monta o pedido de entrega com a hora da recolha e a montagem nas notas', () => {
         const payload = checkoutPayload(
             {
                 contact,
@@ -70,7 +70,7 @@ describe('checkout', () => {
                     latitude: 37.7412,
                     longitude: -25.6756,
                     scheduled_at: '2026-12-12T09:00:00',
-                    collection_label: '15 dez 2026 · 10:00–12:00',
+                    collection_scheduled_at: '2026-12-15T10:00:00',
                     assembly: true,
                 },
             },
@@ -83,7 +83,8 @@ describe('checkout', () => {
             address: 'Parque Urbano de Ponta Delgada',
             latitude: 37.7412,
             scheduled_at: toUtcIso('2026-12-12T09:00:00'),
-            notes: 'Recolha: 15 dez 2026 · 10:00–12:00 Pedido de montagem no local.',
+            collection_scheduled_at: toUtcIso('2026-12-15T10:00:00'),
+            notes: 'Pedido de montagem no local.',
         });
     });
 });
