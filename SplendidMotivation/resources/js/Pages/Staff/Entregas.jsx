@@ -8,12 +8,20 @@ import { Head, router } from '@inertiajs/react';
 import { lazy, Suspense } from 'react';
 
 /**
- * Staff · Entregas (ecrã 29, Figma 56:1813): paragens do dia pela ordem do caminho mais curto
- * (OpenRouteService, a partir do armazém) e o percurso real no mapa. Se o serviço de mapas falhar,
- * a lista continua (pela hora marcada) e o mapa dá lugar a um aviso.
+ * Staff · Entregas (ecrã 29, Figma 56:1813): entregas e recolhas do dia e o percurso real no mapa.
+ * Ordem à escolha: pela hora marcada (por omissão), mais curto respeitando as janelas, ou mais curto
+ * ignorando-as (OpenRouteService, sempre a partir do armazém). Se o serviço de mapas falhar, a lista
+ * continua pela hora marcada e o mapa dá lugar a um aviso.
  */
 const LeafletRouteMap = lazy(() => import('@/Components/Logistica/LeafletRouteMap'));
 const small = 'px-3.5 py-2 text-xs+';
+const selectClasses =
+    'rounded border border-border bg-bg py-3 pl-4 pr-9 text-sm+ font-medium text-text focus:border-text focus:ring-0';
+const titles = {
+    hora: 'Paragens pela hora marcada',
+    otimizada: 'Paragens pelo caminho mais curto (respeita horários)',
+    distancia: 'Paragens pelo caminho mais curto (ignora horários)',
+};
 
 function DayMap({ map }) {
     if (!map) {
@@ -40,8 +48,21 @@ function DayMap({ map }) {
     );
 }
 
-export default function Entregas({ date, days = [], stats, stops, route: routeInfo, map = null, directions_url: directionsUrl = null, upcoming }) {
-    const goTo = (params) => router.get(route('ops.entregas'), params, { preserveScroll: true });
+export default function Entregas({
+    date,
+    days = [],
+    order = 'hora',
+    orders = [],
+    stats,
+    stops,
+    route: routeInfo,
+    late_stops: lateStops = 0,
+    map = null,
+    directions_url: directionsUrl = null,
+    upcoming,
+}) {
+    const goTo = (params) => router.get(route('ops.entregas'), { date, ordem: order, ...params }, { preserveScroll: true });
+    const detailHref = (id) => route('ops.entregas.show', { delivery: id, ordem: order });
 
     return (
         <StaffLayout active="entregas">
@@ -51,18 +72,22 @@ export default function Entregas({ date, days = [], stats, stops, route: routeIn
                 title="Entregas"
                 subtitle="Entregas e recolhas planeadas, com a rota otimizada do dia."
                 actions={
-                    <select
-                        aria-label="Dia"
-                        value={date}
-                        onChange={(e) => goTo({ date: e.target.value })}
-                        className="rounded border border-border bg-bg py-3 pl-4 pr-9 text-sm+ font-medium text-text focus:border-text focus:ring-0"
-                    >
-                        {days.map((d) => (
-                            <option key={d.value} value={d.value}>
-                                {d.label}
-                            </option>
-                        ))}
-                    </select>
+                    <div className="flex flex-wrap gap-3">
+                        <select aria-label="Dia" value={date} onChange={(e) => goTo({ date: e.target.value })} className={selectClasses}>
+                            {days.map((d) => (
+                                <option key={d.value} value={d.value}>
+                                    {d.label}
+                                </option>
+                            ))}
+                        </select>
+                        <select aria-label="Ordem das paragens" value={order} onChange={(e) => goTo({ ordem: e.target.value })} className={selectClasses}>
+                            {orders.map((o) => (
+                                <option key={o.value} value={o.value}>
+                                    {o.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
                 }
             />
 
@@ -75,8 +100,14 @@ export default function Entregas({ date, days = [], stats, stops, route: routeIn
             <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
                 <section aria-labelledby="paragens-titulo" className="flex min-w-0 flex-1 flex-col gap-4">
                     <h2 id="paragens-titulo" className="text-[20px] font-semibold text-text">
-                        Paragens (ordem do caminho mais curto)
+                        {titles[order] ?? titles.hora}
                     </h2>
+                    {lateStops > 0 && (
+                        <p role="status" className="rounded-card border border-red-500/60 bg-surface px-4 py-3 text-sm text-text">
+                            {lateStops === 1 ? '1 paragem fica' : `${lateStops} paragens ficam`} fora da janela combinada com o cliente
+                            nesta ordem.{order !== 'otimizada' && ' Experimenta “Mais curto (respeita horários)”.'}
+                        </p>
+                    )}
                     {stops.length === 0 && (
                         <p className="rounded-frame border border-dashed border-border px-6 py-10 text-center text-sm text-text-muted">
                             Não tens entregas atribuídas neste dia.
@@ -99,6 +130,7 @@ export default function Entregas({ date, days = [], stats, stops, route: routeIn
                                             <span className="text-[15px] font-semibold text-text">{s.window}</span>
                                             <StatusBadge label={s.type} variant="solid" />
                                             <StatusBadge label={s.status} variant={enRoute ? 'outline' : 'muted'} />
+                                            {s.late && <StatusBadge label="Fora da janela" variant="outline" />}
                                         </div>
                                         <p className="text-base font-semibold text-text">
                                             {s.number} · {s.customer}
@@ -108,17 +140,21 @@ export default function Entregas({ date, days = [], stats, stops, route: routeIn
                                             {s.place}
                                         </p>
                                         <p className="text-xs+ text-text-muted">{s.equipment}</p>
-                                        {s.leg && <p className="text-xs+ text-text-muted">{s.leg}</p>}
+                                        {(s.arrival || s.leg) && (
+                                            <p className={`text-xs+ ${s.late ? 'text-red-400' : 'text-text-muted'}`}>
+                                                {[s.arrival, s.leg].filter(Boolean).join(' · ')}
+                                            </p>
+                                        )}
                                     </div>
                                     <div className="flex gap-2 sm:flex-col">
                                         <Button
                                             variant={enRoute ? 'primary' : 'outline'}
-                                            href={route('ops.entregas.show', s.id)}
+                                            href={detailHref(s.id)}
                                             className={small}
                                         >
                                             {enRoute ? 'Navegar' : 'Ver rota'}
                                         </Button>
-                                        <Button variant="outline" href={route('ops.entregas.show', s.id)} className={small}>
+                                        <Button variant="outline" href={detailHref(s.id)} className={small}>
                                             Detalhes
                                         </Button>
                                     </div>
@@ -131,7 +167,7 @@ export default function Entregas({ date, days = [], stats, stops, route: routeIn
                 <section aria-labelledby="rota-titulo" className="flex flex-col gap-5 rounded-frame border border-border bg-surface p-6 xl:w-[520px] xl:shrink-0">
                     <div className="flex flex-col gap-1">
                         <h2 id="rota-titulo" className="text-[20px] font-semibold text-text">
-                            Rota otimizada do dia
+                            Rota do dia
                         </h2>
                         <p className="text-xs+ text-text-muted">{routeInfo}</p>
                     </div>
@@ -147,7 +183,7 @@ export default function Entregas({ date, days = [], stats, stops, route: routeIn
                         </span>
                     </div>
                     <div className="flex flex-wrap gap-3">
-                        <Button variant="outline" onClick={() => goTo({ date, refresh: 1 })} disabled={stops.length === 0} className={small}>
+                        <Button variant="outline" onClick={() => goTo({ refresh: 1 })} disabled={stops.length === 0} className={small}>
                             Recalcular rota
                         </Button>
                         {directionsUrl && (

@@ -4,10 +4,10 @@ namespace App\Http\Controllers\Web\Logistica;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Logistica\PainelEntregasRequest;
+use App\Models\Delivery;
 use App\Services\Logistica\EntregasStaffService;
 use App\Support\DemoData\LogisticaDemo;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -46,7 +46,8 @@ class OperacoesController extends Controller
 
     public function entregas(PainelEntregasRequest $request): Response
     {
-        $plan = $this->entregasStaff->dayPlan($request->user(), $request->day(), $request->boolean('refresh'));
+        $order = $request->order();
+        $plan = $this->entregasStaff->dayPlan($request->user(), $request->day(), $order, $request->boolean('refresh'));
         $route = $plan['route'];
         $today = EntregasStaffService::today();
         $firstPending = collect($route['stops'])->firstWhere('is_delivered', false)['delivery_id'] ?? null;
@@ -54,18 +55,28 @@ class OperacoesController extends Controller
         return Inertia::render('Staff/Entregas', [
             'date' => $plan['date'],
             'days' => $this->dayOptions($today, $plan),
+            'order' => $order,
+            'orders' => [
+                ['value' => EntregasStaffService::ORDER_TIME, 'label' => __('Por hora marcada')],
+                ['value' => EntregasStaffService::ORDER_OPTIMIZED, 'label' => __('Mais curto (respeita horários)')],
+                ['value' => EntregasStaffService::ORDER_DISTANCE, 'label' => __('Mais curto (ignora horários)')],
+            ],
             'stats' => [
-                ['label' => __('Entregas hoje'), 'value' => (string) $plan['kpis']['deliveries_today'], 'hint' => trans_choice(':count paragem|:count paragens', $route['total_stops'])],
-                ['label' => __('Entregues'), 'value' => (string) $plan['kpis']['deliveries_completed_today'], 'hint' => __('de :total', ['total' => $plan['kpis']['deliveries_today']])],
-                ['label' => __('Próximos 7 dias'), 'value' => (string) $plan['kpis']['next_7_days_total'], 'hint' => __('entregas agendadas')],
+                ['label' => __('Entregas hoje'), 'value' => (string) $plan['kpis']['deliveries_today'], 'hint' => trans_choice(':count paragem no total|:count paragens no total', $route['total_stops'])],
+                ['label' => __('Recolhas hoje'), 'value' => (string) $plan['kpis']['collections_today'], 'hint' => __('após os eventos')],
+                ['label' => __('Próximos 7 dias'), 'value' => (string) $plan['kpis']['next_7_days_total'], 'hint' => __('entregas e recolhas')],
                 ['label' => __('Distância hoje'), 'value' => $route['distance_km'] !== null ? self::km($route['distance_km']) : '—', 'hint' => $route['duration_min'] !== null ? __('~:time de condução', ['time' => self::duration($route['duration_min'])]) : __('rota indisponível')],
             ],
             'stops' => array_map(fn (array $s) => [
                 'id' => $s['delivery_id'],
                 'order' => $s['stop_number'],
                 'window' => $this->window($s['scheduled_at']),
-                'type' => __('Entrega'),
-                'status' => $s['is_delivered'] ? __('Entregue') : ($s['delivery_id'] === $firstPending ? __('Em rota') : __('Agendada')),
+                'type' => $s['type'] === Delivery::TYPE_COLLECTION ? __('Recolha') : __('Entrega'),
+                'status' => $s['is_delivered']
+                    ? ($s['type'] === Delivery::TYPE_COLLECTION ? __('Recolhida') : __('Entregue'))
+                    : ($s['delivery_id'] === $firstPending ? __('Em rota') : __('Agendada')),
+                'arrival' => $s['estimated_arrival'] !== null ? __('Chegada prevista às :time', ['time' => Carbon::parse($s['estimated_arrival'])->format('H:i')]) : null,
+                'late' => $s['on_time'] === false,
                 'number' => $s['reference'],
                 'customer' => $s['client_name'],
                 'place' => trim($s['address'].', '.$s['city'], ', '),
@@ -73,31 +84,42 @@ class OperacoesController extends Controller
                 'leg' => $s['leg_distance_km'] !== null ? __(':km · ~:min min desde a paragem anterior', ['km' => self::km($s['leg_distance_km']), 'min' => $s['leg_duration_min']]) : null,
             ], $route['stops']),
             'route' => $route['total_stops'] === 0
-                ? __('Sem entregas neste dia.')
+                ? __('Sem entregas nem recolhas neste dia.')
                 : ($route['distance_km'] !== null
-                    ? __(':stops · :km · ~:time de condução · caminho mais curto calculado pelo OpenRouteService', [
+                    ? __(':stops · :km · ~:time de condução · :mode', [
                         'stops' => trans_choice(':count paragem|:count paragens', $route['total_stops']),
                         'km' => self::km($route['distance_km']),
                         'time' => self::duration($route['duration_min']),
+                        'mode' => match ($order) {
+                            EntregasStaffService::ORDER_OPTIMIZED => __('mais curto respeitando as horas (OpenRouteService)'),
+                            EntregasStaffService::ORDER_DISTANCE => __('caminho mais curto, sem contar as horas (OpenRouteService)'),
+                            default => __('pela hora marcada (OpenRouteService)'),
+                        },
                     ])
                     : __('Rota indisponível neste momento: paragens pela hora marcada.')),
+            'late_stops' => $route['late_stops'],
             'map' => $route['path'] === null ? null : [
                 'origin' => $route['origin'],
                 'path' => $route['path'],
-                'stops' => array_map(fn (array $s) => ['label' => (string) $s['stop_number'], 'latitude' => $s['latitude'], 'longitude' => $s['longitude'], 'done' => $s['is_delivered']], $route['stops']),
+                'stops' => array_map(fn (array $s) => ['label' => (string) $s['stop_number'], 'latitude' => $s['latitude'], 'longitude' => $s['longitude'], 'done' => $s['is_delivered'], 'collection' => $s['type'] === Delivery::TYPE_COLLECTION], $route['stops']),
             ],
             'directions_url' => $this->googleMapsUrl($route),
             'upcoming' => array_map(fn (array $d) => [
                 'day' => self::shortDate($d['date']),
-                'summary' => trans_choice(':count entrega|:count entregas', $d['deliveries_count']),
+                'summary' => implode(' · ', array_filter([
+                    $d['deliveries_count'] > 0 ? trans_choice(':count entrega|:count entregas', $d['deliveries_count']) : null,
+                    $d['collections_count'] > 0 ? trans_choice(':count recolha|:count recolhas', $d['collections_count']) : null,
+                ])),
             ], $plan['upcoming_days']),
         ]);
     }
 
-    public function entrega(Request $request, int $delivery): Response
+    public function entrega(PainelEntregasRequest $request, int $delivery): Response
     {
+        $order = $request->order();
+
         try {
-            $d = $this->entregasStaff->detail($request->user(), $delivery);
+            $d = $this->entregasStaff->detail($request->user(), $delivery, $order);
         } catch (ModelNotFoundException) {
             abort(404);
         } catch (AccessDeniedHttpException $e) {
@@ -107,19 +129,25 @@ class OperacoesController extends Controller
         $leg = $d['leg'];
         $eta = $leg !== null ? now()->addMinutes($leg['duration_min'])->setTimezone(config('app.display_timezone'))->format('H:i') : null;
 
+        $collection = $d['type'] === Delivery::TYPE_COLLECTION;
+
         return Inertia::render('Staff/EntregaEmCurso', ['delivery' => [
             'id' => $d['id'],
+            'type' => $collection ? __('Recolha') : __('Entrega'),
+            'order' => $order,
+            'items_title' => $collection ? __('A recolher') : __('A entregar'),
             'number' => $d['order_reference'],
             'customer' => $d['client']['name'],
             'phone' => $d['client']['phone'] ?? '',
             'note' => $d['notes'] ? __('Nota: :note', ['note' => trim(str_replace('[demonstração]', '', $d['notes']))]) : '',
-            'stop' => __('Paragem :n de :total · janela :window · :place', [
+            'stop' => __(':type · paragem :n de :total · janela :window · :place', [
+                'type' => $collection ? __('Recolha') : __('Entrega'),
                 'n' => $d['stop_info']['current_stop'],
                 'total' => $d['stop_info']['total_stops'],
                 'window' => $this->window($d['scheduled_at'], '–'),
                 'place' => trim($d['address'].', '.$d['city'], ', '),
             ]),
-            'status' => $d['is_delivered'] ? __('Entregue') : __('Em rota'),
+            'status' => $d['is_delivered'] ? ($collection ? __('Recolhida') : __('Entregue')) : __('Em rota'),
             'eta' => $leg !== null
                 ? ['minutes' => "{$leg['duration_min']} min", 'detail' => __(':km · chegada às :time', ['km' => self::km($leg['distance_km']), 'time' => $eta])]
                 : ['minutes' => '—', 'detail' => __('Rota indisponível neste momento')],

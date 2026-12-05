@@ -26,14 +26,21 @@ import Entregas from '@/Pages/Staff/Entregas';
 
 const props = {
     date: '2026-12-12',
+    order: 'hora',
+    orders: [
+        { value: 'hora', label: 'Por hora marcada' },
+        { value: 'otimizada', label: 'Mais curto (respeita horários)' },
+        { value: 'distancia', label: 'Mais curto (ignora horários)' },
+    ],
+    late_stops: 0,
     days: [
         { value: '2026-12-12', label: 'Hoje · 12 dez' },
         { value: '2026-12-13', label: 'Amanhã · 13 dez' },
     ],
     stats: [{ label: 'Entregas hoje', value: '2', hint: '2 paragens' }],
     stops: [
-        { id: 7, order: 1, window: '11:00 – 13:00', type: 'Entrega', status: 'Em rota', number: '#0007', customer: 'Ana', place: 'Portas da Cidade, Ponta Delgada', equipment: 'Coluna ×2', leg: '4,9 km · ~10 min desde a paragem anterior' },
-        { id: 5, order: 2, window: '09:00 – 11:00', type: 'Entrega', status: 'Agendada', number: '#0005', customer: 'Rui', place: 'Lagoa', equipment: 'Mesa ×1', leg: null },
+        { id: 7, order: 1, window: '11:00 – 13:00', type: 'Entrega', status: 'Em rota', number: '#0007', customer: 'Ana', place: 'Portas da Cidade, Ponta Delgada', equipment: 'Coluna ×2', arrival: 'Chegada prevista às 11:00', late: false, leg: '4,9 km · ~10 min desde a paragem anterior' },
+        { id: 5, order: 2, window: '15:00 – 17:00', type: 'Recolha', status: 'Agendada', number: '#0005', customer: 'Rui', place: 'Lagoa', equipment: 'Mesa ×1', arrival: null, late: false, leg: null },
     ],
     route: '2 paragens · 30 km · ~40 min de condução · caminho mais curto calculado pelo OpenRouteService',
     map: {
@@ -50,30 +57,45 @@ const props = {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    globalThis.route = vi.fn((name, id) => (id ? `/${name}/${id}` : `/${name}`));
+    globalThis.route = vi.fn((name, params) => (params?.delivery ? `/${name}/${params.delivery}?ordem=${params.ordem}` : `/${name}`));
 });
 
 describe('Staff · Entregas', () => {
     it('mostra as paragens pela ordem da rota e o mapa com o armazém e as paragens', async () => {
         render(<Entregas {...props} />);
 
-        const items = screen.getAllByRole('listitem').filter((li) => li.textContent.includes('Entrega'));
+        const items = screen.getAllByRole('listitem').filter((li) => li.textContent.includes('#00'));
         expect(items[0]).toHaveTextContent('#0007 · Ana');
         expect(items[1]).toHaveTextContent('#0005 · Rui');
-        expect(screen.getByText('4,9 km · ~10 min desde a paragem anterior')).toBeInTheDocument();
+        expect(screen.getByText('Chegada prevista às 11:00 · 4,9 km · ~10 min desde a paragem anterior')).toBeInTheDocument();
+        expect(screen.getByText('Recolha')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Navegar' })).toHaveAttribute('href', '/ops.entregas.show/7?ordem=hora');
         expect(await screen.findByTestId('mapa')).toHaveTextContent('S,1,2 · 4 pontos');
         expect(screen.getByRole('link', { name: 'Abrir no mapa' })).toHaveAttribute('href', props.directions_url);
     });
 
-    it('muda de dia e recalcula a rota', async () => {
+    it('muda de dia e de ordem e recalcula a rota sem perder as escolhas', async () => {
         const user = userEvent.setup();
         render(<Entregas {...props} />);
 
         await user.selectOptions(screen.getByLabelText('Dia'), '2026-12-13');
-        expect(router.get).toHaveBeenCalledWith('/ops.entregas', { date: '2026-12-13' }, { preserveScroll: true });
+        expect(router.get).toHaveBeenCalledWith('/ops.entregas', { date: '2026-12-13', ordem: 'hora' }, { preserveScroll: true });
+
+        await user.selectOptions(screen.getByLabelText('Ordem das paragens'), 'otimizada');
+        expect(router.get).toHaveBeenLastCalledWith('/ops.entregas', { date: '2026-12-12', ordem: 'otimizada' }, { preserveScroll: true });
 
         await user.click(screen.getByRole('button', { name: 'Recalcular rota' }));
-        expect(router.get).toHaveBeenLastCalledWith('/ops.entregas', { date: '2026-12-12', refresh: 1 }, { preserveScroll: true });
+        expect(router.get).toHaveBeenLastCalledWith('/ops.entregas', { date: '2026-12-12', ordem: 'hora', refresh: 1 }, { preserveScroll: true });
+    });
+
+    it('avisa quando há paragens fora da janela', () => {
+        const stops = props.stops.map((s, i) => (i === 1 ? { ...s, late: true, arrival: 'Chegada prevista às 17:40' } : s));
+        render(<Entregas {...props} order="distancia" stops={stops} late_stops={1} />);
+
+        expect(screen.getByRole('status')).toHaveTextContent('1 paragem fica fora da janela');
+        expect(screen.getByRole('status')).toHaveTextContent('Mais curto (respeita horários)');
+        expect(screen.getByText('Fora da janela')).toBeInTheDocument();
+        expect(screen.getByText('Paragens pelo caminho mais curto (ignora horários)')).toBeInTheDocument();
     });
 
     it('sem mapa mostra um aviso e sem paragens mostra o estado vazio', () => {

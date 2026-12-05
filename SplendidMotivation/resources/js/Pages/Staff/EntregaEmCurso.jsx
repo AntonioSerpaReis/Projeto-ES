@@ -30,8 +30,8 @@ export default function EntregaEmCurso({ delivery: d }) {
             <Head title={`Entrega ${d.number}`} />
 
             <PageHeader
-                back={{ href: route('ops.entregas'), label: 'Entregas' }}
-                title={`Entrega ${d.number} · ${d.customer}`}
+                back={{ href: route('ops.entregas', { ordem: d.order }), label: 'Entregas' }}
+                title={`${d.type ?? 'Entrega'} ${d.number} · ${d.customer}`}
                 subtitle={d.stop}
                 actions={<StatusBadge label={d.status} variant="outline" />}
             />
@@ -83,7 +83,7 @@ export default function EntregaEmCurso({ delivery: d }) {
                     </section>
 
                     <section className="flex flex-col gap-3 rounded-frame border border-border bg-surface p-6">
-                        <h2 className="text-lg font-semibold text-text">A entregar</h2>
+                        <h2 className="text-lg font-semibold text-text">{d.items_title ?? 'A entregar'}</h2>
                         {items.map((item, i) => (
                             <label key={item.name} className="flex cursor-pointer items-center gap-3">
                                 <input
