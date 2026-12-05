@@ -16,16 +16,27 @@ use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
- * Painel de entregas do Staff (logisticaopenapi_2.yaml: GET /staff/entregas e /staff/entregas/{id}).
+ * Painel de entregas e recolhas do Staff (logisticaopenapi_2.yaml: GET /staff/entregas e /staff/entregas/{id}).
  *
- * A ordem das paragens é a do caminho mais curto: o OpenRouteService (VROOM) escolhe a ordem a partir
- * do armazém e o percurso de carro é calculado por essa ordem (armazém → paragens → armazém).
- * Se o serviço de mapas falhar, as paragens ficam pela hora marcada e sem mapa.
+ * Três ordens para as paragens do dia, sempre com partida e chegada no armazém:
+ * - `hora`: pela hora marcada com o cliente (por omissão);
+ * - `otimizada`: o caminho mais curto que ainda chega a cada paragem dentro da sua janela (VROOM com janelas);
+ * - `distancia`: o caminho mais curto, ignorando as horas.
+ * Para cada paragem prevê-se a chegada (troços do OpenRouteService + tempo parado) e avisa-se se fica fora
+ * da janela. Se o serviço de mapas falhar, as paragens ficam pela hora marcada e sem mapa.
  *
- * RGPD: cada colaborador só vê as entregas atribuídas a ele (`deliveries.staff_id`).
+ * RGPD: cada colaborador só vê as paragens atribuídas a ele (`deliveries.staff_id`).
  */
 class EntregasStaffService
 {
+    public const ORDER_TIME = 'hora';
+
+    public const ORDER_OPTIMIZED = 'otimizada';
+
+    public const ORDER_DISTANCE = 'distancia';
+
+    public const ORDERS = [self::ORDER_TIME, self::ORDER_OPTIMIZED, self::ORDER_DISTANCE];
+
     public function __construct(
         private readonly RouteProvider $routes,
         private readonly ReservaService $reservas,
@@ -40,26 +51,29 @@ class EntregasStaffService
     /**
      * @return array<string, mixed>
      */
-    public function dayPlan(User $staff, Carbon $day, bool $refresh = false): array
+    public function dayPlan(User $staff, Carbon $day, string $order = self::ORDER_TIME, bool $refresh = false): array
     {
+        $order = in_array($order, self::ORDERS, true) ? $order : self::ORDER_TIME;
         $tz = (string) config('app.display_timezone');
         $day = $day->copy()->setTimezone($tz)->startOfDay();
-        $deliveries = $this->deliveriesOn($staff, $day);
+        $stops = $this->stopsOn($staff, $day);
 
-        $plan = $this->routePlan($deliveries, $refresh);
-        $byId = $deliveries->keyBy('id');
-        $reservations = $this->reservationsFor($deliveries);
+        $plan = $this->routePlan($stops, $order, $refresh);
+        $byId = $stops->keyBy('id');
+        $reservations = $this->reservationsFor($stops);
 
-        $stops = [];
+        $rows = [];
         foreach ($plan['order'] as $i => $deliveryId) {
             /** @var Delivery $delivery */
             $delivery = $byId[$deliveryId];
             $reservation = $reservations[$delivery->reservations_id] ?? null;
             $leg = $plan['legs'][$i] ?? null;
+            $arrival = $plan['arrivals'][$deliveryId] ?? null;
 
-            $stops[] = [
+            $rows[] = [
                 'stop_number' => $i + 1,
                 'delivery_id' => $delivery->id,
+                'type' => $delivery->type,
                 'reservations_id' => $delivery->reservations_id,
                 'reference' => ReservaService::reference($delivery->reservations_id),
                 'is_delivered' => (bool) $delivery->is_delivered,
@@ -74,33 +88,42 @@ class EntregasStaffService
                 'equipment_summary' => $this->equipmentSummary($reservation),
                 'leg_distance_km' => $leg ? round($leg['distance_m'] / 1000, 1) : null,
                 'leg_duration_min' => $leg ? (int) max(1, round($leg['duration_s'] / 60)) : null,
+                'estimated_arrival' => $arrival?->toIso8601String(),
+                'on_time' => $arrival === null ? null : $arrival->lte($this->windowEnd($delivery)),
             ];
         }
 
         $next7 = Delivery::query()
             ->where('staff_id', $staff->id)
             ->whereBetween('scheduled_at', [$day->copy()->addDay()->utc(), $day->copy()->addDays(8)->utc()])
-            ->get(['scheduled_at']);
+            ->get(['scheduled_at', 'type']);
 
         return [
             'date' => $day->toDateString(),
             'kpis' => [
-                'deliveries_today' => $deliveries->count(),
-                'deliveries_completed_today' => $deliveries->where('is_delivered', true)->count(),
+                'deliveries_today' => $stops->where('type', Delivery::TYPE_DELIVERY)->count(),
+                'collections_today' => $stops->where('type', Delivery::TYPE_COLLECTION)->count(),
+                'deliveries_completed_today' => $stops->where('is_delivered', true)->count(),
                 'next_7_days_total' => $next7->count(),
             ],
             'route' => [
+                'order' => $order,
                 'optimized' => $plan['optimized'],
-                'total_stops' => count($stops),
+                'total_stops' => count($rows),
+                'late_stops' => count(array_filter($rows, fn (array $r) => $r['on_time'] === false)),
                 'distance_km' => $plan['distance_m'] !== null ? round($plan['distance_m'] / 1000, 1) : null,
                 'duration_min' => $plan['duration_s'] !== null ? (int) round($plan['duration_s'] / 60) : null,
                 'origin' => $this->origin(),
                 'path' => $plan['path'],
-                'stops' => $stops,
+                'stops' => $rows,
             ],
             'upcoming_days' => $next7
                 ->groupBy(fn (Delivery $d) => $d->scheduled_at->copy()->setTimezone($tz)->toDateString())
-                ->map(fn (Collection $group, string $date) => ['date' => $date, 'deliveries_count' => $group->count()])
+                ->map(fn (Collection $group, string $date) => [
+                    'date' => $date,
+                    'deliveries_count' => $group->where('type', Delivery::TYPE_DELIVERY)->count(),
+                    'collections_count' => $group->where('type', Delivery::TYPE_COLLECTION)->count(),
+                ])
                 ->sortKeys()
                 ->values()
                 ->take(3)
@@ -109,23 +132,23 @@ class EntregasStaffService
     }
 
     /**
-     * Uma entrega do colaborador, com a paragem em que está e o caminho desde a paragem anterior
-     * (ou desde o armazém, se for a primeira).
+     * Uma paragem do colaborador, com o lugar dela na ordem escolhida e o caminho desde a paragem
+     * anterior (ou desde o armazém, se for a primeira).
      *
      * @return array<string, mixed>
      *
-     * @throws ModelNotFoundException entrega inexistente (404)
-     * @throws AccessDeniedHttpException entrega de outro colaborador (403)
+     * @throws ModelNotFoundException paragem inexistente (404)
+     * @throws AccessDeniedHttpException paragem de outro colaborador (403)
      */
-    public function detail(User $staff, int $deliveryId): array
+    public function detail(User $staff, int $deliveryId, string $order = self::ORDER_TIME): array
     {
         $delivery = Delivery::query()->findOrFail($deliveryId);
 
         if ((int) $delivery->staff_id !== (int) $staff->id) {
-            throw new AccessDeniedHttpException(__('Esta entrega está atribuída a outro colaborador.'));
+            throw new AccessDeniedHttpException(__('Esta paragem está atribuída a outro colaborador.'));
         }
 
-        $plan = $this->dayPlan($staff, $delivery->scheduled_at->copy()->setTimezone(config('app.display_timezone')));
+        $plan = $this->dayPlan($staff, $delivery->scheduled_at->copy()->setTimezone(config('app.display_timezone')), $order);
         $stops = collect($plan['route']['stops']);
         $stop = $stops->firstWhere('delivery_id', $delivery->id);
         $previous = $stops->firstWhere('stop_number', $stop['stop_number'] - 1);
@@ -133,7 +156,7 @@ class EntregasStaffService
 
         $leg = null;
         try {
-            $route = $this->cached('leg', [$from, [$stop['latitude'], $stop['longitude']]], fn () => $this->routes->route(
+            $route = $this->cached('troco', [$from, [$stop['latitude'], $stop['longitude']]], fn () => $this->routes->route(
                 $from,
                 [$stop['latitude'], $stop['longitude']],
             ));
@@ -145,13 +168,14 @@ class EntregasStaffService
                 'steps' => $route['steps'],
             ];
         } catch (MapasUnavailableException $e) {
-            Log::warning('Rota da entrega indisponível.', ['delivery_id' => $delivery->id, 'erro' => $e->getMessage()]);
+            Log::warning('Rota da paragem indisponível.', ['delivery_id' => $delivery->id, 'erro' => $e->getMessage()]);
         }
 
         $reservation = $this->reservas->find($delivery->reservations_id);
 
         return [
             'id' => $delivery->id,
+            'type' => $delivery->type,
             'reservations_id' => $delivery->reservations_id,
             'staff_id' => $delivery->staff_id,
             'is_delivered' => (bool) $delivery->is_delivered,
@@ -164,7 +188,13 @@ class EntregasStaffService
             'completed_at' => $delivery->completed_at?->toIso8601String(),
             'notes' => $delivery->notes,
             'order_reference' => ReservaService::reference($delivery->reservations_id),
-            'stop_info' => ['current_stop' => $stop['stop_number'], 'total_stops' => $plan['route']['total_stops']],
+            'stop_info' => [
+                'current_stop' => $stop['stop_number'],
+                'total_stops' => $plan['route']['total_stops'],
+                'order' => $plan['route']['order'],
+                'estimated_arrival' => $stop['estimated_arrival'],
+                'on_time' => $stop['on_time'],
+            ],
             'client' => [
                 'name' => $reservation?->user?->name ?? __('Cliente'),
                 'phone' => $reservation?->user?->phone,
@@ -180,9 +210,11 @@ class EntregasStaffService
     }
 
     /**
+     * Entregas e recolhas do dia (no fuso de apresentação), pela hora marcada.
+     *
      * @return Collection<int, Delivery>
      */
-    private function deliveriesOn(User $staff, Carbon $day): Collection
+    private function stopsOn(User $staff, Carbon $day): Collection
     {
         return Delivery::query()
             ->where('staff_id', $staff->id)
@@ -193,36 +225,42 @@ class EntregasStaffService
     }
 
     /**
-     * Ordem do caminho mais curto e percurso por essa ordem. Fica em cache enquanto as paragens não mudarem.
+     * Ordem pedida, percurso por essa ordem e chegadas previstas. Fica em cache enquanto as paragens não mudarem.
      *
-     * @param  Collection<int, Delivery>  $deliveries
-     * @return array{optimized: bool, order: array<int, int>, legs: array<int, array{distance_m: float, duration_s: float}>, distance_m: float|null, duration_s: float|null, path: array<int, array{0: float, 1: float}>|null}
+     * @param  Collection<int, Delivery>  $stops
+     * @return array{optimized: bool, order: array<int, int>, legs: array<int, array{distance_m: float, duration_s: float}>, arrivals: array<int, Carbon>, distance_m: float|null, duration_s: float|null, path: array<int, array{0: float, 1: float}>|null}
      */
-    private function routePlan(Collection $deliveries, bool $refresh): array
+    private function routePlan(Collection $stops, string $order, bool $refresh): array
     {
-        $byTime = $deliveries->pluck('id')->all();
+        $byTime = $stops->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $none = ['optimized' => false, 'order' => $byTime, 'legs' => [], 'arrivals' => [], 'distance_m' => null, 'duration_s' => null, 'path' => null];
 
-        if ($deliveries->isEmpty()) {
-            return ['optimized' => false, 'order' => [], 'legs' => [], 'distance_m' => null, 'duration_s' => null, 'path' => null];
+        if ($stops->isEmpty()) {
+            return $none;
         }
 
         $origin = $this->origin();
         $start = [$origin['latitude'], $origin['longitude']];
-        $points = $deliveries->mapWithKeys(fn (Delivery $d) => [$d->id => [(float) $d->latitude, (float) $d->longitude]])->all();
+        $points = $stops->mapWithKeys(fn (Delivery $d) => [$d->id => [(float) $d->latitude, (float) $d->longitude]])->all();
+        $windows = $stops->mapWithKeys(fn (Delivery $d) => [$d->id => [$d->scheduled_at->getTimestamp(), $this->windowEnd($d)->getTimestamp()]])->all();
+        $service = (int) config('mapas.paragem_minutos') * 60;
 
         try {
-            return $this->cached('plano', [$start, $points], function () use ($start, $points) {
-                $order = count($points) > 1
-                    ? $this->routes->optimize($start, $points)['order']
-                    : array_keys($points);
+            $plan = $this->cached("plano:{$order}", [$start, $points, $windows, $service], function () use ($order, $start, $points, $windows, $service, $byTime) {
+                $sequence = match (true) {
+                    $order === self::ORDER_TIME || count($points) === 1 => $byTime,
+                    $order === self::ORDER_OPTIMIZED => $this->withUnassignedAtTheEnd($this->routes->optimize($start, $points, $windows, $service), $byTime),
+                    default => $this->routes->optimize($start, $points)['order'],
+                };
+                $sequence = array_map('intval', $sequence);
 
-                $route = $this->routes->routeVia([$start, ...array_map(fn ($id) => $points[$id], $order), $start]);
+                $route = $this->routes->routeVia([$start, ...array_map(fn ($id) => $points[$id], $sequence), $start]);
 
                 return [
-                    'optimized' => count($points) > 1,
-                    'order' => array_map('intval', $order),
+                    'optimized' => $order !== self::ORDER_TIME && count($points) > 1,
+                    'order' => $sequence,
                     // troços: armazém → 1, 1 → 2, …; o último (regresso ao armazém) não é de nenhuma paragem
-                    'legs' => array_slice(array_map(fn ($leg) => ['distance_m' => $leg['distance_m'], 'duration_s' => $leg['duration_s']], $route['legs']), 0, count($order)),
+                    'legs' => array_slice(array_map(fn ($leg) => ['distance_m' => $leg['distance_m'], 'duration_s' => $leg['duration_s']], $route['legs']), 0, count($sequence)),
                     'distance_m' => $route['distance_m'],
                     'duration_s' => $route['duration_s'],
                     'path' => $route['geometry'],
@@ -231,8 +269,64 @@ class EntregasStaffService
         } catch (MapasUnavailableException $e) {
             Log::warning('Rota do dia indisponível: paragens pela hora marcada.', ['erro' => $e->getMessage()]);
 
-            return ['optimized' => false, 'order' => $byTime, 'legs' => [], 'distance_m' => null, 'duration_s' => null, 'path' => null];
+            return $none;
         }
+
+        $plan['arrivals'] = $this->estimateArrivals($plan['order'], $plan['legs'], $stops->keyBy('id'), $service);
+
+        return $plan;
+    }
+
+    /**
+     * Chegada prevista a cada paragem: sai do armazém a tempo de chegar à 1.ª no início da janela; se
+     * chegar antes do início de uma janela, espera; em cada paragem fica parado `$service` segundos.
+     *
+     * @param  array<int, int>  $sequence
+     * @param  array<int, array{distance_m: float, duration_s: float}>  $legs
+     * @param  Collection<int, Delivery>  $byId
+     * @return array<int, Carbon>
+     */
+    private function estimateArrivals(array $sequence, array $legs, Collection $byId, int $service): array
+    {
+        if ($sequence === [] || count($legs) < count($sequence)) {
+            return [];
+        }
+
+        $tz = (string) config('app.display_timezone');
+        $first = $byId[$sequence[0]];
+        $clock = $first->scheduled_at->copy()->subSeconds((int) $legs[0]['duration_s']);
+        $arrivals = [];
+
+        foreach ($sequence as $i => $id) {
+            $clock = $clock->copy()->addSeconds((int) round($legs[$i]['duration_s']));
+            $opens = $byId[$id]->scheduled_at;
+            if ($clock->lt($opens)) {
+                $clock = $opens->copy();
+            }
+            $arrivals[$id] = $clock->copy()->setTimezone($tz);
+            $clock = $clock->copy()->addSeconds($service);
+        }
+
+        return $arrivals;
+    }
+
+    /**
+     * Paragens que não cabem em nenhuma ordem que cumpra as janelas: vão no fim, pela hora marcada.
+     *
+     * @param  array{order: array<int, int|string>, unassigned: array<int, int|string>}  $result
+     * @param  array<int, int>  $byTime
+     * @return array<int, int|string>
+     */
+    private function withUnassignedAtTheEnd(array $result, array $byTime): array
+    {
+        $unassigned = array_values(array_filter($byTime, fn ($id) => in_array($id, $result['unassigned'] ?? [], false)));
+
+        return [...$result['order'], ...$unassigned];
+    }
+
+    private function windowEnd(Delivery $delivery): Carbon
+    {
+        return $delivery->scheduled_at->copy()->addHours((int) config('mapas.janela_horas'));
     }
 
     /**
@@ -253,13 +347,13 @@ class EntregasStaffService
     }
 
     /**
-     * @param  Collection<int, Delivery>  $deliveries
-     * @return array<int, Reservation>
+     * @param  Collection<int, Delivery>  $stops
+     * @return array<int, Reservation|null>
      */
-    private function reservationsFor(Collection $deliveries): array
+    private function reservationsFor(Collection $stops): array
     {
         $result = [];
-        foreach ($deliveries->pluck('reservations_id')->unique() as $id) {
+        foreach ($stops->pluck('reservations_id')->unique() as $id) {
             $result[$id] = $this->reservas->find((int) $id);
         }
 

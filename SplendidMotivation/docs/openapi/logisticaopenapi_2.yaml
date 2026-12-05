@@ -10,7 +10,7 @@ info:
     e consome `reservation.*`. O mapa e a rota são desenhados no frontend (Leaflet + OpenStreetMap), mas as moradas e as rotas
     vêm de `/mapas/*`: o browser nunca chama o Nominatim nem o OpenRouteService (a chave fica no servidor).
     As entregas são criadas no `POST /checkout` (API de Pagamentos); aqui é feita a sua gestão pelo Staff.
-  version: 1.4.0
+  version: 1.5.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -572,12 +572,22 @@ paths:
       summary: Listar Entregas e Rota do Dia (Staff)
       description: >
         Retorna o painel diário do colaborador autenticado com as entregas (`deliveries`) atribuídas a ele (`staff_id`), os KPIs,
-        as paragens do dia pela ordem do caminho mais curto (OpenRouteService, a partir do armazém e com regresso a ele), o percurso
-        para o mapa e a agenda dos próximos dias. "Hoje" e as datas seguem o fuso `APP_DISPLAY_TIMEZONE` (Atlantic/Azores).
-        O percurso fica em cache enquanto as paragens não mudarem.
+        as paragens do dia (entregas e recolhas) pela ordem pedida em `order`, o percurso para o mapa (OpenRouteService, a partir
+        do armazém e com regresso a ele), a chegada prevista a cada paragem e a agenda dos próximos dias. "Hoje" e as datas seguem o
+        fuso `APP_DISPLAY_TIMEZONE` (Atlantic/Azores). O percurso fica em cache enquanto as paragens não mudarem.
       security:
         - BearerAuth: []
       parameters:
+        - name: order
+          in: query
+          required: false
+          description: >
+            Ordem das paragens: `hora` (por omissão, pela hora marcada), `otimizada` (caminho mais curto que chega a cada paragem
+            dentro da janela de `MAPAS_JANELA_HORAS` a partir de `scheduled_at`) ou `distancia` (caminho mais curto, ignorando as horas).
+          schema:
+            type: string
+            enum: [hora, otimizada, distancia]
+            default: hora
         - name: refresh
           in: query
           required: false
@@ -605,10 +615,15 @@ paths:
                     properties:
                       deliveries_today:
                         type: integer
+                        description: Paragens do dia com `type = delivery`
                         example: 3
+                      collections_today:
+                        type: integer
+                        description: Paragens do dia com `type = collection`
+                        example: 2
                       deliveries_completed_today:
                         type: integer
-                        description: Entregas do dia com `is_delivered = 1`
+                        description: Paragens do dia (entregas e recolhas) com `is_delivered = 1`
                         example: 1
                       next_7_days_total:
                         type: integer
@@ -620,13 +635,21 @@ paths:
                   route:
                     type: object
                     description: >
-                      Paragens do dia pela ordem do caminho mais curto. Se o serviço de rotas falhar, ficam por `scheduled_at`,
-                      `optimized` é `false` e `path`, `distance_km` e `duration_min` vêm `null`.
+                      Paragens do dia pela ordem pedida. Se o serviço de rotas falhar, ficam por `scheduled_at`, `optimized` é `false`
+                      e `path`, `distance_km`, `duration_min` e as chegadas previstas vêm `null`.
                     properties:
+                      order:
+                        type: string
+                        enum: [hora, otimizada, distancia]
+                        example: hora
                       optimized:
                         type: boolean
-                        description: true se a ordem é a do caminho mais curto
-                        example: true
+                        description: true se a ordem veio da otimização (`otimizada` ou `distancia`)
+                        example: false
+                      late_stops:
+                        type: integer
+                        description: Paragens em que a chegada prevista fica depois do fim da janela
+                        example: 0
                       total_stops:
                         type: integer
                         example: 5
@@ -670,6 +693,10 @@ paths:
                               type: integer
                               format: int64
                               example: 57
+                            type:
+                              type: string
+                              enum: [delivery, collection]
+                              example: delivery
                             reservations_id:
                               type: integer
                               format: int64
@@ -719,6 +746,15 @@ paths:
                             leg_duration_min:
                               type: [integer, "null"]
                               example: 24
+                            estimated_arrival:
+                              type: [string, "null"]
+                              format: date-time
+                              description: Chegada prevista (espera pelo início da janela; `MAPAS_PARAGEM_MINUTOS` parado em cada paragem)
+                              example: "2026-12-12T09:24:00-01:00"
+                            on_time:
+                              type: [boolean, "null"]
+                              description: false se a chegada prevista fica depois do fim da janela
+                              example: true
                   upcoming_days:
                     type: array
                     items:
@@ -731,6 +767,9 @@ paths:
                         deliveries_count:
                           type: integer
                           example: 2
+                        collections_count:
+                          type: integer
+                          example: 1
         '401':
           description: Não autenticado.
         '403':
@@ -750,6 +789,14 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: order
+          in: query
+          required: false
+          description: Ordem usada para a paragem anterior (como em GET /staff/entregas).
+          schema:
+            type: string
+            enum: [hora, otimizada, distancia]
+            default: hora
       responses:
         '200':
           description: Detalhes da entrega obtidos com sucesso.
@@ -772,6 +819,15 @@ paths:
                           total_stops:
                             type: integer
                             example: 5
+                          order:
+                            type: string
+                            enum: [hora, otimizada, distancia]
+                            description: Ordem usada para saber a paragem anterior (parâmetro `order`, como na lista)
+                          estimated_arrival:
+                            type: [string, "null"]
+                            format: date-time
+                          on_time:
+                            type: [boolean, "null"]
                       client:
                         type: object
                         properties:
@@ -1212,6 +1268,11 @@ components:
           type: integer
           format: int64
           example: 2
+        type:
+          type: string
+          enum: [delivery, collection]
+          description: "`delivery` = levar o equipamento; `collection` = recolhê-lo no fim do aluguer (mesma morada)"
+          example: delivery
         is_delivered:
           type: boolean
           example: false

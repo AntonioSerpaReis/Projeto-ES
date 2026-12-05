@@ -7,12 +7,11 @@ use App\Http\Requests\Logistica\PainelEntregasRequest;
 use App\Services\Logistica\EntregasStaffService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * Painel de entregas do Staff (logisticaopenapi_2.yaml: GET /staff/entregas e /staff/entregas/{id}).
- * As paragens vêm pela ordem do caminho mais curto a partir do armazém.
+ * Ordem das paragens em `?order=`: hora (por omissão), otimizada (mais curto respeitando horários) ou distancia.
  */
 class EntregasStaffController extends Controller
 {
@@ -20,13 +19,13 @@ class EntregasStaffController extends Controller
 
     public function index(PainelEntregasRequest $request): JsonResponse
     {
-        return response()->json($this->entregas->dayPlan($request->user(), $request->day(), $request->boolean('refresh')));
+        return response()->json($this->entregas->dayPlan($request->user(), $request->day(), $request->order(), $request->boolean('refresh')));
     }
 
-    public function show(Request $request, int $id): JsonResponse
+    public function show(PainelEntregasRequest $request, int $id): JsonResponse
     {
         try {
-            return response()->json($this->entregas->detail($request->user(), $id));
+            return response()->json($this->entregas->detail($request->user(), $id, $request->order()));
         } catch (ModelNotFoundException) {
             return response()->json(['message' => __('Entrega não encontrada.')], 404);
         } catch (AccessDeniedHttpException $e) {

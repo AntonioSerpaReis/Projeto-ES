@@ -6,6 +6,7 @@ use App\Services\Logistica\EntregasStaffService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 
 /** GET /api/v1/staff/entregas (logisticaopenapi_2.yaml). */
 class PainelEntregasRequest extends FormRequest
@@ -23,7 +24,16 @@ class PainelEntregasRequest extends FormRequest
         return [
             'date' => ['sometimes', 'date_format:Y-m-d'],
             'refresh' => ['sometimes', 'boolean'],
+            // API: `order`; páginas (/ops/entregas): `ordem`. hora (por omissão) | otimizada | distancia
+            'order' => ['sometimes', Rule::in(EntregasStaffService::ORDERS)],
+            'ordem' => ['sometimes', Rule::in(EntregasStaffService::ORDERS)],
         ];
+    }
+
+    /** Ordem das paragens pedida (hora marcada por omissão). */
+    public function order(): string
+    {
+        return (string) ($this->validated('ordem') ?? $this->validated('order') ?? EntregasStaffService::ORDER_TIME);
     }
 
     /** Dia pedido no fuso de quem usa o site; por omissão, hoje. */
@@ -38,6 +48,6 @@ class PainelEntregasRequest extends FormRequest
 
     public function attributes(): array
     {
-        return ['date' => 'data'];
+        return ['date' => 'data', 'order' => 'ordem', 'ordem' => 'ordem'];
     }
 }

@@ -37,6 +37,11 @@ return [
         'profile' => env('OPENROUTESERVICE_PROFILE', 'driving-car'),
     ],
 
+    // Painel do Staff: janela combinada com o cliente (a partir de scheduled_at) e tempo parado em cada
+    // paragem (descarregar/carregar), usados para prever chegadas e no modo "mais curto, respeitando horários".
+    'janela_horas' => (int) env('MAPAS_JANELA_HORAS', 2),
+    'paragem_minutos' => (int) env('MAPAS_PARAGEM_MINUTOS', 15),
+
     // Segundos por pedido. Se falhar, o checkout continua (a rota é só informativa).
     'timeout' => (int) env('MAPAS_TIMEOUT', 10),
 

@@ -12,13 +12,14 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Entregas de demonstração para o painel do Staff (ecrãs 29 e 30), com moradas reais de São Miguel.
+ * Entregas e recolhas de demonstração para o painel do Staff (ecrãs 29 e 30), com moradas reais de São Miguel.
  *
  *   docker compose exec app php artisan db:seed --class=EntregasDemoSeeder
  *
- * Atribui as entregas ao staff mais recente (ou a SEED_STAFF_ID). As horas estão de propósito numa
- * ordem má para se ver o caminho mais curto a reordenar as paragens. Pode correr várias vezes:
- * apaga primeiro as entregas de demonstração anteriores.
+ * Atribui as paragens ao staff mais recente (ou a SEED_STAFF_ID). Hoje há duas janelas (manhã e tarde) com
+ * três paragens cada, criadas numa ordem que obriga a andar aos ziguezagues, para se ver a diferença entre
+ * "por hora marcada", "mais curto (respeita horários)" e "mais curto (ignora horários)".
+ * Pode correr várias vezes: apaga primeiro as paragens de demonstração anteriores.
  */
 class EntregasDemoSeeder extends Seeder
 {
@@ -56,22 +57,22 @@ class EntregasDemoSeeder extends Seeder
 
             $today = now(config('app.display_timezone'))->startOfDay();
 
-            // Hoje, por hora marcada: Vila Franca → Portas → Ribeira Grande → Parque Urbano → Lagoa (ordem má de propósito).
+            // [local, dias a partir de hoje, hora, tipo]
             $plan = [
-                ['vila_franca', 0, '09:00'], ['portas', 0, '11:00'], ['ribeira_grande', 0, '13:00'],
-                ['parque_urbano', 0, '15:00'], ['lagoa', 0, '17:00'],
-                ['faja_baixo', 1, '10:00'], ['portas', 2, '09:00'], ['lagoa', 2, '15:00'],
+                ['faja_baixo', 0, '09:00', Delivery::TYPE_COLLECTION], ['portas', 0, '09:00', Delivery::TYPE_DELIVERY], ['parque_urbano', 0, '09:00', Delivery::TYPE_DELIVERY],
+                ['vila_franca', 0, '14:00', Delivery::TYPE_DELIVERY], ['ribeira_grande', 0, '14:00', Delivery::TYPE_COLLECTION], ['lagoa', 0, '14:00', Delivery::TYPE_DELIVERY],
+                ['faja_baixo', 1, '10:00', Delivery::TYPE_DELIVERY], ['portas', 2, '09:00', Delivery::TYPE_DELIVERY], ['lagoa', 2, '15:00', Delivery::TYPE_COLLECTION],
             ];
 
-            foreach ($plan as $i => [$place, $dayOffset, $time]) {
-                $this->createDelivery($staff, $client, $equipment[$i % $equipment->count()], self::PLACES[$place], $today->copy()->addDays($dayOffset), $time);
+            foreach ($plan as $i => [$place, $dayOffset, $time, $type]) {
+                $this->createDelivery($staff, $client, $equipment[$i % $equipment->count()], self::PLACES[$place], $today->copy()->addDays($dayOffset), $time, $type);
             }
         });
 
-        $this->command?->info("Entregas de demonstração criadas para {$staff->email} (id {$staff->id}).");
+        $this->command?->info("Entregas e recolhas de demonstração criadas para {$staff->email} (id {$staff->id}).");
     }
 
-    private function createDelivery(User $staff, User $client, Equipment $equipment, array $place, Carbon $day, string $time): void
+    private function createDelivery(User $staff, User $client, Equipment $equipment, array $place, Carbon $day, string $time, string $type): void
     {
         [$address, $postal, $city, $lat, $lng] = $place;
         $scheduled = Carbon::parse($day->toDateString().' '.$time, config('app.display_timezone'))->utc();
@@ -100,6 +101,7 @@ class EntregasDemoSeeder extends Seeder
         Delivery::query()->create([
             'reservations_id' => $reservation->id,
             'staff_id' => $staff->id,
+            'type' => $type,
             'is_delivered' => false,
             'address' => $address,
             'postal_code' => $postal,
@@ -108,7 +110,7 @@ class EntregasDemoSeeder extends Seeder
             'longitude' => $lng,
             'scheduled_at' => $scheduled,
             'completed_at' => null,
-            'delivery_fee' => 30,
+            'delivery_fee' => $type === Delivery::TYPE_DELIVERY ? 30 : 0,
             'notes' => 'Entrada pelo portão principal. '.self::MARK,
         ]);
     }
