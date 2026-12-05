@@ -139,6 +139,27 @@ class MapasProvidersTest extends TestCase
         Http::assertSent(fn (Request $r) => $r['vehicles'][0]['start'] === [-25.704, 37.756] && $r['jobs'][1]['location'] === [-25.57, 37.74]);
     }
 
+    public function test_optimize_with_time_windows(): void
+    {
+        Http::fake(['ors.test/vroom/v0' => Http::response([
+            'routes' => [['duration' => 1800, 'steps' => [['type' => 'start'], ['type' => 'job', 'id' => 1], ['type' => 'end']]]],
+            'unassigned' => [['id' => 2, 'location' => [-25.52, 37.82]]],
+        ])]);
+
+        $result = $this->ors()->optimize(
+            [37.756, -25.704],
+            [10 => [37.74, -25.67], 11 => [37.82, -25.52]],
+            [10 => [1000, 8200], 11 => [1000, 2000]],
+            900,
+        );
+
+        $this->assertSame([10], $result['order']);
+        $this->assertSame([11], $result['unassigned']); // não cabe na janela
+        Http::assertSent(fn (Request $r) => $r['jobs'][0]['time_windows'] === [[1000, 8200]]
+            && $r['jobs'][0]['service'] === 900
+            && $r['vehicles'][0]['time_window'] === [1000 - 3 * 3600, 8200 + 6 * 3600]);
+    }
+
     public function test_ors_errors_and_missing_key(): void
     {
         Http::fake(['ors.test/*' => Http::response(['error' => ['code' => 2010, 'message' => 'Could not find routable point']], 404)]);

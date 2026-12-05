@@ -34,12 +34,16 @@ interface RouteProvider
 
     /**
      * Ordem ótima para visitar várias paragens a partir de um ponto (e voltar a ele).
+     * Com `$windows`, só aceita chegar a cada paragem dentro da sua janela (timestamps Unix); as que
+     * não cabem em nenhuma ordem vêm em `unassigned`.
      *
      * @param  array{0: float, 1: float}  $start
      * @param  array<int|string, array{0: float, 1: float}>  $stops  [id => [lat, lng]]
-     * @return array{order: array<int, int|string>, duration_s: float}
+     * @param  array<int|string, array{0: int, 1: int}>  $windows  [id => [início, fim]] (opcional)
+     * @param  int  $serviceSeconds  tempo parado em cada paragem
+     * @return array{order: array<int, int|string>, unassigned: array<int, int|string>, duration_s: float}
      *
      * @throws MapasUnavailableException
      */
-    public function optimize(array $start, array $stops): array;
+    public function optimize(array $start, array $stops, array $windows = [], int $serviceSeconds = 0): array;
 }

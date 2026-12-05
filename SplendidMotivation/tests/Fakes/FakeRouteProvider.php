@@ -43,13 +43,22 @@ class FakeRouteProvider implements RouteProvider
         ];
     }
 
-    public function optimize(array $start, array $stops): array
+    /** Janelas recebidas na última otimização (para os testes confirmarem o que foi enviado). */
+    public array $lastWindows = [];
+
+    /**
+     * Sem janelas: da mais próxima para a mais afastada do armazém. Com janelas: pela hora de início
+     * da janela e, no mesmo início, pela distância (simula "mais curto respeitando horários").
+     */
+    public function optimize(array $start, array $stops, array $windows = [], int $serviceSeconds = 0): array
     {
         $this->guard();
         $this->optimizeCalls++;
-        uasort($stops, fn ($a, $b) => self::meters($start, $a) <=> self::meters($start, $b));
+        $this->lastWindows = $windows;
+        $ids = array_keys($stops);
+        usort($ids, fn ($a, $b) => [$windows[$a][0] ?? 0, self::meters($start, $stops[$a])] <=> [$windows[$b][0] ?? 0, self::meters($start, $stops[$b])]);
 
-        return ['order' => array_keys($stops), 'duration_s' => 0.0];
+        return ['order' => $ids, 'unassigned' => [], 'duration_s' => 0.0];
     }
 
     private static function meters(array $a, array $b): float

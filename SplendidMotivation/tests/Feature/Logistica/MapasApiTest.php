@@ -71,9 +71,9 @@ class MapasApiTest extends TestCase
                 return ['distance_m' => 0.0, 'duration_s' => 0.0, 'geometry' => $points, 'legs' => []];
             }
 
-            public function optimize(array $start, array $stops): array
+            public function optimize(array $start, array $stops, array $windows = [], int $serviceSeconds = 0): array
             {
-                return ['order' => array_keys($stops), 'duration_s' => 0.0];
+                return ['order' => array_keys($stops), 'unassigned' => [], 'duration_s' => 0.0];
             }
         };
 

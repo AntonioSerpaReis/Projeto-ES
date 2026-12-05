@@ -75,37 +75,44 @@ class OpenRouteServiceClient implements RouteProvider
         ];
     }
 
-    public function optimize(array $start, array $stops): array
+    public function optimize(array $start, array $stops, array $windows = [], int $serviceSeconds = 0): array
     {
         $ids = array_keys($stops);
         $jobs = [];
-        foreach (array_values($stops) as $i => $point) {
-            $jobs[] = ['id' => $i + 1, 'location' => [$point[1], $point[0]]];
+        foreach ($ids as $i => $id) {
+            $job = ['id' => $i + 1, 'location' => [$stops[$id][1], $stops[$id][0]], 'service' => $serviceSeconds];
+            if (isset($windows[$id])) {
+                $job['time_windows'] = [[(int) $windows[$id][0], (int) $windows[$id][1]]];
+            }
+            $jobs[] = $job;
         }
 
-        $response = $this->post($this->optimizationUrl, [
-            'jobs' => $jobs,
-            'vehicles' => [[
-                'id' => 1,
-                'profile' => $this->profile,
-                'start' => [$start[1], $start[0]],
-                'end' => [$start[1], $start[0]],
-            ]],
-        ]);
-
-        $route = $response->json('routes.0');
-        if ($route === null) {
-            throw new MapasUnavailableException('OpenRouteService: sem solução para as paragens.');
+        $vehicle = [
+            'id' => 1,
+            'profile' => $this->profile,
+            'start' => [$start[1], $start[0]],
+            'end' => [$start[1], $start[0]],
+        ];
+        if ($windows !== []) {
+            // A carrinha pode sair até 3 h antes da primeira janela e voltar até 6 h depois da última.
+            $vehicle['time_window'] = [min(array_column($windows, 0)) - 3 * 3600, max(array_column($windows, 1)) + 6 * 3600];
         }
+
+        $response = $this->post($this->optimizationUrl, ['jobs' => $jobs, 'vehicles' => [$vehicle]]);
 
         $order = [];
-        foreach ($route['steps'] ?? [] as $step) {
+        foreach ($response->json('routes.0.steps') ?? [] as $step) {
             if (($step['type'] ?? null) === 'job') {
                 $order[] = $ids[$step['id'] - 1];
             }
         }
+        $unassigned = array_map(fn (array $u) => $ids[$u['id'] - 1], $response->json('unassigned') ?? []);
 
-        return ['order' => $order, 'duration_s' => (float) ($route['duration'] ?? 0)];
+        if ($order === [] && $unassigned === []) {
+            throw new MapasUnavailableException('OpenRouteService: sem solução para as paragens.');
+        }
+
+        return ['order' => $order, 'unassigned' => $unassigned, 'duration_s' => (float) ($response->json('routes.0.duration') ?? 0)];
     }
 
     /**
