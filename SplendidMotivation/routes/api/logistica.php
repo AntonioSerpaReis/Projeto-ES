@@ -11,7 +11,8 @@ Route::middleware(['auth:api,web', 'throttle:30,1'])->prefix('mapas')->group(fun
 });
 
 // Painel de entregas do Staff: só as entregas atribuídas a quem pede (RGPD), pela ordem do caminho mais curto.
-Route::middleware(['auth:api,web', 'role:staff,admin'])->prefix('staff/entregas')->group(function () {
+// Com limite de pedidos: `?refresh=1` ignora a cache e gasta quota do OpenRouteService.
+Route::middleware(['auth:api,web', 'role:staff,admin', 'throttle:60,1'])->prefix('staff/entregas')->group(function () {
     Route::get('/', [EntregasStaffController::class, 'index'])->name('api.staff.entregas.index');
     Route::get('/{id}', [EntregasStaffController::class, 'show'])->whereNumber('id')->name('api.staff.entregas.show');
     Route::post('/{id}/concluido', [EntregasStaffController::class, 'concluido'])->whereNumber('id')->name('api.staff.entregas.concluido');

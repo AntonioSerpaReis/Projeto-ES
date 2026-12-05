@@ -133,7 +133,13 @@ class CheckoutService
             }
 
             if ($delivery !== null) {
-                $this->entregas->schedule($reservation->id, $delivery, $summary['delivery_fee']);
+                $this->entregas->schedule(
+                    $reservation->id,
+                    $delivery,
+                    $summary['delivery_fee'],
+                    $items->min(fn (CartItem $i) => $i->start_date->toDateString()),
+                    $items->max(fn (CartItem $i) => $i->end_date->toDateString()),
+                );
             }
 
             // NIF e telefone de faturação ficam no perfil (Utilizadores).

@@ -936,9 +936,11 @@ paths:
         '403':
           description: Acesso negado (a entrega não está atribuída a este colaborador).
         '404':
-          description: Entrega não encontrada.
+          description: Entrega não encontrada (ou de uma reserva por pagar ou cancelada).
         '422':
-          description: A paragem já se encontra concluída.
+          description: >
+            A paragem já se encontra concluída, a reserva não está paga ou foi cancelada (o equipamento não sai
+            do armazém), ou é uma recolha e a entrega ainda não foi feita (a reserva não está `in_progress`).
 
   /staff/entregas/{id}/problema:
     post:

@@ -644,12 +644,16 @@ components:
         scheduled_at:
           type: string
           format: date-time
+          description: >
+            Início da janela de entrega: na véspera ou no dia de início do aluguer, entre as 08:00 e as 18:00
+            na hora local da loja (`APP_DISPLAY_TIMEZONE`, Açores). Fora disso: 422.
           example: "2026-12-12T09:00:00Z"
         collection_scheduled_at:
           type: [string, "null"]
           format: date-time
           description: >
-            Opcional. Início da janela de recolha no fim do aluguer (depois de `scheduled_at`). Cria uma segunda paragem
+            Opcional. Início da janela de recolha: no último dia do aluguer ou no seguinte, entre as 08:00 e as 18:00
+            na hora local da loja (fora disso: 422). Cria uma segunda paragem
             em `deliveries` com `type = collection`, mesma morada e taxa 0, para o painel do Staff.
           example: "2026-12-15T10:00:00Z"
         notes:

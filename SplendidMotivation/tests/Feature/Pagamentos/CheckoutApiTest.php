@@ -10,6 +10,7 @@ use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
@@ -313,5 +314,37 @@ class CheckoutApiTest extends TestCase
         $this->travel(16)->minutes();
 
         $this->actingAs($second)->getJson('/api/v1/checkout')->assertOk();
+    }
+
+    public function test_delivery_and_collection_must_fit_the_rental_dates_and_shop_hours(): void
+    {
+        [$user] = $this->userWithCart(); // aluguer do dia 10 ao dia 13
+        User::factory()->staff()->create();
+        $tz = config('app.display_timezone');
+        $at = fn (int $day, string $time) => Carbon::parse($this->day($day).' '.$time, $tz)->toIso8601String();
+
+        $cases = [
+            'entrega depois do início' => ['scheduled_at', $at(11, '09:00'), null],
+            'entrega dois dias antes' => ['scheduled_at', $at(8, '16:00'), null],
+            'entrega de madrugada' => ['scheduled_at', $at(10, '03:00'), null],
+            'recolha um mês depois' => ['collection_scheduled_at', $at(10, '09:00'), $at(40, '10:00')],
+            'recolha antes do fim' => ['collection_scheduled_at', $at(10, '09:00'), $at(12, '10:00')],
+        ];
+
+        foreach ($cases as [$field, $delivery, $collection]) {
+            $payload = $this->deliveryPayload();
+            $payload['delivery']['scheduled_at'] = $field === 'scheduled_at' ? $delivery : $at(10, '09:00');
+            $payload['delivery']['collection_scheduled_at'] = $collection;
+
+            $this->actingAs($user)->postJson('/api/v1/checkout', $payload)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors("delivery.{$field}");
+        }
+
+        $payload = $this->deliveryPayload();
+        $payload['delivery']['scheduled_at'] = $at(9, '16:00'); // véspera, 16:00
+        $payload['delivery']['collection_scheduled_at'] = $at(14, '10:00'); // dia seguinte ao fim
+        $this->actingAs($user)->postJson('/api/v1/checkout', $payload)->assertCreated();
+        $this->assertSame(0, Reservation::query()->where('status', 'cancelled')->count());
     }
 }
