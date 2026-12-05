@@ -24,6 +24,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Em produção a app está atrás do Ingress (Traefik no k3s), que termina o HTTPS:
+        // confia nos cabeçalhos X-Forwarded-* para gerar URLs https:// (Auth0, Ziggy, redirects).
+        // A porta do pod não está exposta fora do cluster, por isso só o Ingress os envia.
+        $middleware->trustProxies(at: '*');
+
         $middleware->web(append: [
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

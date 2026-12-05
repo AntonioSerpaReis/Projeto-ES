@@ -77,3 +77,66 @@ jobs:
       - run: npm run lint
       - run: npm run test -- --run
       - run: npm run build
+
+  # Imagem de produção (infra/docker/php/Dockerfile.prod): constrói, corre as migrations e
+  # confirma que o site arranca (/up e a página inicial com os assets do Vite). Não publica:
+  # quem publica e faz o deploy é o deploy.yml, depois deste CI passar em main.
+  image:
+    name: Imagem de produção (build + arranque)
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: splendid
+          MYSQL_USER: splendid
+          MYSQL_PASSWORD: splendid
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: SplendidMotivation
+          file: SplendidMotivation/infra/docker/php/Dockerfile.prod
+          tags: splendid-app:ci
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Migrations e arranque
+        run: |
+          # Variáveis do .env.example, com a base de dados do serviço mysql deste job.
+          grep -E '^[A-Z0-9_]+=' .env.example | grep -vE '^(APP_ENV|APP_DEBUG|APP_KEY|DB_HOST|DB_DATABASE|MEDIA_DISK)=' > /tmp/ci.env
+          {
+            echo "APP_ENV=production"
+            echo "APP_DEBUG=false"
+            echo "APP_KEY=base64:$(openssl rand -base64 32)"
+            echo "APP_URL=http://127.0.0.1:8080"
+            echo "DB_HOST=127.0.0.1"
+            echo "DB_DATABASE=splendid"
+            echo "MEDIA_DISK=public"
+            echo "LOG_CHANNEL=stderr"
+          } >> /tmp/ci.env
+
+          docker run --rm --network host --env-file /tmp/ci.env splendid-app:ci \
+            splendid-entrypoint php artisan migrate --force --no-interaction
+
+          docker run -d --name web --network host --env-file /tmp/ci.env splendid-app:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8080/up > /dev/null && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/up > /dev/null || { docker logs web; exit 1; }
+          curl -fsS http://127.0.0.1:8080/ | grep -q '/build/assets/' || { docker logs web; exit 1; }
+          echo "Imagem OK: migrations, /up e página inicial com os assets."

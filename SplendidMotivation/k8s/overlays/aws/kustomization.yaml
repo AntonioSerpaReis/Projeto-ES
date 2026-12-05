@@ -1,0 +1,18 @@
+# Produção para o projeto: k3s numa só EC2 (eu-north-1), HTTPS da Let's Encrypt (cert-manager)
+# e fotos no S3. O deploy.yml troca a tag da imagem pelo commit (kustomize edit set image).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+  - cluster-issuer.yaml
+  - redirect-https.yaml
+
+images:
+  - name: splendid-app
+    newName: ghcr.io/antonioserpareis/splendid-app
+    newTag: latest
+
+patches:
+  - path: config.yaml
+  - path: ingress.yaml

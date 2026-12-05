@@ -1,0 +1,66 @@
+# syntax=docker/dockerfile:1
+#
+# Imagem de produção da app (Fase 3, Kubernetes). Contexto: a pasta SplendidMotivation/.
+#   docker build -f infra/docker/php/Dockerfile.prod -t splendid-app:local .
+#
+# O código, o vendor/ e os assets compilados ficam dentro da imagem (sem bind mount).
+# Servidor: FrankenPHP (Caddy + PHP) em :8080, atrás do Ingress (Traefik no k3s).
+# A mesma imagem serve a web, a queue, o scheduler e o Job de migrations (muda só o comando).
+# Nada de segredos aqui: o .env vem do Secret `splendid-env` do Kubernetes.
+
+# ---- Dependências PHP (sem dev) ----
+FROM composer:2 AS vendor
+WORKDIR /app
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --prefer-dist --no-progress \
+        --no-scripts --no-autoloader --ignore-platform-reqs
+
+# ---- Assets (Vite + React) ----
+FROM node:22-bookworm-slim AS assets
+WORKDIR /app
+ENV VITE_APP_NAME="Splendid Motivation"
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+# O Tailwind lê as views de paginação e o ziggy-js vem do vendor/.
+COPY --from=vendor /app/vendor ./vendor
+RUN npm run build
+
+# ---- Imagem final ----
+FROM dunglas/frankenphp:1-php8.4 AS prod
+
+# Mesmas extensões do stage de desenvolvimento (infra/docker/php/Dockerfile) + opcache.
+RUN install-php-extensions pdo_mysql bcmath intl zip pcntl sockets exif gd opcache
+
+COPY infra/docker/php/prod.ini "$PHP_INI_DIR/conf.d/zz-splendid.ini"
+COPY infra/docker/php/Caddyfile /etc/frankenphp/Caddyfile
+COPY infra/docker/php/entrypoint.prod.sh /usr/local/bin/splendid-entrypoint
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+WORKDIR /app
+COPY --from=vendor /app/vendor ./vendor
+COPY . .
+COPY --from=assets /app/public/build ./public/build
+
+# Autoload otimizado + package:discover (scripts do composer.json). Sem .env: nada aqui lê segredos.
+RUN composer dump-autoload --no-dev --optimize --no-interaction \
+    && rm /usr/bin/composer \
+    && php artisan storage:link --no-interaction \
+    && mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions \
+        storage/framework/views storage/logs bootstrap/cache \
+    && chmod +x /usr/local/bin/splendid-entrypoint \
+    # Corre como www-data. Sem a capability de portas baixas (a porta é 8080): com
+    # allowPrivilegeEscalation: false o binário com capabilities não arrancava.
+    && setcap -r /usr/local/bin/frankenphp \
+    && chown -R www-data:www-data storage bootstrap/cache /data /config
+
+USER www-data
+
+ENV APP_ENV=production \
+    APP_DEBUG=false \
+    LOG_CHANNEL=stderr
+
+EXPOSE 8080
+
+ENTRYPOINT ["splendid-entrypoint"]
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

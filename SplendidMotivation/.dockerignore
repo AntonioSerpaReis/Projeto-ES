@@ -1,0 +1,27 @@
+# Contexto da imagem de produção (infra/docker/php/Dockerfile.prod): só o código da app.
+.git
+.github
+.env
+.env.*
+!.env.example
+node_modules
+vendor
+public/build
+public/hot
+public/storage
+storage/app/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/logs/*
+bootstrap/cache/*.php
+tests
+playwright-report
+test-results
+.playwright-mcp
+k8s
+infra/docker/mysql
+infra/docker/node
+infra/docker/rabbitmq
+docker-compose.yml
+*.log

@@ -1,0 +1,33 @@
+# Variáveis que não são segredo. Os segredos (APP_KEY, DB_PASSWORD, Auth0, Stripe, Gemini,
+# ORS, Eupago...) vêm do Secret `splendid-env`, que se sobrepõe a estas. O resto (checkout,
+# reservas, mapas, IA, caução) usa os valores por omissão de config/*.php, iguais aos do .env.example.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: splendid-config
+data:
+  APP_NAME: "Splendid Motivation"
+  APP_ENV: production
+  APP_DEBUG: "false"
+  APP_URL: http://localhost
+  APP_LOCALE: pt_PT
+  APP_FALLBACK_LOCALE: en
+  APP_DISPLAY_TIMEZONE: Atlantic/Azores
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: info
+  DB_CONNECTION: mysql
+  DB_HOST: mysql
+  DB_PORT: "3306"
+  SESSION_DRIVER: database
+  SESSION_SECURE_COOKIE: "true"
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+  BROADCAST_CONNECTION: log
+  # Sem servidor de email ainda (Amazon SES na Fase 6): os emails ficam no log.
+  MAIL_MAILER: log
+  MAIL_FROM_ADDRESS: noreply@splendidmotivation.pt
+  MAIL_FROM_NAME: "Splendid Motivation"
+  # O Nominatim exige um User-Agent com contacto (regras do OpenStreetMap).
+  GEOCODING_USER_AGENT: "SplendidMotivation/1.0 (contacto@splendidmotivation.pt)"
+  FILESYSTEM_DISK: local
+  MEDIA_DISK: s3

@@ -1,0 +1,48 @@
+# Modelo do Secret `splendid-env` (o .env de produção). Copia para `.env.prod` (está no
+# .gitignore), preenche e cria o Secret no servidor (ver k8s/README.md). Nunca faças commit
+# do ficheiro preenchido.
+#
+# O que não é segredo (APP_ENV, DB_HOST, filas, cache, MEDIA_DISK...) já vem do ConfigMap
+# (k8s/base/config.yaml e overlays). Uma variável aqui sobrepõe-se à do ConfigMap.
+
+# php artisan key:generate --show
+APP_KEY=
+
+# Base de dados (o MySQL do cluster é criado com estes valores no primeiro arranque)
+DB_DATABASE=splendid
+DB_USERNAME=splendid
+DB_PASSWORD=
+DB_ROOT_PASSWORD=
+
+# Auth0 (aplicação Regular Web App; Allowed Callback URLs: <APP_URL>/callback)
+AUTH0_DOMAIN=
+AUTH0_CLIENT_ID=
+AUTH0_CLIENT_SECRET=
+AUTH0_AUDIENCE=https://api.splendidmotivation.pt
+AUTH0_ROLES_CLAIM=https://splendidmotivation.pt/roles
+AUTH0_DB_CONNECTION=Username-Password-Authentication
+AUTH0_MANAGEMENT_CLIENT_ID=
+AUTH0_MANAGEMENT_CLIENT_SECRET=
+
+# Stripe — só chaves de TESTE (pk_test_/sk_test_). Webhook: <APP_URL>/api/v1/pagamentos/webhooks/stripe
+STRIPE_KEY=
+STRIPE_SECRET=
+STRIPE_WEBHOOK_SECRET=
+
+# Eupago (sandbox)
+EUPAGO_BASE_URL=https://sandbox.eupago.pt
+EUPAGO_API_KEY=
+EUPAGO_WEBHOOK_SECRET=
+EUPAGO_CLIENT_ID=
+EUPAGO_CLIENT_SECRET=
+
+# Mapas e IA
+OPENROUTESERVICE_API_KEY=
+GEMINI_API_KEY=
+
+# Fotos no S3. Sem AWS_ACCESS_KEY_ID/SECRET: o Laravel usa o papel IAM da máquina
+# (splendid-ec2-s3). Não ponhas AWS_ENDPOINT (vazio parte o cliente do S3).
+AWS_DEFAULT_REGION=eu-north-1
+AWS_BUCKET=splendid-motivation-fotos
+AWS_URL=https://splendid-motivation-fotos.s3.eu-north-1.amazonaws.com
+AWS_USE_PATH_STYLE_ENDPOINT=false

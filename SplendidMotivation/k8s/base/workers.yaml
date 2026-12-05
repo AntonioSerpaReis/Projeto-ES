@@ -1,0 +1,71 @@
+# Filas (queue:work) e tarefas agendadas (schedule:work, routes/console.php): mesma imagem.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: queue
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: queue
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: queue
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+      containers:
+        - name: queue
+          image: splendid-app
+          command: ["splendid-entrypoint", "php", "artisan", "queue:work", "--tries=3", "--sleep=3", "--max-time=3600"]
+          envFrom:
+            - configMapRef: { name: splendid-config }
+            - secretRef: { name: splendid-env }
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scheduler
+spec:
+  # Uma só réplica: duas corriam as tarefas agendadas duas vezes.
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: scheduler
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: scheduler
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+      containers:
+        - name: scheduler
+          image: splendid-app
+          command: ["splendid-entrypoint", "php", "artisan", "schedule:work"]
+          envFrom:
+            - configMapRef: { name: splendid-config }
+            - secretRef: { name: splendid-env }
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests: { cpu: 25m, memory: 96Mi }
+            limits: { memory: 256Mi }

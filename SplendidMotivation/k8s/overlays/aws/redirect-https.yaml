@@ -1,0 +1,10 @@
+# http:// → https:// (Traefik do k3s).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: splendid
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true

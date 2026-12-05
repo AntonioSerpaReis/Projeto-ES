@@ -1,0 +1,17 @@
+# Entrada do site. O host e o HTTPS são definidos no overlay (overlays/aws).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app
+spec:
+  rules:
+    - host: splendid.example
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: app
+                port:
+                  name: http
