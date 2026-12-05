@@ -1,0 +1,26 @@
+# Kubernetes do Docker Desktop, para testar no PC antes da AWS (ver k8s/README.md).
+# Imagem construída localmente (splendid-app:local), site em http://localhost:30080,
+# fotos no disco do pod (MEDIA_DISK=public), sem Ingress nem HTTPS.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+patches:
+  - path: config.yaml
+  - path: service.yaml
+  - patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: app
+        namespace: splendid
+  - patch: |-
+      $patch: delete
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: app
+        namespace: splendid

@@ -1,0 +1,37 @@
+# Migrations a cada deploy. Um Job não se pode alterar: o deploy.yml apaga o anterior antes
+# de aplicar e espera que este termine (só há um Job de cada vez).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: migrate
+    spec:
+      restartPolicy: Never
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+      initContainers:
+        # Espera pelo MySQL (no primeiro deploy ainda está a arrancar).
+        - name: wait-mysql
+          image: splendid-app
+          command: ["sh", "-c", "until php -r 'exit(@fsockopen(getenv(\"DB_HOST\"), (int) getenv(\"DB_PORT\")) ? 0 : 1);'; do echo 'à espera do MySQL...'; sleep 3; done"]
+          envFrom:
+            - configMapRef: { name: splendid-config }
+      containers:
+        - name: migrate
+          image: splendid-app
+          command: ["splendid-entrypoint", "php", "artisan", "migrate", "--force", "--no-interaction"]
+          envFrom:
+            - configMapRef: { name: splendid-config }
+            - secretRef: { name: splendid-env }
+          securityContext:
+            allowPrivilegeEscalation: false

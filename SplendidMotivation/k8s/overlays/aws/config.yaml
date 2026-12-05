@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: splendid-config
+  namespace: splendid
+data:
+  # Endereço público sem domínio comprado: <nome>.<IP com hífens>.sslip.io aponta para o Elastic IP.
+  APP_URL: https://splendid.13-61-113-222.sslip.io

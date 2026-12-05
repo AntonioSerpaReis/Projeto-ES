@@ -1,6 +1,6 @@
 # Imagem PHP da app Laravel (serviços app e queue do docker-compose.yml).
 # Stage "dev": código montado por bind mount, servidor do artisan.
-# O stage de produção (Nginx + php-fpm) é adicionado na Fase 3 (Kubernetes).
+# Produção (Fase 3, Kubernetes): Dockerfile.prod nesta pasta (FrankenPHP, código dentro da imagem).
 
 FROM php:8.4-cli-bookworm AS base
 

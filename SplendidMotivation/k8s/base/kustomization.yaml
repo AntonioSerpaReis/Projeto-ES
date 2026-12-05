@@ -1,0 +1,28 @@
+# Base comum (Fase 3). Overlays: overlays/aws (k3s numa EC2, HTTPS) e overlays/local
+# (Kubernetes do Docker Desktop). O Secret `splendid-env` (o .env de produção) cria-se à mão,
+# nunca vai para o Git: ver k8s/README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: splendid
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: splendid
+    includeSelectors: false
+
+resources:
+  - namespace.yaml
+  - config.yaml
+  - mysql.yaml
+  - app.yaml
+  - workers.yaml
+  - migrate-job.yaml
+  - hpa.yaml
+  - ingress.yaml
+
+# O overlay troca o nome/tag (ex.: ghcr.io/<dono>/splendid-app:<sha>).
+images:
+  - name: splendid-app
+    newName: splendid-app
+    newTag: local

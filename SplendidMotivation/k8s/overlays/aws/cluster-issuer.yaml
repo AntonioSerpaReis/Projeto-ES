@@ -1,0 +1,15 @@
+# Certificados HTTPS grátis da Let's Encrypt (cert-manager, instalado pelo deploy.yml).
+# Validação HTTP-01 pela porta 80 (tem de estar aberta no security group).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik

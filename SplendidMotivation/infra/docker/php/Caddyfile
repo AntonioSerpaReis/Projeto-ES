@@ -1,0 +1,13 @@
+# FrankenPHP na imagem de produção (Dockerfile.prod). HTTP simples em :8080: o HTTPS
+# (Let's Encrypt) é feito à frente, no Ingress do Kubernetes.
+{
+	auto_https off
+	admin off
+	frankenphp
+}
+
+:8080 {
+	root * /app/public
+	encode zstd br gzip
+	php_server
+}
