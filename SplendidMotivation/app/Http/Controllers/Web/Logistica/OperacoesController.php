@@ -20,9 +20,6 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  */
 class OperacoesController extends Controller
 {
-    /** Janela de entrega mostrada ao Staff (as do checkout têm 2 horas). */
-    private const WINDOW_HOURS = 2;
-
     public function __construct(private readonly EntregasStaffService $entregasStaff) {}
 
     public function levantamentos(): Response
@@ -242,7 +239,7 @@ class OperacoesController extends Controller
 
         $start = Carbon::parse($scheduledAt)->setTimezone(config('app.display_timezone'));
 
-        return $start->format('H:i').$dash.$start->copy()->addHours(self::WINDOW_HOURS)->format('H:i');
+        return $start->format('H:i').$dash.$start->copy()->addHours((int) config('mapas.janela_horas'))->format('H:i');
     }
 
     private static function km(float $km): string

@@ -16,8 +16,9 @@ Route::middleware(['auth', 'role:staff,admin'])->prefix('ops')->name('ops.')->gr
         ->whereNumber('rental')
         ->name('devolucoes.show');
 
-    Route::get('/entregas', [OperacoesController::class, 'entregas'])->name('entregas');
-    Route::get('/recolhas', [OperacoesController::class, 'recolhas'])->name('recolhas');
+    // Com limite: `?refresh=1` ignora a cache e gasta quota do OpenRouteService.
+    Route::get('/entregas', [OperacoesController::class, 'entregas'])->middleware('throttle:60,1')->name('entregas');
+    Route::get('/recolhas', [OperacoesController::class, 'recolhas'])->middleware('throttle:60,1')->name('recolhas');
     Route::get('/entregas/{delivery}', [OperacoesController::class, 'entrega'])
         ->whereNumber('delivery')
         ->name('entregas.show');

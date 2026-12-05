@@ -3,8 +3,11 @@
 namespace Tests\Feature\Logistica;
 
 use App\Contracts\RouteProvider;
+use App\Events\Reservas\ReservationCancelled;
+use App\Jobs\Reservas\ExpirePendingReservations;
 use App\Models\Delivery;
 use App\Models\Equipment;
+use App\Models\Rental;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\User;
@@ -422,5 +425,62 @@ class EntregasStaffTest extends TestCase
 
         $other = $this->delivery('10:00', -25.60, staff: User::factory()->staff()->create());
         $this->actingAs($this->staff)->get("/ops/entregas/{$other->id}")->assertForbidden();
+    }
+
+    public function test_stops_of_unpaid_or_cancelled_reservations_are_hidden_and_cannot_be_completed(): void
+    {
+        $paid = $this->delivery('10:00', -25.60);
+        $unpaid = $this->delivery('09:00', -25.62);
+        Reservation::query()->whereKey($unpaid->reservations_id)->update(['status' => 'pending']);
+        $cancelled = $this->delivery('11:00', -25.65);
+        Reservation::query()->whereKey($cancelled->reservations_id)->update(['status' => 'cancelled']);
+
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas')
+            ->assertOk()
+            ->assertJsonPath('kpis.deliveries_today', 1)
+            ->assertJsonPath('route.stops.0.delivery_id', $paid->id)
+            ->assertJsonCount(1, 'route.stops');
+
+        foreach ([$unpaid, $cancelled] as $stop) {
+            $this->actingAs($this->staff)->getJson("/api/v1/staff/entregas/{$stop->id}")->assertNotFound();
+            $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$stop->id}/concluido")
+                ->assertUnprocessable()
+                ->assertJsonPath('errors.delivery.0', 'Esta reserva não está paga ou foi cancelada: o equipamento não sai do armazém.');
+        }
+
+        $this->assertSame(0, Rental::query()->count());
+        $this->assertFalse($unpaid->fresh()->is_delivered);
+    }
+
+    public function test_a_collection_needs_the_equipment_to_be_with_the_client(): void
+    {
+        $delivery = $this->delivery('09:00', -25.60);
+        $collection = $this->delivery('16:00', -25.60, ['type' => Delivery::TYPE_COLLECTION, 'reservations_id' => $delivery->reservations_id]);
+
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$collection->id}/concluido")
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.delivery.0', 'O equipamento ainda não foi entregue: conclua primeiro a entrega.');
+
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$delivery->id}/concluido")->assertOk();
+        $this->assertSame('in_progress', Reservation::query()->find($delivery->reservations_id)->status);
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$collection->id}/concluido")->assertOk();
+    }
+
+    public function test_cancelling_or_expiring_a_reservation_unassigns_its_pending_stops(): void
+    {
+        $cancelled = $this->delivery('09:00', -25.60);
+        $done = $this->delivery('10:00', -25.60, ['is_delivered' => true, 'completed_at' => now(), 'reservations_id' => $cancelled->reservations_id]);
+        $expired = $this->delivery('11:00', -25.60);
+        Reservation::query()->whereKey($expired->reservations_id)->update(['status' => 'pending', 'expires_at' => now()->subHour()]);
+
+        // (as regras de cancelamento estão testadas nas Reservas; aqui interessa o evento)
+        $reservation = Reservation::query()->find($cancelled->reservations_id);
+        $reservation->update(['status' => 'cancelled']);
+        ReservationCancelled::dispatch($reservation, 'change_of_plans');
+        dispatch(new ExpirePendingReservations);
+
+        $this->assertNull($cancelled->fresh()->staff_id);
+        $this->assertNull($expired->fresh()->staff_id);
+        $this->assertSame($this->staff->id, $done->fresh()->staff_id); // a que já foi feita fica com quem a fez
     }
 }

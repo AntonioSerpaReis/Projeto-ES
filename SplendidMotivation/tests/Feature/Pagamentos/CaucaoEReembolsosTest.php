@@ -43,7 +43,7 @@ class CaucaoEReembolsosTest extends TestCase
         $equipment = Equipment::factory()->create(['daily_rate' => 100, 'security_deposit' => 50, 'stock_total' => 5]);
         $reservation = Reservation::factory()->create([
             'user_id' => ($user ?? User::factory()->create())->id,
-            'status' => $status, 'total_amount' => 838, 'delivery_method' => 'pickup', 'delivery_address' => null,
+            'status' => $status, 'total_amount' => 838, 'delivery_method' => 'pickup', 'delivery_address' => null, 'pickup_datetime' => null,
             'expires_at' => $status === 'pending' ? now()->addMinutes(10) : null,
         ]);
         ReservationItem::factory()->create([

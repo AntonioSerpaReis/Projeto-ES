@@ -31,6 +31,9 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * da janela. Se o serviço de mapas falhar, as paragens ficam pela hora marcada e sem mapa.
  *
  * RGPD: cada colaborador só vê as paragens atribuídas a ele (`deliveries.staff_id`).
+ *
+ * Só contam paragens de reservas pagas (`confirmed`) ou em curso (`in_progress`): a entrega é criada no
+ * checkout, antes do pagamento, e uma reserva por pagar ou cancelada nunca sai do armazém.
  */
 class EntregasStaffService
 {
@@ -41,6 +44,9 @@ class EntregasStaffService
     public const ORDER_DISTANCE = 'distancia';
 
     public const ORDERS = [self::ORDER_TIME, self::ORDER_OPTIMIZED, self::ORDER_DISTANCE];
+
+    /** Estados da reserva cujas paragens o Staff faz. */
+    private const ACTIVE_RESERVATION = ['confirmed', 'in_progress'];
 
     public function __construct(
         private readonly RouteProvider $routes,
@@ -54,10 +60,8 @@ class EntregasStaffService
     }
 
     /**
-     * @return array<string, mixed>
-     */
-    /**
      * @param  string|null  $type  só entregas (`delivery`), só recolhas (`collection`) ou todas (null)
+     * @return array<string, mixed>
      */
     public function dayPlan(User $staff, Carbon $day, string $order = self::ORDER_TIME, bool $refresh = false, ?string $type = null): array
     {
@@ -102,11 +106,11 @@ class EntregasStaffService
             ];
         }
 
-        $next7 = Delivery::query()
+        $next7 = $this->onlyActive(Delivery::query()
             ->where('staff_id', $staff->id)
             ->when($type, fn ($q) => $q->where('type', $type))
             ->whereBetween('scheduled_at', [$day->copy()->addDay()->utc(), $day->copy()->addDays(8)->utc()])
-            ->get(['scheduled_at', 'type']);
+            ->get(['scheduled_at', 'type', 'reservations_id']));
 
         return [
             'date' => $day->toDateString(),
@@ -157,6 +161,11 @@ class EntregasStaffService
         $delivery = Delivery::query()->findOrFail($deliveryId);
 
         $this->assertAssigned($staff, $delivery);
+
+        // Paragem de uma reserva por pagar ou cancelada: não existe para o Staff.
+        if ($this->onlyActive(collect([$delivery]))->isEmpty()) {
+            throw (new ModelNotFoundException)->setModel(Delivery::class, [$deliveryId]);
+        }
 
         // a paragem anterior é a da mesma aba (entregas com entregas, recolhas com recolhas)
         $plan = $this->dayPlan($staff, $delivery->scheduled_at->copy()->setTimezone(config('app.display_timezone')), $order, false, $delivery->type);
@@ -242,6 +251,17 @@ class EntregasStaffService
                     : __('Esta entrega já está concluída.')]);
             }
 
+            // Entrega só de reservas pagas; recolha só depois de o equipamento estar com o cliente.
+            $status = $this->reservas->statusesByIds([(int) $delivery->reservations_id])[$delivery->reservations_id] ?? null;
+            $allowed = $delivery->type === Delivery::TYPE_COLLECTION ? ['in_progress'] : ['confirmed', 'in_progress'];
+
+            if (! in_array($status, $allowed, true)) {
+                throw ValidationException::withMessages(['delivery' => match (true) {
+                    in_array($status, ['pending', 'cancelled', null], true) => __('Esta reserva não está paga ou foi cancelada: o equipamento não sai do armazém.'),
+                    default => __('O equipamento ainda não foi entregue: conclua primeiro a entrega.'),
+                }]);
+            }
+
             $delivery->is_delivered = true;
             $delivery->completed_at = now();
             $delivery->save();
@@ -296,12 +316,27 @@ class EntregasStaffService
      */
     private function stopsOn(User $staff, Carbon $day): Collection
     {
-        return Delivery::query()
+        return $this->onlyActive(Delivery::query()
             ->where('staff_id', $staff->id)
             ->whereBetween('scheduled_at', [$day->copy()->utc(), $day->copy()->endOfDay()->utc()])
             ->orderBy('scheduled_at')
             ->orderBy('id')
-            ->get();
+            ->get());
+    }
+
+    /**
+     * Só as paragens de reservas pagas ou em curso (o estado pede-se à Reservas API).
+     *
+     * @param  Collection<int, Delivery>  $deliveries
+     * @return Collection<int, Delivery>
+     */
+    private function onlyActive(Collection $deliveries): Collection
+    {
+        $statuses = $this->reservas->statusesByIds($deliveries->pluck('reservations_id')->map(fn ($id) => (int) $id)->all());
+
+        return $deliveries
+            ->filter(fn (Delivery $d) => in_array($statuses[$d->reservations_id] ?? null, self::ACTIVE_RESERVATION, true))
+            ->values();
     }
 
     /**
