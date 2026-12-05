@@ -8,6 +8,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Delivery extends Model
 {
+    /** Levar o equipamento ao local do evento. */
+    public const TYPE_DELIVERY = 'delivery';
+
+    /** Ir buscar o equipamento no fim do aluguer. */
+    public const TYPE_COLLECTION = 'collection';
+
     use HasFactory;
 
     protected $table = 'deliveries';
@@ -15,6 +21,7 @@ class Delivery extends Model
     protected $fillable = [
         'reservations_id',
         'staff_id',
+        'type',
         'is_delivered',
         'address',
         'postal_code',

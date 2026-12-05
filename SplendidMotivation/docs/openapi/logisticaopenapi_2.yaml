@@ -7,15 +7,100 @@ info:
     (maintenances, devolutions, devolution_items, deliveries, rentals).
     Exposta pela Web EAPI e servida pela **Gerir Logística** (Process API), que usa a Equipamentos API (manutenções),
     a Reservas API (levantamentos, entregas, devoluções) e a Pagamentos API (caução). Publica `delivery.*` e `equipment.damaged`
-    e consome `reservation.*`. O mapa e a rota de entrega são desenhados no frontend (não há API de mapas no backend).
+    e consome `reservation.*`. O mapa e a rota são desenhados no frontend (Leaflet + OpenStreetMap), mas as moradas e as rotas
+    vêm de `/mapas/*`: o browser nunca chama o Nominatim nem o OpenRouteService (a chave fica no servidor).
     As entregas são criadas no `POST /checkout` (API de Pagamentos); aqui é feita a sua gestão pelo Staff.
-  version: 1.2.0
+  version: 1.6.0
 
 servers:
   - url: http://localhost:8000/api/v1
     description: Servidor de Desenvolvimento (Laravel)
 
 paths:
+  /mapas/moradas:
+    get:
+      summary: Pesquisar Moradas (geocoding)
+      description: >
+        Converte uma morada ou local em coordenadas (Nominatim/OpenStreetMap), só dentro dos Açores. Usado no checkout com
+        entrega. Pela política do Nominatim, o site só pesquisa quando o cliente confirma (Enter/Procurar), nunca enquanto
+        escreve; as respostas ficam em cache. Alguns locais não têm código postal (`postal_code` null): o cliente indica-o.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Morada ou nome do local
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 200
+          example: "Portas da Cidade, Ponta Delgada"
+      responses:
+        '200':
+          description: Até 5 moradas encontradas (lista vazia se não houver resultados).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    maxItems: 5
+                    items:
+                      $ref: '#/components/schemas/GeocodedPlace'
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Texto em falta ou com menos de 3 caracteres.
+        '429':
+          description: Demasiados pedidos (30 por minuto).
+        '503':
+          description: Serviço de moradas indisponível (o checkout continua a funcionar).
+
+  /mapas/rota:
+    get:
+      summary: Calcular Rota de Entrega
+      description: >
+        Melhor percurso de carro desde o armazém (`MAPAS_ARMAZEM_LAT/LNG`) até ao local de entrega (OpenRouteService).
+        Devolve a distância, o tempo, a linha para desenhar no mapa e as instruções. Respostas em cache.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: latitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+          example: 37.7395
+        - name: longitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+          example: -25.6685
+      responses:
+        '200':
+          description: Rota calculada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryRoute'
+        '401':
+          description: Não autenticado.
+        '422':
+          description: Coordenadas em falta ou fora dos limites.
+        '429':
+          description: Demasiados pedidos (30 por minuto).
+        '503':
+          description: Serviço de rotas indisponível (a entrega continua disponível, só sem mapa).
+
   /manutencoes:
     get:
       summary: Listar Manutenções de Equipamentos
@@ -485,10 +570,37 @@ paths:
   /staff/entregas:
     get:
       summary: Listar Entregas e Rota do Dia (Staff)
-      description: Retorna o painel diário do colaborador autenticado com as entregas (`deliveries`) atribuídas a ele (`staff_id`), os KPIs, as paragens do dia (com coordenadas para o mapa do frontend) e a agenda dos próximos dias.
+      description: >
+        Retorna o painel diário do colaborador autenticado com as entregas (`deliveries`) atribuídas a ele (`staff_id`), os KPIs,
+        as paragens do dia (entregas e recolhas) pela ordem pedida em `order`, o percurso para o mapa (OpenRouteService, a partir
+        do armazém e com regresso a ele), a chegada prevista a cada paragem e a agenda dos próximos dias. "Hoje" e as datas seguem o
+        fuso `APP_DISPLAY_TIMEZONE` (Atlantic/Azores). O percurso fica em cache enquanto as paragens não mudarem.
       security:
         - BearerAuth: []
       parameters:
+        - name: type
+          in: query
+          required: false
+          description: "Só entregas (`delivery`, aba Entregas) ou só recolhas (`collection`, aba Recolhas). Sem o parâmetro, todas. Os `kpis` contam sempre o dia inteiro."
+          schema:
+            type: string
+            enum: [delivery, collection]
+        - name: order
+          in: query
+          required: false
+          description: >
+            Ordem das paragens: `hora` (por omissão, pela hora marcada), `otimizada` (caminho mais curto que chega a cada paragem
+            dentro da janela de `MAPAS_JANELA_HORAS` a partir de `scheduled_at`) ou `distancia` (caminho mais curto, ignorando as horas).
+          schema:
+            type: string
+            enum: [hora, otimizada, distancia]
+            default: hora
+        - name: refresh
+          in: query
+          required: false
+          description: "`1` para recalcular o percurso (ignora a cache)."
+          schema:
+            type: boolean
         - name: date
           in: query
           required: false
@@ -510,21 +622,72 @@ paths:
                     properties:
                       deliveries_today:
                         type: integer
+                        description: Paragens do dia com `type = delivery`
                         example: 3
+                      collections_today:
+                        type: integer
+                        description: Paragens do dia com `type = collection`
+                        example: 2
                       deliveries_completed_today:
                         type: integer
-                        description: Entregas do dia com `is_delivered = 1`
+                        description: Paragens do dia (entregas e recolhas) com `is_delivered = 1`
                         example: 1
                       next_7_days_total:
                         type: integer
                         example: 9
+                  date:
+                    type: string
+                    format: date
+                    example: "2026-12-12"
                   route:
                     type: object
-                    description: Paragens do dia ordenadas por `scheduled_at`. O mapa e o percurso são desenhados no frontend a partir das coordenadas.
+                    description: >
+                      Paragens do dia pela ordem pedida. Se o serviço de rotas falhar, ficam por `scheduled_at`, `optimized` é `false`
+                      e `path`, `distance_km`, `duration_min` e as chegadas previstas vêm `null`.
                     properties:
+                      order:
+                        type: string
+                        enum: [hora, otimizada, distancia]
+                        example: hora
+                      optimized:
+                        type: boolean
+                        description: true se a ordem veio da otimização (`otimizada` ou `distancia`)
+                        example: false
+                      late_stops:
+                        type: integer
+                        description: Paragens em que a chegada prevista fica depois do fim da janela
+                        example: 0
                       total_stops:
                         type: integer
                         example: 5
+                      distance_km:
+                        type: [number, "null"]
+                        format: double
+                        description: Percurso total, do armazém ao armazém
+                        example: 84.6
+                      duration_min:
+                        type: [integer, "null"]
+                        example: 95
+                      origin:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                            example: "Armazém Splendid Motivation"
+                          latitude:
+                            type: number
+                            format: double
+                          longitude:
+                            type: number
+                            format: double
+                      path:
+                        type: [array, "null"]
+                        description: Linha do percurso para o mapa, pares [latitude, longitude]
+                        items:
+                          type: array
+                          items:
+                            type: number
+                            format: double
                       stops:
                         type: array
                         items:
@@ -537,6 +700,10 @@ paths:
                               type: integer
                               format: int64
                               example: 57
+                            type:
+                              type: string
+                              enum: [delivery, collection]
+                              example: delivery
                             reservations_id:
                               type: integer
                               format: int64
@@ -578,6 +745,23 @@ paths:
                             equipment_summary:
                               type: string
                               example: "Coluna Line Array ×2 · Painel LED · Mesa de Mistura"
+                            leg_distance_km:
+                              type: [number, "null"]
+                              format: double
+                              description: Distância desde a paragem anterior (ou desde o armazém, na primeira)
+                              example: 20.1
+                            leg_duration_min:
+                              type: [integer, "null"]
+                              example: 24
+                            estimated_arrival:
+                              type: [string, "null"]
+                              format: date-time
+                              description: Chegada prevista (espera pelo início da janela; `MAPAS_PARAGEM_MINUTOS` parado em cada paragem)
+                              example: "2026-12-12T09:24:00-01:00"
+                            on_time:
+                              type: [boolean, "null"]
+                              description: false se a chegada prevista fica depois do fim da janela
+                              example: true
                   upcoming_days:
                     type: array
                     items:
@@ -590,6 +774,9 @@ paths:
                         deliveries_count:
                           type: integer
                           example: 2
+                        collections_count:
+                          type: integer
+                          example: 1
         '401':
           description: Não autenticado.
         '403':
@@ -609,6 +796,14 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: order
+          in: query
+          required: false
+          description: Ordem usada para a paragem anterior (como em GET /staff/entregas).
+          schema:
+            type: string
+            enum: [hora, otimizada, distancia]
+            default: hora
       responses:
         '200':
           description: Detalhes da entrega obtidos com sucesso.
@@ -631,6 +826,15 @@ paths:
                           total_stops:
                             type: integer
                             example: 5
+                          order:
+                            type: string
+                            enum: [hora, otimizada, distancia]
+                            description: Ordem usada para saber a paragem anterior (parâmetro `order`, como na lista)
+                          estimated_arrival:
+                            type: [string, "null"]
+                            format: date-time
+                          on_time:
+                            type: [boolean, "null"]
                       client:
                         type: object
                         properties:
@@ -640,6 +844,39 @@ paths:
                           phone:
                             type: string
                             example: "+351 912 345 678"
+                      leg:
+                        type: [object, "null"]
+                        description: Caminho desde a paragem anterior (ou desde o armazém, na primeira); `null` se o serviço de rotas falhar.
+                        properties:
+                          from:
+                            type: string
+                            example: "Portas da Cidade, Praça Gonçalo Velho Cabral"
+                          distance_km:
+                            type: number
+                            format: double
+                            example: 20.1
+                          duration_min:
+                            type: integer
+                            example: 24
+                          path:
+                            type: array
+                            items:
+                              type: array
+                              items:
+                                type: number
+                                format: double
+                          steps:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                instruction:
+                                  type: string
+                                  example: "Vire à esquerda em direção a Rua de Sta Luzia"
+                                distance_m:
+                                  type: number
+                                  format: double
+                                  example: 86
                       items_to_deliver:
                         type: array
                         description: Itens da reserva (`reservation_items`)
@@ -665,8 +902,12 @@ paths:
 
   /staff/entregas/{id}/concluido:
     post:
-      summary: Marcar Entrega como Entregue (Staff)
-      description: Define `is_delivered = 1` e preenche `completed_at` com a data/hora atual.
+      summary: Marcar Paragem como Concluída (Staff)
+      description: >
+        Define `is_delivered = 1` e preenche `completed_at` com a data/hora atual. Numa entrega (`type = delivery`) o equipamento
+        fica com o cliente: cria o aluguer (`rentals`, `status = active`) e a reserva passa a `in_progress`. Numa recolha
+        (`type = collection`) o equipamento volta ao armazém e a reserva fica por conferir na aba Devoluções até se registar
+        a devolução (`POST /reservas/{id}/devolucao`). Publica `delivery.completed`.
       security:
         - BearerAuth: []
       parameters:
@@ -697,12 +938,14 @@ paths:
         '404':
           description: Entrega não encontrada.
         '422':
-          description: A entrega já se encontra concluída.
+          description: A paragem já se encontra concluída.
 
   /staff/entregas/{id}/problema:
     post:
       summary: Reportar Problema na Entrega (Staff)
-      description: Regista um incidente durante a entrega. O texto é acrescentado a `deliveries.notes` e é publicado `delivery.problem`; o Alertar Utilizador notifica o administrador.
+      description: >
+        Regista um incidente durante a entrega ou a recolha. O texto é acrescentado a `deliveries.notes` (com data, hora e
+        colaborador) e é publicado `delivery.problem`; o Alertar Utilizador notifica o administrador.
       security:
         - BearerAuth: []
       parameters:
@@ -722,6 +965,8 @@ paths:
               properties:
                 issue_description:
                   type: string
+                  minLength: 5
+                  maxLength: 1000
                   example: "Cliente ausente na morada indicada e sem resposta ao telefone."
               required:
                 - issue_description
@@ -738,6 +983,8 @@ paths:
                     example: "Problema reportado com sucesso."
         '401':
           description: Não autenticado.
+        '403':
+          description: Acesso negado (a paragem não está atribuída a este colaborador).
         '404':
           description: Entrega não encontrada.
         '422':
@@ -751,6 +998,90 @@ components:
       bearerFormat: JWT
 
   schemas:
+    GeocodedPlace:
+      type: object
+      properties:
+        label:
+          type: string
+          example: "Portas da Cidade, Praça Gonçalo Velho Cabral"
+        place:
+          type: string
+          description: Código postal e localidade, para mostrar por baixo da morada
+          example: "9545 Ponta Delgada"
+        address:
+          type: string
+          example: "Portas da Cidade, Praça Gonçalo Velho Cabral"
+        postal_code:
+          type: [string, "null"]
+          example: "9545"
+        city:
+          type: [string, "null"]
+          example: "Ponta Delgada"
+        latitude:
+          type: number
+          format: double
+          example: 37.7395091
+        longitude:
+          type: number
+          format: double
+          example: -25.6684646
+
+    DeliveryRoute:
+      type: object
+      properties:
+        origin:
+          type: object
+          properties:
+            name:
+              type: string
+              example: "Armazém Splendid Motivation"
+            latitude:
+              type: number
+              format: double
+              example: 37.756228
+            longitude:
+              type: number
+              format: double
+              example: -25.704707
+        destination:
+          type: object
+          properties:
+            latitude:
+              type: number
+              format: double
+            longitude:
+              type: number
+              format: double
+        distance_km:
+          type: number
+          format: double
+          example: 4.9
+        duration_min:
+          type: integer
+          example: 10
+        geometry:
+          type: array
+          description: Linha do percurso para o mapa, como pares [latitude, longitude] (no máximo 500 pontos)
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+              format: double
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              instruction:
+                type: string
+                example: "Siga para oeste em direção a Rua Engenheiro Costa Matos"
+              distance_m:
+                type: number
+                format: double
+                example: 265
+
     Maintenance:
       type: object
       description: Tabela `maintenances`
@@ -954,6 +1285,11 @@ components:
           type: integer
           format: int64
           example: 2
+        type:
+          type: string
+          enum: [delivery, collection]
+          description: "`delivery` = levar o equipamento; `collection` = recolhê-lo no fim do aluguer (mesma morada)"
+          example: delivery
         is_delivered:
           type: boolean
           example: false

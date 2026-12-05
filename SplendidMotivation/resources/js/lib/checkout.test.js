@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkoutPayload, clearCheckout, deliverySlots, loadCheckout, rentalPeriod, saveCheckout, toUtcIso } from './checkout';
+import { checkoutPayload, clearCheckout, deliverySlots, loadCheckout, POSTAL_CODE, rentalPeriod, saveCheckout, toUtcIso } from './checkout';
 
 const items = [
     { start_date: '2026-12-14', end_date: '2026-12-16' },
@@ -17,6 +17,11 @@ describe('checkout', () => {
         expect(loadCheckout()).toEqual({ contact });
         clearCheckout();
         expect(loadCheckout()).toBeNull();
+    });
+
+    it('valida o código postal português', () => {
+        expect(['9500', '9500-000', '9545'].every((c) => POSTAL_CODE.test(c))).toBe(true);
+        expect(['', '950', '9500-00', 'abcd', '9500 000'].some((c) => POSTAL_CODE.test(c))).toBe(false);
     });
 
     it('calcula o período do aluguer (primeiro início, último fim)', () => {
@@ -53,7 +58,7 @@ describe('checkout', () => {
         });
     });
 
-    it('monta o pedido de entrega com a recolha e a montagem nas notas', () => {
+    it('monta o pedido de entrega com a hora da recolha e a montagem nas notas', () => {
         const payload = checkoutPayload(
             {
                 contact,
@@ -65,7 +70,7 @@ describe('checkout', () => {
                     latitude: 37.7412,
                     longitude: -25.6756,
                     scheduled_at: '2026-12-12T09:00:00',
-                    collection_label: '15 dez 2026 · 10:00–12:00',
+                    collection_scheduled_at: '2026-12-15T10:00:00',
                     assembly: true,
                 },
             },
@@ -78,7 +83,8 @@ describe('checkout', () => {
             address: 'Parque Urbano de Ponta Delgada',
             latitude: 37.7412,
             scheduled_at: toUtcIso('2026-12-12T09:00:00'),
-            notes: 'Recolha: 15 dez 2026 · 10:00–12:00 Pedido de montagem no local.',
+            collection_scheduled_at: toUtcIso('2026-12-15T10:00:00'),
+            notes: 'Pedido de montagem no local.',
         });
     });
 });

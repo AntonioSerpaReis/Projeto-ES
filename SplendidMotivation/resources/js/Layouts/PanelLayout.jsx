@@ -43,6 +43,7 @@ function sectionsFor(role, unread) {
             { key: 'levantamentos', label: 'Levantamentos', href: '/ops/levantamentos', icon: ClipboardIcon },
             { key: 'devolucoes', label: 'Devoluções', href: '/ops/levantamentos#devolucoes', icon: CalendarIcon },
             { key: 'entregas', label: 'Entregas', href: '/ops/entregas', icon: TruckIcon },
+            { key: 'recolhas', label: 'Recolhas', href: '/ops/recolhas', icon: BoxIcon },
         ],
     };
     const conta = {

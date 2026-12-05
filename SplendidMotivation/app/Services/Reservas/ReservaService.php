@@ -73,7 +73,8 @@ class ReservaService
 
         return [
             'total_reservations' => (clone $base)->count(),
-            'active_or_scheduled' => (clone $base)->where('status', 'confirmed')->count(),
+            // confirmadas (por levantar/entregar) e em curso (equipamento com o cliente)
+            'active_or_scheduled' => (clone $base)->whereIn('status', ['confirmed', 'in_progress'])->count(),
             'total_invested' => round((float) (clone $base)
                 ->where(fn (Builder $q) => $q->whereNull('status')->orWhere('status', '<>', 'cancelled'))
                 ->sum('total_amount'), 2),
@@ -90,6 +91,15 @@ class ReservaService
     public function exists(int $id): bool
     {
         return Reservation::query()->whereKey($id)->exists();
+    }
+
+    /**
+     * O equipamento ficou com o cliente (levantamento no armazém ou entrega no local): `confirmed` → `in_progress`.
+     * Idempotente: noutros estados não muda nada.
+     */
+    public function markInProgress(int $id): void
+    {
+        Reservation::query()->whereKey($id)->where('status', 'confirmed')->update(['status' => 'in_progress']);
     }
 
     /**

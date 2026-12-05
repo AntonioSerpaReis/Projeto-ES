@@ -109,7 +109,7 @@ paths:
                           example: "2026-12-14"
                         status:
                           type: [string, "null"]
-                          enum: [pending, confirmed, cancelled, completed, null]
+                          enum: [pending, confirmed, in_progress, cancelled, completed, null]
                           example: confirmed
                         total_amount:
                           type: number

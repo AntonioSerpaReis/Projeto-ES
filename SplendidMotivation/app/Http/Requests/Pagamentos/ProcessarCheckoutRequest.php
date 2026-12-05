@@ -68,6 +68,8 @@ class ProcessarCheckoutRequest extends FormRequest
             'delivery.latitude' => ['required_if:delivery_method,delivery', 'numeric', 'between:-90,90'],
             'delivery.longitude' => ['required_if:delivery_method,delivery', 'numeric', 'between:-180,180'],
             'delivery.scheduled_at' => ['required_if:delivery_method,delivery', 'date', 'after:now'],
+            // Recolha no fim do aluguer (opcional): cria uma paragem `collection` para o Staff.
+            'delivery.collection_scheduled_at' => ['nullable', 'date', 'after:delivery.scheduled_at'],
             'delivery.notes' => ['nullable', 'string', 'max:1000'],
 
             'payment_method' => ['required', 'string', Rule::in(['mbway', 'reference', 'credit_card'])],
@@ -96,6 +98,7 @@ class ProcessarCheckoutRequest extends FormRequest
             'delivery.latitude' => 'latitude',
             'delivery.longitude' => 'longitude',
             'delivery.scheduled_at' => 'data de entrega',
+            'delivery.collection_scheduled_at' => 'data de recolha',
             'delivery.notes' => 'notas',
             'payment_method' => 'meio de pagamento',
             'terms_accepted' => 'aceitação dos termos',

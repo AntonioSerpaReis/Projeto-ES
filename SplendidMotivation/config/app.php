@@ -67,6 +67,9 @@ return [
 
     'timezone' => 'UTC',
 
+    // Fuso para mostrar datas e horas às pessoas (a base de dados guarda em UTC).
+    'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'Atlantic/Azores'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

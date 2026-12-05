@@ -8,6 +8,9 @@ import { parseIso, shortDate, toIso } from '@/lib/dates';
  */
 const KEY = 'splendid.checkout';
 
+/** Código postal português: 9500 ou 9500-000 (obrigatório na entrega). */
+export const POSTAL_CODE = /^\d{4}(-\d{3})?$/;
+
 export function saveCheckout(data) {
     try {
         sessionStorage.setItem(KEY, JSON.stringify(data));
@@ -63,7 +66,7 @@ function slot(iso, from, to) {
 
 /**
  * Janelas de entrega (no dia de início ou na véspera) e de recolha (no fim do aluguer), sem as
- * que já passaram. A entrega segue para a API (`delivery.scheduled_at`); a recolha vai nas notas.
+ * que já passaram. Seguem para a API em `delivery.scheduled_at` e `delivery.collection_scheduled_at`.
  */
 export function deliverySlots(items, now = new Date()) {
     const { start, end } = rentalPeriod(items);
@@ -96,10 +99,6 @@ export function checkoutPayload(data, paymentMethod) {
         return { ...base, pickup_datetime: toUtcIso(localDateTime(data.pickup.date, data.pickup.time)) };
     }
 
-    const notes = [
-        data.delivery.collection_label ? `Recolha: ${data.delivery.collection_label}` : null,
-        data.delivery.assembly ? 'Pedido de montagem no local.' : null,
-    ].filter(Boolean);
 
     return {
         ...base,
@@ -110,7 +109,8 @@ export function checkoutPayload(data, paymentMethod) {
             latitude: data.delivery.latitude,
             longitude: data.delivery.longitude,
             scheduled_at: toUtcIso(data.delivery.scheduled_at),
-            notes: notes.length > 0 ? notes.join(' ') : null,
+            collection_scheduled_at: data.delivery.collection_scheduled_at ? toUtcIso(data.delivery.collection_scheduled_at) : null,
+            notes: data.delivery.assembly ? 'Pedido de montagem no local.' : null,
         },
     };
 }
