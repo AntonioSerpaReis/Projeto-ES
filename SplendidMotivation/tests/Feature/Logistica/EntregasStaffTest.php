@@ -1,0 +1,228 @@
+<?php
+
+namespace Tests\Feature\Logistica;
+
+use App\Contracts\RouteProvider;
+use App\Models\Delivery;
+use App\Models\Equipment;
+use App\Models\Reservation;
+use App\Models\ReservationItem;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Fakes\FakeRouteProvider;
+use Tests\TestCase;
+
+/**
+ * Painel de entregas do Staff: GET /api/v1/staff/entregas(/{id}) e páginas /ops/entregas
+ * (logisticaopenapi_2.yaml). Paragens pela ordem do caminho mais curto; rotas falsas.
+ */
+class EntregasStaffTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private FakeRouteProvider $routes;
+
+    private User $staff;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo(Carbon::parse('2026-12-12 08:00', 'Atlantic/Azores'));
+        config(['app.display_timezone' => 'Atlantic/Azores', 'mapas.armazem' => ['nome' => 'Armazém', 'latitude' => 37.75, 'longitude' => -25.70]]);
+
+        $this->routes = new FakeRouteProvider;
+        $this->app->instance(RouteProvider::class, $this->routes);
+        $this->staff = User::factory()->staff()->create();
+    }
+
+    /** Entrega hoje às $time (hora dos Açores) num ponto a uma certa distância do armazém. */
+    private function delivery(string $time, float $lng, array $overrides = [], ?User $staff = null): Delivery
+    {
+        $client = User::factory()->create(['name' => 'Cliente '.$time, 'phone' => '+35191'.str_pad((string) random_int(0, 9_999_999), 7, '0', STR_PAD_LEFT)]);
+        $reservation = Reservation::factory()->create(['user_id' => $client->id, 'status' => 'confirmed', 'delivery_method' => 'delivery']);
+        ReservationItem::factory()->create([
+            'reservation_id' => $reservation->id,
+            'equipment_id' => Equipment::factory()->create(['name' => 'Coluna'])->id,
+            'quantity' => 2,
+        ]);
+
+        return Delivery::factory()->create(array_replace([
+            'reservations_id' => $reservation->id,
+            'staff_id' => ($staff ?? $this->staff)->id,
+            'is_delivered' => false,
+            'completed_at' => null,
+            'address' => "Rua {$time}",
+            'postal_code' => '9500-000',
+            'city' => 'Ponta Delgada',
+            'latitude' => 37.75,
+            'longitude' => $lng,
+            'scheduled_at' => Carbon::parse("2026-12-12 {$time}", 'Atlantic/Azores')->utc(),
+        ], $overrides));
+    }
+
+    /** Três entregas: por hora longe → perto → meio; o caminho mais curto é perto → meio → longe. */
+    private function threeDeliveries(): array
+    {
+        return [
+            'longe' => $this->delivery('09:00', -25.40),
+            'perto' => $this->delivery('11:00', -25.68),
+            'meio' => $this->delivery('13:00', -25.55),
+        ];
+    }
+
+    public function test_requires_authentication_and_staff_role(): void
+    {
+        $this->getJson('/api/v1/staff/entregas')->assertUnauthorized();
+        $this->getJson('/api/v1/staff/entregas/1')->assertUnauthorized();
+        $this->actingAs(User::factory()->create())->getJson('/api/v1/staff/entregas')->assertForbidden();
+    }
+
+    public function test_stops_follow_the_shortest_route(): void
+    {
+        ['longe' => $longe, 'perto' => $perto, 'meio' => $meio] = $this->threeDeliveries();
+        $this->delivery('10:00', -25.60, staff: User::factory()->staff()->create()); // de outro colaborador
+        $this->delivery('10:00', -25.60, ['scheduled_at' => now()->addDays(2)]);     // daqui a 2 dias
+
+        $response = $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas')->assertOk();
+
+        $response->assertJsonPath('kpis', ['deliveries_today' => 3, 'deliveries_completed_today' => 0, 'next_7_days_total' => 1])
+            ->assertJsonPath('route.optimized', true)
+            ->assertJsonPath('route.total_stops', 3)
+            ->assertJsonPath('route.origin.latitude', 37.75)
+            ->assertJsonPath('route.stops.0.delivery_id', $perto->id)
+            ->assertJsonPath('route.stops.1.delivery_id', $meio->id)
+            ->assertJsonPath('route.stops.2.delivery_id', $longe->id)
+            ->assertJsonPath('route.stops.0.stop_number', 1)
+            ->assertJsonPath('route.stops.0.client_name', 'Cliente 11:00')
+            ->assertJsonPath('route.stops.0.equipment_summary', 'Coluna ×2')
+            ->assertJsonPath('route.stops.0.leg_distance_km', 2) // armazém → perto: 0,02° = 2 km
+            ->assertJsonPath('route.distance_km', 60)            // ida até ao mais longe e volta: 30 + 30 km
+            ->assertJsonPath('upcoming_days.0.date', '2026-12-14')
+            ->assertJsonCount(5, 'route.path'); // armazém → 3 paragens → armazém
+    }
+
+    public function test_route_is_cached_until_refresh(): void
+    {
+        $this->threeDeliveries();
+
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas')->assertOk();
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas')->assertOk();
+        $this->assertSame(1, $this->routes->optimizeCalls);
+
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas?refresh=1')->assertOk();
+        $this->assertSame(2, $this->routes->optimizeCalls);
+    }
+
+    public function test_maps_down_keeps_the_list_by_scheduled_time(): void
+    {
+        ['longe' => $longe] = $this->threeDeliveries();
+        $this->routes->fail = true;
+
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas')
+            ->assertOk()
+            ->assertJsonPath('route.optimized', false)
+            ->assertJsonPath('route.path', null)
+            ->assertJsonPath('route.distance_km', null)
+            ->assertJsonPath('route.stops.0.delivery_id', $longe->id) // 09:00 primeiro
+            ->assertJsonPath('route.stops.0.leg_distance_km', null);
+    }
+
+    public function test_day_uses_the_azores_timezone_and_date_filter(): void
+    {
+        // 23:30 nos Açores = 00:30 UTC do dia seguinte: continua a ser uma entrega do dia 12.
+        $late = $this->delivery('23:30', -25.60);
+        $this->delivery('10:00', -25.60, ['scheduled_at' => Carbon::parse('2026-12-13 10:00', 'Atlantic/Azores')->utc()]);
+
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas')
+            ->assertJsonPath('route.total_stops', 1)
+            ->assertJsonPath('route.stops.0.delivery_id', $late->id);
+
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas?date=2026-12-13')
+            ->assertJsonPath('route.total_stops', 1);
+
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas?date=13-12-2026')
+            ->assertUnprocessable()->assertJsonValidationErrors('date');
+    }
+
+    public function test_no_deliveries_means_an_empty_route(): void
+    {
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas')
+            ->assertOk()
+            ->assertJsonPath('route.total_stops', 0)
+            ->assertJsonPath('route.stops', [])
+            ->assertJsonPath('route.path', null);
+
+        $this->assertSame(0, $this->routes->optimizeCalls);
+    }
+
+    public function test_detail_has_the_leg_from_the_previous_stop(): void
+    {
+        ['meio' => $meio] = $this->threeDeliveries();
+
+        $this->actingAs($this->staff)->getJson("/api/v1/staff/entregas/{$meio->id}")
+            ->assertOk()
+            ->assertJsonPath('id', $meio->id)
+            ->assertJsonPath('order_reference', sprintf('#%04d', $meio->reservations_id))
+            ->assertJsonPath('stop_info', ['current_stop' => 2, 'total_stops' => 3])
+            ->assertJsonPath('client.name', 'Cliente 13:00')
+            ->assertJsonPath('client.phone', User::query()->where('name', 'Cliente 13:00')->value('phone'))
+            ->assertJsonPath('items_to_deliver.0.name', 'Coluna')
+            ->assertJsonPath('items_to_deliver.0.quantity', 2)
+            ->assertJsonPath('leg.from', 'Rua 11:00') // vem da paragem 1
+            ->assertJsonPath('leg.distance_km', 13)
+            ->assertJsonPath('leg.steps.0.instruction', 'Siga em frente');
+    }
+
+    public function test_detail_is_only_for_the_assigned_staff(): void
+    {
+        $other = $this->delivery('10:00', -25.60, staff: User::factory()->staff()->create());
+
+        $this->actingAs($this->staff)->getJson("/api/v1/staff/entregas/{$other->id}")->assertForbidden();
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas/9999')->assertNotFound();
+        $this->actingAs(User::factory()->create())->getJson("/api/v1/staff/entregas/{$other->id}")->assertForbidden();
+    }
+
+    public function test_deliveries_page_shows_the_shortest_route(): void
+    {
+        ['perto' => $perto] = $this->threeDeliveries();
+
+        $this->actingAs($this->staff)->get('/ops/entregas')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Staff/Entregas')
+                ->where('date', '2026-12-12')
+                ->has('stops', 3)
+                ->where('stops.0.id', $perto->id)
+                ->where('stops.0.order', 1)
+                ->where('stops.0.status', 'Em rota')
+                ->where('stops.1.status', 'Agendada')
+                ->where('stops.0.window', '11:00 – 13:00')
+                ->where('stats.3.value', '60 km')
+                ->where('route', '3 paragens · 60 km · ~1h40 de condução · caminho mais curto calculado pelo OpenRouteService')
+                ->has('map.path', 5)
+                ->where('map.stops.0.label', '1')
+                ->where('days.0.label', 'Hoje · 12 dez')
+                ->etc());
+    }
+
+    public function test_delivery_page_shows_directions(): void
+    {
+        ['perto' => $perto] = $this->threeDeliveries();
+
+        $this->actingAs($this->staff)->get("/ops/entregas/{$perto->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Staff/EntregaEmCurso')
+                ->where('delivery.stop', 'Paragem 1 de 3 · janela 11:00–13:00 · Rua 11:00, Ponta Delgada')
+                ->where('delivery.map.from.label', 'S')
+                ->where('delivery.map.to.label', '1')
+                ->where('delivery.directions.0.text', 'Siga em frente')
+                ->where('delivery.directions.1.icon', 'flag')
+                ->where('delivery.items.0.name', 'Coluna ×2')
+                ->etc());
+
+        $other = $this->delivery('10:00', -25.60, staff: User::factory()->staff()->create());
+        $this->actingAs($this->staff)->get("/ops/entregas/{$other->id}")->assertForbidden();
+    }
+}

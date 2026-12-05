@@ -10,7 +10,7 @@ info:
     e consome `reservation.*`. O mapa e a rota são desenhados no frontend (Leaflet + OpenStreetMap), mas as moradas e as rotas
     vêm de `/mapas/*`: o browser nunca chama o Nominatim nem o OpenRouteService (a chave fica no servidor).
     As entregas são criadas no `POST /checkout` (API de Pagamentos); aqui é feita a sua gestão pelo Staff.
-  version: 1.3.0
+  version: 1.4.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -570,10 +570,20 @@ paths:
   /staff/entregas:
     get:
       summary: Listar Entregas e Rota do Dia (Staff)
-      description: Retorna o painel diário do colaborador autenticado com as entregas (`deliveries`) atribuídas a ele (`staff_id`), os KPIs, as paragens do dia (com coordenadas para o mapa do frontend) e a agenda dos próximos dias.
+      description: >
+        Retorna o painel diário do colaborador autenticado com as entregas (`deliveries`) atribuídas a ele (`staff_id`), os KPIs,
+        as paragens do dia pela ordem do caminho mais curto (OpenRouteService, a partir do armazém e com regresso a ele), o percurso
+        para o mapa e a agenda dos próximos dias. "Hoje" e as datas seguem o fuso `APP_DISPLAY_TIMEZONE` (Atlantic/Azores).
+        O percurso fica em cache enquanto as paragens não mudarem.
       security:
         - BearerAuth: []
       parameters:
+        - name: refresh
+          in: query
+          required: false
+          description: "`1` para recalcular o percurso (ignora a cache)."
+          schema:
+            type: boolean
         - name: date
           in: query
           required: false
@@ -603,13 +613,51 @@ paths:
                       next_7_days_total:
                         type: integer
                         example: 9
+                  date:
+                    type: string
+                    format: date
+                    example: "2026-12-12"
                   route:
                     type: object
-                    description: Paragens do dia ordenadas por `scheduled_at`. O mapa e o percurso são desenhados no frontend a partir das coordenadas.
+                    description: >
+                      Paragens do dia pela ordem do caminho mais curto. Se o serviço de rotas falhar, ficam por `scheduled_at`,
+                      `optimized` é `false` e `path`, `distance_km` e `duration_min` vêm `null`.
                     properties:
+                      optimized:
+                        type: boolean
+                        description: true se a ordem é a do caminho mais curto
+                        example: true
                       total_stops:
                         type: integer
                         example: 5
+                      distance_km:
+                        type: [number, "null"]
+                        format: double
+                        description: Percurso total, do armazém ao armazém
+                        example: 84.6
+                      duration_min:
+                        type: [integer, "null"]
+                        example: 95
+                      origin:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                            example: "Armazém Splendid Motivation"
+                          latitude:
+                            type: number
+                            format: double
+                          longitude:
+                            type: number
+                            format: double
+                      path:
+                        type: [array, "null"]
+                        description: Linha do percurso para o mapa, pares [latitude, longitude]
+                        items:
+                          type: array
+                          items:
+                            type: number
+                            format: double
                       stops:
                         type: array
                         items:
@@ -663,6 +711,14 @@ paths:
                             equipment_summary:
                               type: string
                               example: "Coluna Line Array ×2 · Painel LED · Mesa de Mistura"
+                            leg_distance_km:
+                              type: [number, "null"]
+                              format: double
+                              description: Distância desde a paragem anterior (ou desde o armazém, na primeira)
+                              example: 20.1
+                            leg_duration_min:
+                              type: [integer, "null"]
+                              example: 24
                   upcoming_days:
                     type: array
                     items:
@@ -725,6 +781,39 @@ paths:
                           phone:
                             type: string
                             example: "+351 912 345 678"
+                      leg:
+                        type: [object, "null"]
+                        description: Caminho desde a paragem anterior (ou desde o armazém, na primeira); `null` se o serviço de rotas falhar.
+                        properties:
+                          from:
+                            type: string
+                            example: "Portas da Cidade, Praça Gonçalo Velho Cabral"
+                          distance_km:
+                            type: number
+                            format: double
+                            example: 20.1
+                          duration_min:
+                            type: integer
+                            example: 24
+                          path:
+                            type: array
+                            items:
+                              type: array
+                              items:
+                                type: number
+                                format: double
+                          steps:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                instruction:
+                                  type: string
+                                  example: "Vire à esquerda em direção a Rua de Sta Luzia"
+                                distance_m:
+                                  type: number
+                                  format: double
+                                  example: 86
                       items_to_deliver:
                         type: array
                         description: Itens da reserva (`reservation_items`)

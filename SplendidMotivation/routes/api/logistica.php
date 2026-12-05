@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Logistica\EntregasStaffController;
 use App\Http\Controllers\Api\V1\Logistica\MapasController;
 use Illuminate\Support\Facades\Route;
 
@@ -7,4 +8,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:api,web', 'throttle:30,1'])->prefix('mapas')->group(function () {
     Route::get('/moradas', [MapasController::class, 'moradas'])->name('api.mapas.moradas');
     Route::get('/rota', [MapasController::class, 'rota'])->name('api.mapas.rota');
+});
+
+// Painel de entregas do Staff: só as entregas atribuídas a quem pede (RGPD), pela ordem do caminho mais curto.
+Route::middleware(['auth:api,web', 'role:staff,admin'])->prefix('staff/entregas')->group(function () {
+    Route::get('/', [EntregasStaffController::class, 'index'])->name('api.staff.entregas.index');
+    Route::get('/{id}', [EntregasStaffController::class, 'show'])->whereNumber('id')->name('api.staff.entregas.show');
 });
