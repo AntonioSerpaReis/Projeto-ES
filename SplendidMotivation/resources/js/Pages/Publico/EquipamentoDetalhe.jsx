@@ -5,11 +5,11 @@ import EquipmentCard from '@/Components/ui/EquipmentCard';
 import { CheckIcon, SparklesIcon } from '@/Components/ui/Icons';
 import Stepper from '@/Components/ui/Stepper';
 import PublicLayout from '@/Layouts/PublicLayout';
-import api from '@/lib/api';
+import api, { errorMessage } from '@/lib/api';
 import { rentalDays, toIso } from '@/lib/dates';
 import { includedItems, isAvailable, paragraphs, specRows, summary, weightLabel } from '@/lib/equipment';
 import { euro, euroCents } from '@/lib/money';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 /**
@@ -45,6 +45,8 @@ export default function EquipamentoDetalhe({ equipment, related = [] }) {
     // available_quantity do último período consultado; só conta se for o período escolhido agora.
     const [availability, setAvailability] = useState({ period: null, quantity: null });
     const [quantity, setQuantity] = useState(1);
+    const [adding, setAdding] = useState(false);
+    const [cartNotice, setCartNotice] = useState(null);
     const validPeriod = Boolean(start && end && end >= start);
     const period = `${start}|${end}`;
     const stock = validPeriod && availability.period === period ? availability.quantity : null;
@@ -85,6 +87,23 @@ export default function EquipamentoDetalhe({ equipment, related = [] }) {
     const subtotal = equipment.daily_rate * days * quantity;
     const deposit = equipment.security_deposit * quantity;
     const available = stock === null ? isAvailable(equipment) : stock > 0;
+
+    // POST /api/v1/carrinho: o servidor volta a verificar o stock e calcula o preço.
+    const addToCart = async () => {
+        if (adding) return;
+        setAdding(true);
+        setCartNotice(null);
+
+        try {
+            await api.post('/carrinho', { equipment_id: equipment.id, quantity, start_date: start, end_date: end });
+            setCartNotice({ ok: true, text: 'Equipamento adicionado ao carrinho.' });
+            router.reload({ only: ['cart_count'] });
+        } catch (e) {
+            setCartNotice({ ok: false, text: errorMessage(e, 'Não foi possível adicionar ao carrinho.') });
+        } finally {
+            setAdding(false);
+        }
+    };
 
     return (
         <PublicLayout>
@@ -216,9 +235,21 @@ export default function EquipamentoDetalhe({ equipment, related = [] }) {
                             </div>
                         </dl>
                         {auth.user ? (
-                            <Button disabled={!available || days === 0} title="O carrinho fica disponível em breve" className="w-full">
-                                Adicionar ao carrinho
-                            </Button>
+                            <>
+                                <Button disabled={!available || days === 0 || adding} onClick={addToCart} className="w-full">
+                                    Adicionar ao carrinho
+                                </Button>
+                                {cartNotice && (
+                                    <p role={cartNotice.ok ? 'status' : 'alert'} className={`text-sm ${cartNotice.ok ? 'text-text' : 'text-red-400'}`}>
+                                        {cartNotice.text}{' '}
+                                        {cartNotice.ok && (
+                                            <Link href={route('carrinho')} className="font-semibold underline">
+                                                Ver carrinho
+                                            </Link>
+                                        )}
+                                    </p>
+                                )}
+                            </>
                         ) : (
                             <Button href={route('login')} external className="w-full">
                                 Entrar para reservar
