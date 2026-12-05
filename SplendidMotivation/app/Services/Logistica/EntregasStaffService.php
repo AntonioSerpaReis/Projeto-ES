@@ -3,8 +3,11 @@
 namespace App\Services\Logistica;
 
 use App\Contracts\RouteProvider;
+use App\Events\Logistica\DeliveryCompleted;
+use App\Events\Logistica\DeliveryProblemReported;
 use App\Exceptions\Logistica\MapasUnavailableException;
 use App\Models\Delivery;
+use App\Models\Rental;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\Reservas\ReservaService;
@@ -12,7 +15,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
@@ -51,12 +56,16 @@ class EntregasStaffService
     /**
      * @return array<string, mixed>
      */
-    public function dayPlan(User $staff, Carbon $day, string $order = self::ORDER_TIME, bool $refresh = false): array
+    /**
+     * @param  string|null  $type  só entregas (`delivery`), só recolhas (`collection`) ou todas (null)
+     */
+    public function dayPlan(User $staff, Carbon $day, string $order = self::ORDER_TIME, bool $refresh = false, ?string $type = null): array
     {
         $order = in_array($order, self::ORDERS, true) ? $order : self::ORDER_TIME;
         $tz = (string) config('app.display_timezone');
         $day = $day->copy()->setTimezone($tz)->startOfDay();
-        $stops = $this->stopsOn($staff, $day);
+        $all = $this->stopsOn($staff, $day);
+        $stops = $type === null ? $all : $all->where('type', $type)->values();
 
         $plan = $this->routePlan($stops, $order, $refresh);
         $byId = $stops->keyBy('id');
@@ -95,14 +104,17 @@ class EntregasStaffService
 
         $next7 = Delivery::query()
             ->where('staff_id', $staff->id)
+            ->when($type, fn ($q) => $q->where('type', $type))
             ->whereBetween('scheduled_at', [$day->copy()->addDay()->utc(), $day->copy()->addDays(8)->utc()])
             ->get(['scheduled_at', 'type']);
 
         return [
             'date' => $day->toDateString(),
+            'type' => $type,
             'kpis' => [
-                'deliveries_today' => $stops->where('type', Delivery::TYPE_DELIVERY)->count(),
-                'collections_today' => $stops->where('type', Delivery::TYPE_COLLECTION)->count(),
+                // contagens do dia inteiro (entregas e recolhas), mesmo com o filtro
+                'deliveries_today' => $all->where('type', Delivery::TYPE_DELIVERY)->count(),
+                'collections_today' => $all->where('type', Delivery::TYPE_COLLECTION)->count(),
                 'deliveries_completed_today' => $stops->where('is_delivered', true)->count(),
                 'next_7_days_total' => $next7->count(),
             ],
@@ -144,11 +156,10 @@ class EntregasStaffService
     {
         $delivery = Delivery::query()->findOrFail($deliveryId);
 
-        if ((int) $delivery->staff_id !== (int) $staff->id) {
-            throw new AccessDeniedHttpException(__('Esta paragem está atribuída a outro colaborador.'));
-        }
+        $this->assertAssigned($staff, $delivery);
 
-        $plan = $this->dayPlan($staff, $delivery->scheduled_at->copy()->setTimezone(config('app.display_timezone')), $order);
+        // a paragem anterior é a da mesma aba (entregas com entregas, recolhas com recolhas)
+        $plan = $this->dayPlan($staff, $delivery->scheduled_at->copy()->setTimezone(config('app.display_timezone')), $order, false, $delivery->type);
         $stops = collect($plan['route']['stops']);
         $stop = $stops->firstWhere('delivery_id', $delivery->id);
         $previous = $stops->firstWhere('stop_number', $stop['stop_number'] - 1);
@@ -207,6 +218,75 @@ class EntregasStaffService
             'origin' => $plan['route']['origin'],
             'leg' => $leg,
         ];
+    }
+
+    /**
+     * Marca a paragem como feita (`concluido` no contrato). Numa entrega o equipamento fica com o cliente:
+     * cria o aluguer (`rentals`) e a reserva passa a `in_progress`. Numa recolha o equipamento volta ao
+     * armazém e a reserva fica "por conferir" na aba Devoluções até se registar a devolução.
+     *
+     * @throws ModelNotFoundException paragem inexistente (404)
+     * @throws AccessDeniedHttpException paragem de outro colaborador (403)
+     * @throws ValidationException já estava concluída (422)
+     */
+    public function complete(User $staff, int $deliveryId): Delivery
+    {
+        return DB::transaction(function () use ($staff, $deliveryId) {
+            /** @var Delivery $delivery */
+            $delivery = Delivery::query()->lockForUpdate()->findOrFail($deliveryId);
+            $this->assertAssigned($staff, $delivery);
+
+            if ($delivery->is_delivered) {
+                throw ValidationException::withMessages(['delivery' => $delivery->type === Delivery::TYPE_COLLECTION
+                    ? __('Esta recolha já está concluída.')
+                    : __('Esta entrega já está concluída.')]);
+            }
+
+            $delivery->is_delivered = true;
+            $delivery->completed_at = now();
+            $delivery->save();
+
+            if ($delivery->type === Delivery::TYPE_DELIVERY) {
+                Rental::query()->firstOrCreate(
+                    ['reservation_id' => $delivery->reservations_id],
+                    ['staff_id' => $staff->id, 'picked_up_at' => now(), 'status' => 'active'],
+                );
+                $this->reservas->markInProgress($delivery->reservations_id);
+            }
+
+            DeliveryCompleted::dispatch($delivery);
+
+            return $delivery;
+        });
+    }
+
+    /**
+     * Regista um problema na paragem (`problema` no contrato): fica nas notas, com data, hora e autor,
+     * e é publicado `delivery.problem` para o administrador.
+     *
+     * @throws ModelNotFoundException
+     * @throws AccessDeniedHttpException
+     */
+    public function reportProblem(User $staff, int $deliveryId, string $issue): Delivery
+    {
+        $delivery = Delivery::query()->findOrFail($deliveryId);
+        $this->assertAssigned($staff, $delivery);
+
+        $stamp = now(config('app.display_timezone'))->format('d/m/Y H:i');
+        $line = "[Problema {$stamp} · {$staff->name}] ".trim($issue);
+        $delivery->notes = trim(($delivery->notes ? $delivery->notes."\n" : '').$line);
+        $delivery->save();
+
+        DeliveryProblemReported::dispatch($delivery, trim($issue));
+
+        return $delivery;
+    }
+
+    private function assertAssigned(User $staff, Delivery $delivery): void
+    {
+        if ((int) $delivery->staff_id !== (int) $staff->id) {
+            throw new AccessDeniedHttpException(__('Esta paragem está atribuída a outro colaborador.'));
+        }
     }
 
     /**

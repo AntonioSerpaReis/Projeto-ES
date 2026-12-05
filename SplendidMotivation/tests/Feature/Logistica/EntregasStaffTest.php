@@ -165,8 +165,8 @@ class EntregasStaffTest extends TestCase
 
         $this->actingAs($this->staff)->get('/ops/entregas')
             ->assertInertia(fn (Assert $page) => $page
+                ->has('stops', 1) // a aba Entregas só mostra entregas; as recolhas estão na aba Recolhas
                 ->where('stops.0.type', 'Entrega')
-                ->where('stops.1.type', 'Recolha')
                 ->where('stats.1.label', 'Recolhas hoje')
                 ->where('stats.1.value', '1')
                 ->etc());
@@ -178,6 +178,106 @@ class EntregasStaffTest extends TestCase
                 ->etc());
 
         $this->assertSame('delivery', $delivery->fresh()->type);
+    }
+
+    public function test_tabs_filter_deliveries_and_collections(): void
+    {
+        $delivery = $this->delivery('09:00', -25.68);
+        $collection = $this->delivery('18:00', -25.60, ['type' => 'collection', 'delivery_fee' => 0]);
+
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas?type=collection')
+            ->assertOk()
+            ->assertJsonPath('type', 'collection')
+            ->assertJsonPath('route.total_stops', 1)
+            ->assertJsonPath('route.stops.0.delivery_id', $collection->id)
+            ->assertJsonPath('kpis.deliveries_today', 1) // os KPIs contam o dia inteiro
+            ->assertJsonPath('kpis.collections_today', 1);
+
+        $this->actingAs($this->staff)->get('/ops/entregas')
+            ->assertInertia(fn (Assert $page) => $page->component('Staff/Entregas')
+                ->where('kind', 'entregas')->has('stops', 1)->where('stops.0.id', $delivery->id)->etc());
+
+        $this->actingAs($this->staff)->get('/ops/recolhas')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Staff/Recolhas')
+                ->where('kind', 'recolhas')
+                ->has('stops', 1)
+                ->where('stops.0.id', $collection->id)
+                ->where('stops.0.type', 'Recolha')
+                ->where('stats.0.label', 'Recolhas hoje')
+                ->etc());
+
+        $this->actingAs($this->staff)->get("/ops/entregas/{$collection->id}")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('delivery.back', 'ops.recolhas')
+                ->where('delivery.complete_label', 'Marcar como recolhida')
+                ->where('delivery.stop', fn ($stop) => str_starts_with($stop, 'Recolha · paragem 1 de 1'))
+                ->etc());
+
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas?type=outra')
+            ->assertUnprocessable()->assertJsonValidationErrors('type');
+    }
+
+    public function test_completing_a_delivery_starts_the_rental(): void
+    {
+        $delivery = $this->delivery('09:00', -25.68);
+
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$delivery->id}/concluido")
+            ->assertOk()
+            ->assertJsonPath('message', 'Entrega concluída.')
+            ->assertJsonPath('delivery.is_delivered', true);
+
+        $this->assertNotNull($delivery->fresh()->completed_at);
+        $this->assertSame('in_progress', Reservation::query()->find($delivery->reservations_id)->status);
+        $this->assertDatabaseHas('rentals', ['reservation_id' => $delivery->reservations_id, 'staff_id' => $this->staff->id, 'status' => 'active']);
+
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$delivery->id}/concluido")
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Esta entrega já está concluída.');
+    }
+
+    public function test_completing_a_collection_keeps_the_rental_for_the_return_check(): void
+    {
+        $collection = $this->delivery('18:00', -25.60, ['type' => 'collection', 'delivery_fee' => 0]);
+        Reservation::query()->whereKey($collection->reservations_id)->update(['status' => 'in_progress']);
+
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$collection->id}/concluido")
+            ->assertOk()
+            ->assertJsonPath('message', 'Recolha concluída.');
+
+        $this->assertTrue($collection->fresh()->is_delivered);
+        // a reserva só fica concluída depois de conferida nas Devoluções
+        $this->assertSame('in_progress', Reservation::query()->find($collection->reservations_id)->status);
+        $this->assertDatabaseMissing('rentals', ['reservation_id' => $collection->reservations_id]);
+    }
+
+    public function test_actions_are_only_for_the_assigned_staff(): void
+    {
+        $other = $this->delivery('10:00', -25.60, staff: User::factory()->staff()->create());
+
+        $this->postJson("/api/v1/staff/entregas/{$other->id}/concluido")->assertUnauthorized();
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$other->id}/concluido")->assertForbidden();
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$other->id}/problema", ['issue_description' => 'Pneu furado'])->assertForbidden();
+        $this->actingAs($this->staff)->postJson('/api/v1/staff/entregas/9999/concluido')->assertNotFound();
+        $this->actingAs(User::factory()->create())->postJson("/api/v1/staff/entregas/{$other->id}/concluido")->assertForbidden();
+
+        $this->assertFalse($other->fresh()->is_delivered);
+    }
+
+    public function test_reporting_a_problem_appends_to_the_notes(): void
+    {
+        $delivery = $this->delivery('09:00', -25.68, ['notes' => 'Portão norte.']);
+
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$delivery->id}/problema", ['issue_description' => 'Cliente ausente e sem resposta ao telefone.'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Problema registado. O administrador vai ser avisado.');
+
+        $notes = $delivery->fresh()->notes;
+        $this->assertStringStartsWith('Portão norte.', $notes);
+        $this->assertStringContainsString('[Problema 12/12/2026 08:00 · '.$this->staff->name.'] Cliente ausente e sem resposta ao telefone.', $notes);
+
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$delivery->id}/problema", ['issue_description' => 'ok'])
+            ->assertUnprocessable()->assertJsonValidationErrors('issue_description');
     }
 
     public function test_order_is_validated(): void

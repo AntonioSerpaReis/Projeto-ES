@@ -10,7 +10,7 @@ info:
     e consome `reservation.*`. O mapa e a rota são desenhados no frontend (Leaflet + OpenStreetMap), mas as moradas e as rotas
     vêm de `/mapas/*`: o browser nunca chama o Nominatim nem o OpenRouteService (a chave fica no servidor).
     As entregas são criadas no `POST /checkout` (API de Pagamentos); aqui é feita a sua gestão pelo Staff.
-  version: 1.5.0
+  version: 1.6.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -578,6 +578,13 @@ paths:
       security:
         - BearerAuth: []
       parameters:
+        - name: type
+          in: query
+          required: false
+          description: "Só entregas (`delivery`, aba Entregas) ou só recolhas (`collection`, aba Recolhas). Sem o parâmetro, todas. Os `kpis` contam sempre o dia inteiro."
+          schema:
+            type: string
+            enum: [delivery, collection]
         - name: order
           in: query
           required: false
@@ -895,8 +902,12 @@ paths:
 
   /staff/entregas/{id}/concluido:
     post:
-      summary: Marcar Entrega como Entregue (Staff)
-      description: Define `is_delivered = 1` e preenche `completed_at` com a data/hora atual.
+      summary: Marcar Paragem como Concluída (Staff)
+      description: >
+        Define `is_delivered = 1` e preenche `completed_at` com a data/hora atual. Numa entrega (`type = delivery`) o equipamento
+        fica com o cliente: cria o aluguer (`rentals`, `status = active`) e a reserva passa a `in_progress`. Numa recolha
+        (`type = collection`) o equipamento volta ao armazém e a reserva fica por conferir na aba Devoluções até se registar
+        a devolução (`POST /reservas/{id}/devolucao`). Publica `delivery.completed`.
       security:
         - BearerAuth: []
       parameters:
@@ -927,12 +938,14 @@ paths:
         '404':
           description: Entrega não encontrada.
         '422':
-          description: A entrega já se encontra concluída.
+          description: A paragem já se encontra concluída.
 
   /staff/entregas/{id}/problema:
     post:
       summary: Reportar Problema na Entrega (Staff)
-      description: Regista um incidente durante a entrega. O texto é acrescentado a `deliveries.notes` e é publicado `delivery.problem`; o Alertar Utilizador notifica o administrador.
+      description: >
+        Regista um incidente durante a entrega ou a recolha. O texto é acrescentado a `deliveries.notes` (com data, hora e
+        colaborador) e é publicado `delivery.problem`; o Alertar Utilizador notifica o administrador.
       security:
         - BearerAuth: []
       parameters:
@@ -952,6 +965,8 @@ paths:
               properties:
                 issue_description:
                   type: string
+                  minLength: 5
+                  maxLength: 1000
                   example: "Cliente ausente na morada indicada e sem resposta ao telefone."
               required:
                 - issue_description
@@ -968,6 +983,8 @@ paths:
                     example: "Problema reportado com sucesso."
         '401':
           description: Não autenticado.
+        '403':
+          description: Acesso negado (a paragem não está atribuída a este colaborador).
         '404':
           description: Entrega não encontrada.
         '422':

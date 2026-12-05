@@ -27,7 +27,14 @@ class PainelEntregasRequest extends FormRequest
             // API: `order`; páginas (/ops/entregas): `ordem`. hora (por omissão) | otimizada | distancia
             'order' => ['sometimes', Rule::in(EntregasStaffService::ORDERS)],
             'ordem' => ['sometimes', Rule::in(EntregasStaffService::ORDERS)],
+            // só entregas ou só recolhas; sem o parâmetro, todas
+            'type' => ['sometimes', Rule::in(['delivery', 'collection'])],
         ];
+    }
+
+    public function type(): ?string
+    {
+        return $this->validated('type');
     }
 
     /** Ordem das paragens pedida (hora marcada por omissão). */
