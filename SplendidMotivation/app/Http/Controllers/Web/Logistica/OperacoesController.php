@@ -44,15 +44,30 @@ class OperacoesController extends Controller
         return Inertia::render('Staff/RegistarDevolucao', ['devolution' => LogisticaDemo::devolution($rental)]);
     }
 
+    /** Aba Entregas (ecrã 29): só as entregas do dia, com a sua rota. */
     public function entregas(PainelEntregasRequest $request): Response
     {
+        return $this->panel($request, Delivery::TYPE_DELIVERY);
+    }
+
+    /** Aba Recolhas: só as recolhas do dia (fim dos eventos), com a sua rota. Mesmo ecrã que as entregas. */
+    public function recolhas(PainelEntregasRequest $request): Response
+    {
+        return $this->panel($request, Delivery::TYPE_COLLECTION);
+    }
+
+    private function panel(PainelEntregasRequest $request, string $type): Response
+    {
         $order = $request->order();
-        $plan = $this->entregasStaff->dayPlan($request->user(), $request->day(), $order, $request->boolean('refresh'));
+        $collections = $type === Delivery::TYPE_COLLECTION;
+        $plan = $this->entregasStaff->dayPlan($request->user(), $request->day(), $order, $request->boolean('refresh'), $type);
         $route = $plan['route'];
         $today = EntregasStaffService::today();
         $firstPending = collect($route['stops'])->firstWhere('is_delivered', false)['delivery_id'] ?? null;
+        $done = $plan['kpis']['deliveries_completed_today'];
 
-        return Inertia::render('Staff/Entregas', [
+        return Inertia::render($collections ? 'Staff/Recolhas' : 'Staff/Entregas', [
+            'kind' => $collections ? 'recolhas' : 'entregas',
             'date' => $plan['date'],
             'days' => $this->dayOptions($today, $plan),
             'order' => $order,
@@ -61,10 +76,15 @@ class OperacoesController extends Controller
                 ['value' => EntregasStaffService::ORDER_OPTIMIZED, 'label' => __('Mais curto (respeita horários)')],
                 ['value' => EntregasStaffService::ORDER_DISTANCE, 'label' => __('Mais curto (ignora horários)')],
             ],
-            'stats' => [
-                ['label' => __('Entregas hoje'), 'value' => (string) $plan['kpis']['deliveries_today'], 'hint' => trans_choice(':count paragem no total|:count paragens no total', $route['total_stops'])],
+            'stats' => $collections ? [
                 ['label' => __('Recolhas hoje'), 'value' => (string) $plan['kpis']['collections_today'], 'hint' => __('após os eventos')],
-                ['label' => __('Próximos 7 dias'), 'value' => (string) $plan['kpis']['next_7_days_total'], 'hint' => __('entregas e recolhas')],
+                ['label' => __('Recolhidas'), 'value' => (string) $done, 'hint' => __('vão para as Devoluções')],
+                ['label' => __('Próximos 7 dias'), 'value' => (string) $plan['kpis']['next_7_days_total'], 'hint' => __('recolhas agendadas')],
+                ['label' => __('Distância hoje'), 'value' => $route['distance_km'] !== null ? self::km($route['distance_km']) : '—', 'hint' => $route['duration_min'] !== null ? __('~:time de condução', ['time' => self::duration($route['duration_min'])]) : __('rota indisponível')],
+            ] : [
+                ['label' => __('Entregas hoje'), 'value' => (string) $plan['kpis']['deliveries_today'], 'hint' => __(':done entregues', ['done' => $done])],
+                ['label' => __('Recolhas hoje'), 'value' => (string) $plan['kpis']['collections_today'], 'hint' => __('na aba Recolhas')],
+                ['label' => __('Próximos 7 dias'), 'value' => (string) $plan['kpis']['next_7_days_total'], 'hint' => __('entregas agendadas')],
                 ['label' => __('Distância hoje'), 'value' => $route['distance_km'] !== null ? self::km($route['distance_km']) : '—', 'hint' => $route['duration_min'] !== null ? __('~:time de condução', ['time' => self::duration($route['duration_min'])]) : __('rota indisponível')],
             ],
             'stops' => array_map(fn (array $s) => [
@@ -84,7 +104,7 @@ class OperacoesController extends Controller
                 'leg' => $s['leg_distance_km'] !== null ? __(':km · ~:min min desde a paragem anterior', ['km' => self::km($s['leg_distance_km']), 'min' => $s['leg_duration_min']]) : null,
             ], $route['stops']),
             'route' => $route['total_stops'] === 0
-                ? __('Sem entregas nem recolhas neste dia.')
+                ? ($collections ? __('Sem recolhas neste dia.') : __('Sem entregas neste dia.'))
                 : ($route['distance_km'] !== null
                     ? __(':stops · :km · ~:time de condução · :mode', [
                         'stops' => trans_choice(':count paragem|:count paragens', $route['total_stops']),
@@ -148,6 +168,9 @@ class OperacoesController extends Controller
                 'place' => trim($d['address'].', '.$d['city'], ', '),
             ]),
             'status' => $d['is_delivered'] ? ($collection ? __('Recolhida') : __('Entregue')) : __('Em rota'),
+            'done' => $d['is_delivered'],
+            'back' => $collection ? 'ops.recolhas' : 'ops.entregas',
+            'complete_label' => $collection ? __('Marcar como recolhida') : __('Marcar como entregue'),
             'eta' => $leg !== null
                 ? ['minutes' => "{$leg['duration_min']} min", 'detail' => __(':km · chegada às :time', ['km' => self::km($leg['distance_km']), 'time' => $eta])]
                 : ['minutes' => '—', 'detail' => __('Rota indisponível neste momento')],

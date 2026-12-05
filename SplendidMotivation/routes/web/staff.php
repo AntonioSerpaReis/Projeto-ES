@@ -17,6 +17,7 @@ Route::middleware(['auth', 'role:staff,admin'])->prefix('ops')->name('ops.')->gr
         ->name('devolucoes.show');
 
     Route::get('/entregas', [OperacoesController::class, 'entregas'])->name('entregas');
+    Route::get('/recolhas', [OperacoesController::class, 'recolhas'])->name('recolhas');
     Route::get('/entregas/{delivery}', [OperacoesController::class, 'entrega'])
         ->whereNumber('delivery')
         ->name('entregas.show');

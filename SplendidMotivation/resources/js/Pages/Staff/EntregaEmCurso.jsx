@@ -1,14 +1,17 @@
 import Button from '@/Components/ui/Button';
+import Modal from '@/Components/ui/Modal';
 import PageHeader from '@/Components/ui/PageHeader';
 import StatusBadge from '@/Components/ui/StatusBadge';
 import StaffLayout from '@/Layouts/StaffLayout';
-import { Head } from '@inertiajs/react';
+import api, { errorMessage } from '@/lib/api';
+import { Head, router } from '@inertiajs/react';
 import { lazy, Suspense, useState } from 'react';
 
 /**
  * Staff · Entrega em curso (ecrã 30, Figma 56:2088): caminho desde a paragem anterior (ou desde o
  * armazém, na 1.ª paragem) e as indicações do OpenRouteService. RGPD: contacto e morada do cliente
  * só são mostrados ao colaborador atribuído (o servidor devolve 403 aos outros).
+ * "Marcar como entregue/recolhida" e "Reportar problema" usam POST /api/v1/staff/entregas/{id}/concluido e /problema.
  */
 const LeafletRouteMap = lazy(() => import('@/Components/Logistica/LeafletRouteMap'));
 const arrows = { up: '↑', right: '→', left: '←', flag: '⚑' };
@@ -22,15 +25,88 @@ function EtaCard({ eta }) {
     );
 }
 
-export default function EntregaEmCurso({ delivery: d }) {
-    const [items, setItems] = useState(d.items);
+function ProblemModal({ show, onClose, deliveryId }) {
+    const [issue, setIssue] = useState('');
+    const [sending, setSending] = useState(false);
+    const [error, setError] = useState(null);
+
+    const send = async (e) => {
+        e.preventDefault();
+        setSending(true);
+        setError(null);
+        try {
+            await api.post(`/staff/entregas/${deliveryId}/problema`, { issue_description: issue });
+            setIssue('');
+            onClose(true);
+            router.reload({ only: ['delivery'] });
+        } catch (err) {
+            setError(errorMessage(err, 'Não foi possível registar o problema.'));
+        } finally {
+            setSending(false);
+        }
+    };
 
     return (
-        <StaffLayout active="entregas">
-            <Head title={`Entrega ${d.number}`} />
+        <Modal show={show} onClose={() => onClose(false)} maxWidth="lg">
+            <form onSubmit={send} className="flex flex-col gap-4 p-6">
+                <h2 className="text-lg font-semibold text-text">Reportar problema</h2>
+                <label className="flex flex-col gap-2">
+                    <span className="text-sm font-medium text-text-muted">O que aconteceu?</span>
+                    <textarea
+                        value={issue}
+                        onChange={(e) => setIssue(e.target.value)}
+                        rows={4}
+                        maxLength={1000}
+                        placeholder="Ex.: cliente ausente na morada e sem resposta ao telefone."
+                        className="rounded border border-border bg-surface-2 px-4 py-3 text-sm+ text-text placeholder:text-text-muted focus:border-text focus:ring-0"
+                    />
+                </label>
+                {error && (
+                    <p role="alert" className="text-sm text-red-400">
+                        {error}
+                    </p>
+                )}
+                <div className="flex justify-end gap-3">
+                    <Button variant="outline" onClick={() => onClose(false)}>
+                        Cancelar
+                    </Button>
+                    <Button type="submit" disabled={sending || issue.trim().length < 5}>
+                        Enviar ao administrador
+                    </Button>
+                </div>
+            </form>
+        </Modal>
+    );
+}
+
+export default function EntregaEmCurso({ delivery: d }) {
+    const [items, setItems] = useState(d.items);
+    const [completing, setCompleting] = useState(false);
+    const [notice, setNotice] = useState(null);
+    const [reporting, setReporting] = useState(false);
+    const back = d.back ?? 'ops.entregas';
+    const allChecked = items.every((x) => x.checked);
+
+    const complete = async () => {
+        setCompleting(true);
+        setNotice(null);
+        try {
+            const { data } = await api.post(`/staff/entregas/${d.id}/concluido`);
+            setNotice({ ok: true, text: data.message });
+            router.reload({ only: ['delivery'] });
+        } catch (err) {
+            setNotice({ ok: false, text: errorMessage(err, 'Não foi possível concluir a paragem.') });
+        } finally {
+            setCompleting(false);
+        }
+    };
+
+    return (
+        <StaffLayout active={back === 'ops.recolhas' ? 'recolhas' : 'entregas'}>
+            <Head title={`${d.type ?? 'Entrega'} ${d.number}`} />
 
             <PageHeader
-                back={{ href: route('ops.entregas', { ordem: d.order }), label: 'Entregas' }}
+                back={{ href: route(back, { ordem: d.order }), label: back === 'ops.recolhas' ? 'Recolhas' : 'Entregas' }}
                 title={`${d.type ?? 'Entrega'} ${d.number} · ${d.customer}`}
                 subtitle={d.stop}
                 actions={<StatusBadge label={d.status} variant="outline" />}
@@ -88,7 +164,8 @@ export default function EntregaEmCurso({ delivery: d }) {
                             <label key={item.name} className="flex cursor-pointer items-center gap-3">
                                 <input
                                     type="checkbox"
-                                    checked={item.checked}
+                                    disabled={d.done}
+                                    checked={d.done || item.checked}
                                     onChange={(e) =>
                                         setItems((list) => list.map((x, j) => (j === i ? { ...x, checked: e.target.checked } : x)))
                                     }
@@ -113,17 +190,37 @@ export default function EntregaEmCurso({ delivery: d }) {
                             Ligar ao cliente
                         </Button>
                     )}
-                    <Button
-                        variant="outline"
-                        className="w-full"
-                        disabled={!items.every((x) => x.checked)}
-                        title="Confirma todos os itens para marcar como entregue"
-                    >
-                        Marcar como entregue
-                    </Button>
-                    <button type="button" disabled title="Disponível em breve" className="self-start text-sm text-text-muted">
-                        Reportar problema na entrega
+                    {d.done ? (
+                        <p className="rounded-card border border-border px-4 py-3 text-center text-sm+ font-semibold text-text">
+                            {d.status}
+                        </p>
+                    ) : (
+                        <Button
+                            variant="outline"
+                            className="w-full"
+                            onClick={complete}
+                            disabled={!allChecked || completing}
+                            title={allChecked ? undefined : 'Confirma todos os itens primeiro'}
+                        >
+                            {d.complete_label ?? 'Marcar como entregue'}
+                        </Button>
+                    )}
+                    {notice && (
+                        <p role={notice.ok ? 'status' : 'alert'} className={`text-sm ${notice.ok ? 'text-text' : 'text-red-400'}`}>
+                            {notice.text}
+                        </p>
+                    )}
+                    <button type="button" onClick={() => setReporting(true)} className="self-start text-sm text-text-muted hover:text-text">
+                        Reportar problema na {d.type === 'Recolha' ? 'recolha' : 'entrega'}
                     </button>
+                    <ProblemModal
+                        show={reporting}
+                        deliveryId={d.id}
+                        onClose={(sent) => {
+                            setReporting(false);
+                            if (sent) setNotice({ ok: true, text: 'Problema registado. O administrador vai ser avisado.' });
+                        }}
+                    />
                 </div>
             </div>
         </StaffLayout>

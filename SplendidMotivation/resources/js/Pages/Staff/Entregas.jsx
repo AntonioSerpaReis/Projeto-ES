@@ -17,6 +17,21 @@ const LeafletRouteMap = lazy(() => import('@/Components/Logistica/LeafletRouteMa
 const small = 'px-3.5 py-2 text-xs+';
 const selectClasses =
     'rounded border border-border bg-bg py-3 pl-4 pr-9 text-sm+ font-medium text-text focus:border-text focus:ring-0';
+/** Textos de cada aba: Entregas (ecrã 29) e Recolhas (mesmo ecrã, só com as recolhas). */
+const kinds = {
+    entregas: {
+        title: 'Entregas',
+        subtitle: 'Entregas planeadas do dia, com a rota até aos locais dos eventos.',
+        empty: 'Não tens entregas atribuídas neste dia.',
+        route: 'ops.entregas',
+    },
+    recolhas: {
+        title: 'Recolhas',
+        subtitle: 'Recolhas no fim dos eventos, com a rota de volta ao armazém. Depois de recolhido, o equipamento é conferido nas Devoluções.',
+        empty: 'Não tens recolhas atribuídas neste dia.',
+        route: 'ops.recolhas',
+    },
+};
 const titles = {
     hora: 'Paragens pela hora marcada',
     otimizada: 'Paragens pelo caminho mais curto (respeita horários)',
@@ -49,6 +64,7 @@ function DayMap({ map }) {
 }
 
 export default function Entregas({
+    kind = 'entregas',
     date,
     days = [],
     order = 'hora',
@@ -61,16 +77,17 @@ export default function Entregas({
     directions_url: directionsUrl = null,
     upcoming,
 }) {
-    const goTo = (params) => router.get(route('ops.entregas'), { date, ordem: order, ...params }, { preserveScroll: true });
+    const texts = kinds[kind] ?? kinds.entregas;
+    const goTo = (params) => router.get(route(texts.route), { date, ordem: order, ...params }, { preserveScroll: true });
     const detailHref = (id) => route('ops.entregas.show', { delivery: id, ordem: order });
 
     return (
-        <StaffLayout active="entregas">
-            <Head title="Entregas" />
+        <StaffLayout active={kind}>
+            <Head title={texts.title} />
 
             <PageHeader
-                title="Entregas"
-                subtitle="Entregas e recolhas planeadas, com a rota otimizada do dia."
+                title={texts.title}
+                subtitle={texts.subtitle}
                 actions={
                     <div className="flex flex-wrap gap-3">
                         <select aria-label="Dia" value={date} onChange={(e) => goTo({ date: e.target.value })} className={selectClasses}>
@@ -110,7 +127,7 @@ export default function Entregas({
                     )}
                     {stops.length === 0 && (
                         <p className="rounded-frame border border-dashed border-border px-6 py-10 text-center text-sm text-text-muted">
-                            Não tens entregas atribuídas neste dia.
+                            {texts.empty}
                         </p>
                     )}
                     <ol className="flex flex-col gap-3.5">
