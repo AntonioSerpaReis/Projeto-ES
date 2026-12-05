@@ -26,6 +26,6 @@ Thumbs.db
 /test-results
 /blob-report
 /playwright/.cache
-
+.env.prod
 # Screenshots e logs do servidor MCP do Playwright
 /.playwright-mcp
