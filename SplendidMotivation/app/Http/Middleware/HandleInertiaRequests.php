@@ -45,6 +45,17 @@ class HandleInertiaRequests extends Middleware
             'notifications_unread' => fn () => $request->user()
                 ? app(NotificacaoService::class)->unreadCount($request->user())
                 : 0,
+            // WebSocket (Reverb) para o Echo no React, só com sessão iniciada. A chave é pública (como a
+            // do Pusher); o segredo fica no servidor. Vem do servidor para a mesma imagem servir em
+            // local e em produção sem recompilar o JavaScript.
+            'realtime' => fn () => $request->user() && config('broadcasting.default') === 'reverb'
+                ? [
+                    'key' => (string) config('broadcasting.connections.reverb.key'),
+                    'host' => config('services.reverb_public.host') ?: $request->getHost(),
+                    'port' => (int) (config('services.reverb_public.port') ?: ($request->isSecure() ? 443 : 80)),
+                    'scheme' => config('services.reverb_public.scheme') ?: $request->getScheme(),
+                ]
+                : null,
             // Mensagens de uma só vez (redirect()->with('success' | 'error', ...)).
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),

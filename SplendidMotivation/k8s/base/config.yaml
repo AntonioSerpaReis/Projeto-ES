@@ -22,9 +22,19 @@ data:
   SESSION_SECURE_COOKIE: "true"
   CACHE_STORE: database
   QUEUE_CONNECTION: database
-  BROADCAST_CONNECTION: log
-  # Ainda sem RabbitMQ no cluster: os eventos de domínio são entregues pela fila do Laravel.
-  EVENT_BUS: sync
+  # Eventos de domínio no RabbitMQ do cluster (rabbitmq.yaml), lidos pelo Deployment `events`.
+  EVENT_BUS: rabbitmq
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_VHOST: splendid
+  RABBITMQ_EXCHANGE: splendid.events
+  # WebSocket: a app publica no Reverb do cluster; o browser liga-se ao mesmo host do site
+  # (REVERB_PUBLIC_* vazios) e o Ingress encaminha /app e /apps para o serviço reverb.
+  BROADCAST_CONNECTION: reverb
+  REVERB_APP_ID: splendid
+  REVERB_HOST: reverb
+  REVERB_PORT: "8080"
+  REVERB_SCHEME: http
   # SMS dos lembretes: só log até ligar o Amazon SNS (SMS_DRIVER=sns + sns:Publish no papel IAM).
   SMS_DRIVER: log
   # Sem servidor de email ainda (Amazon SES na Fase 6): os emails ficam no log.

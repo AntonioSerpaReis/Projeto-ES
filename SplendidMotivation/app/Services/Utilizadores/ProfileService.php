@@ -40,6 +40,26 @@ class ProfileService
     }
 
     /**
+     * Nomes a mostrar (ex.: cliente e colaboradores na página da reserva do Staff).
+     *
+     * @param  array<int, int>  $ids
+     * @return array<int, string> [id => nome]
+     */
+    public function namesFor(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+        if ($ids === []) {
+            return [];
+        }
+
+        return User::withTrashed()
+            ->whereIn('id', $ids)
+            ->get(['id', 'name', 'billing_name', 'anonymized_at'])
+            ->mapWithKeys(fn (User $u) => [(int) $u->id => $u->anonymized_at !== null ? __('Utilizador removido') : (string) $u->name])
+            ->all();
+    }
+
+    /**
      * Equipa ativa (Staff e Admin), para os avisos de novas reservas e devoluções a vencer.
      *
      * @return array<int, int> ids

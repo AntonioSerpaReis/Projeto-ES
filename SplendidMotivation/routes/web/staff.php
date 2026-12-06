@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Web\Logistica\OperacoesController;
 use App\Http\Controllers\Web\Notificacoes\NotificacoesController;
+use App\Http\Controllers\Web\Reservas\ReservaStaffController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -24,4 +25,9 @@ Route::middleware(['auth', 'role:staff,admin'])->prefix('ops')->name('ops.')->gr
         ->name('entregas.show');
 
     Route::get('/notificacoes', [NotificacoesController::class, 'staff'])->name('notificacoes');
+
+    // Reserva aberta a partir das notificações (só leitura).
+    Route::get('/reservas/{reservation}', ReservaStaffController::class)
+        ->whereNumber('reservation')
+        ->name('reservas.show');
 });

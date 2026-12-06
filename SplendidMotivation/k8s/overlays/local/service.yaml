@@ -10,3 +10,16 @@ spec:
       port: 80
       targetPort: http
       nodePort: 30080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reverb
+  namespace: splendid
+spec:
+  type: NodePort
+  ports:
+    - name: ws
+      port: 8080
+      targetPort: ws
+      nodePort: 30081

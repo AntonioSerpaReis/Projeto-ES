@@ -1,0 +1,93 @@
+# Eventos e tempo real (Fase 6), com a mesma imagem da app:
+# - events: consumidor do RabbitMQ (php artisan rabbitmq:consume), passa cada evento para a fila do Laravel;
+# - reverb: WebSocket (php artisan reverb:start) para as notificações e o estado das reservas no browser.
+#   O browser liga-se ao mesmo host do site; o Ingress encaminha /app e /apps para aqui.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: events
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: events
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: events
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+      containers:
+        - name: events
+          image: splendid-app
+          command: ["splendid-entrypoint", "php", "artisan", "rabbitmq:consume"]
+          envFrom:
+            - configMapRef: { name: splendid-config }
+            - secretRef: { name: splendid-env }
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests: { cpu: 25m, memory: 96Mi }
+            limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reverb
+spec:
+  selector:
+    app.kubernetes.io/name: reverb
+  ports:
+    - name: ws
+      port: 8080
+      targetPort: ws
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reverb
+spec:
+  # Uma réplica: com mais, as ligações ficavam repartidas e era preciso o scaling por Redis do Reverb.
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: reverb
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reverb
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+      containers:
+        - name: reverb
+          image: splendid-app
+          command: ["splendid-entrypoint", "php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+          ports:
+            - name: ws
+              containerPort: 8080
+          envFrom:
+            - configMapRef: { name: splendid-config }
+            - secretRef: { name: splendid-env }
+          readinessProbe:
+            tcpSocket: { port: ws }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests: { cpu: 25m, memory: 96Mi }
+            limits: { memory: 256Mi }

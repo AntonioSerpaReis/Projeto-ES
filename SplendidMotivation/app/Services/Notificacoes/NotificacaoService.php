@@ -3,10 +3,12 @@
 namespace App\Services\Notificacoes;
 
 use App\Contracts\SmsSender;
+use App\Jobs\Eventos\PublicarEvento;
 use App\Mail\Notificacoes\AlertaMail;
 use App\Models\Notification;
 use App\Models\User;
 use App\Services\Utilizadores\ProfileService;
+use App\Support\Eventos\DomainEvent;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +75,14 @@ class NotificacaoService
 
         // No consumidor de eventos corre numa transação: só envia se a notificação ficar gravada.
         DB::afterCommit(function () use ($notification, $mail, $sms, $email) {
+            // Notificações API → `notification.created` (a Web EAPI envia-a ao browser pelo WebSocket).
+            PublicarEvento::dispatch(DomainEvent::make('notification.created', [
+                'notification_id' => $notification->id,
+                'user_id' => (int) $notification->users_id,
+                'type' => $notification->type,
+                'reservation_id' => $notification->reservations_id,
+            ])->toArray());
+
             if ($email) {
                 $this->sendEmail($notification, $mail);
             }
@@ -178,7 +188,12 @@ class NotificacaoService
 
     public function unreadCount(User $user): int
     {
-        return Notification::query()->where('users_id', $user->id)->where('is_read', false)->count();
+        return $this->unreadCountFor((int) $user->id);
+    }
+
+    public function unreadCountFor(int $userId): int
+    {
+        return Notification::query()->where('users_id', $userId)->where('is_read', false)->count();
     }
 
     public function find(int $id): ?Notification

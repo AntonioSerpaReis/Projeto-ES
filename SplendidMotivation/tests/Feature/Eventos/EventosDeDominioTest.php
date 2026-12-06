@@ -104,10 +104,23 @@ class EventosDeDominioTest extends TestCase
     {
         $router = app(EventRouter::class);
 
-        foreach (['reservation.confirmed', 'payment.failed', 'delivery.completed', 'schedule.reservation_ending'] as $type) {
+        // Como no diagrama: "publica:" → fila de eventos → quem está marcado "consome:".
+        $this->assertSame(['notificacoes.alertar', 'reservas.pagamentos'], $router->consumersFor('payment.confirmed'));
+        $this->assertSame(['notificacoes.alertar', 'web.tempo-real'], $router->consumersFor('reservation.confirmed'));
+        $this->assertSame(
+            ['notificacoes.alertar', 'logistica.reservas', 'pagamentos.anular-fatura', 'web.tempo-real'],
+            $router->consumersFor('reservation.cancelled'),
+        );
+        $this->assertSame(
+            ['notificacoes.alertar', 'logistica.reservas', 'pagamentos.falhar-pendentes', 'web.tempo-real'],
+            $router->consumersFor('reservation.expired'),
+        );
+        $this->assertSame(['notificacoes.alertar', 'web.tempo-real'], $router->consumersFor('notification.created'));
+
+        // O Alertar Utilizador consome todos os eventos.
+        foreach (['payment.failed', 'delivery.completed', 'schedule.reservation_ending', 'user.registered'] as $type) {
             $this->assertSame(['notificacoes.alertar'], $router->consumersFor($type), $type);
         }
-        $this->assertSame([], $router->consumersFor('user.registered'));
     }
 
     public function test_the_same_event_is_handled_only_once(): void

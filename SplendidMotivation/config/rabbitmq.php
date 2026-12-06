@@ -1,6 +1,11 @@
 <?php
 
+use App\Listeners\Logistica\RetirarParagensDaReservaTerminada;
 use App\Listeners\Notificacoes\AlertarUtilizador;
+use App\Listeners\Pagamentos\AnularFaturaDaReservaCancelada;
+use App\Listeners\Pagamentos\FalharPagamentosDaReservaExpirada;
+use App\Listeners\Reservas\ConfirmReservationOnPayment;
+use App\Listeners\Web\EnviarParaWebSocket;
 
 /*
 |--------------------------------------------------------------------------
@@ -38,9 +43,35 @@ return [
     | (repetições e failed_jobs) e o `handler` recebe-a uma só vez (tabela processed_events).
     */
     'consumers' => [
+        // Alertar Utilizador (microserviço Autenticação e Notificações): consome todos os eventos.
         'notificacoes.alertar' => [
-            'bindings' => ['reservation.*', 'payment.*', 'delivery.*', 'schedule.*'],
+            'bindings' => ['#'],
             'handler' => AlertarUtilizador::class,
+        ],
+        // Reservas API: confirma a reserva quando o pagamento é confirmado.
+        'reservas.pagamentos' => [
+            'bindings' => ['payment.confirmed'],
+            'handler' => ConfirmReservationOnPayment::class,
+        ],
+        // Gerir Logística: tira as paragens por fazer das reservas canceladas ou expiradas.
+        'logistica.reservas' => [
+            'bindings' => ['reservation.cancelled', 'reservation.expired'],
+            'handler' => RetirarParagensDaReservaTerminada::class,
+        ],
+        // Pagamentos API: anula a fatura da reserva cancelada.
+        'pagamentos.anular-fatura' => [
+            'bindings' => ['reservation.cancelled'],
+            'handler' => AnularFaturaDaReservaCancelada::class,
+        ],
+        // Pagamentos API: dá como falhadas as tentativas a meio de uma reserva expirada.
+        'pagamentos.falhar-pendentes' => [
+            'bindings' => ['reservation.expired'],
+            'handler' => FalharPagamentosDaReservaExpirada::class,
+        ],
+        // Web EAPI: envia ao browser, pelo WebSocket (Reverb), as notificações novas e o estado das reservas.
+        'web.tempo-real' => [
+            'bindings' => ['notification.created', 'reservation.*'],
+            'handler' => EnviarParaWebSocket::class,
         ],
     ],
 

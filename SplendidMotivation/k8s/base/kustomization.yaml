@@ -17,6 +17,8 @@ resources:
   - mysql.yaml
   - app.yaml
   - workers.yaml
+  - rabbitmq.yaml
+  - realtime.yaml
   - migrate-job.yaml
   - hpa.yaml
   - ingress.yaml

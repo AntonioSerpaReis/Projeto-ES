@@ -4,13 +4,15 @@ import { CheckIcon, ClockIcon } from '@/Components/ui/Icons';
 import AppLayout from '@/Layouts/AppLayout';
 import { dayMonth, shortDate } from '@/lib/dates';
 import { euroCents } from '@/lib/money';
+import { useUserChannel } from '@/lib/realtime';
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 /**
  * Pedido confirmado (ecrã 14, Figma 41:1257), com os dados de GET /checkout/sucesso/{id}.
  * Enquanto um MB WAY ou uma referência Multibanco não estão pagos, mostra a mensagem do servidor
- * e volta a pedir os dados a cada POLL_MS até o webhook confirmar o pagamento.
+ * e volta a pedir os dados a cada POLL_MS até o webhook confirmar o pagamento. Pelo WebSocket
+ * (`reservation.updated`) atualiza logo que a reserva muda; o polling fica como reserva.
  */
 const PAID = ['confirmed', 'in_progress', 'completed'];
 export const POLL_MS = 5000;
@@ -25,6 +27,10 @@ export default function PedidoConfirmado({ order }) {
         const timer = setInterval(() => router.reload({ only: ['order'] }), POLL_MS);
         return () => clearInterval(timer);
     }, [order.awaiting_payment]);
+
+    useUserChannel('reservation.updated', (payload) => {
+        if (payload?.reservation_id === order.id) router.reload({ only: ['order'] });
+    });
 
     const sameMonth = dayMonth(order.start_date).split(' ')[1] === dayMonth(order.end_date).split(' ')[1];
     const period = `${sameMonth ? dayMonth(order.start_date).split(' ')[0] : dayMonth(order.start_date)} – ${shortDate(order.end_date)}`;

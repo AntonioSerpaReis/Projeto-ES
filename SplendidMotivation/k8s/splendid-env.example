@@ -36,6 +36,19 @@ EUPAGO_WEBHOOK_SECRET=
 EUPAGO_CLIENT_ID=
 EUPAGO_CLIENT_SECRET=
 
+# RabbitMQ do cluster (o StatefulSet é criado com estes valores no primeiro arranque)
+RABBITMQ_USER=splendid
+RABBITMQ_PASSWORD=
+
+# Reverb (WebSocket): chaves próprias, ex.: openssl rand -hex 16 (KEY) e openssl rand -hex 24 (SECRET)
+REVERB_APP_KEY=
+REVERB_APP_SECRET=
+
+# SMS dos lembretes pelo Amazon SNS (opcional; custa por SMS). Sem isto ficam só no log.
+# Com SMS_DRIVER=sns e sem chaves, usa o papel IAM da máquina (precisa de sns:Publish).
+# SMS_DRIVER=sns
+# SMS_AWS_REGION=eu-west-1
+
 # Mapas e IA
 OPENROUTESERVICE_API_KEY=
 GEMINI_API_KEY=

@@ -1,14 +1,22 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { api, router } = vi.hoisted(() => ({
+const { api, router, channel } = vi.hoisted(() => ({
     api: { patch: vi.fn(), post: vi.fn() },
     router: { reload: vi.fn() },
+    channel: { handlers: {} },
 }));
 
 vi.mock('@/lib/api', () => ({ default: api }));
-vi.mock('@inertiajs/react', () => ({ router }));
+vi.mock('@inertiajs/react', () => ({ router, usePage: () => ({ props: { auth: { user: { id: 5 } } } }) }));
+// WebSocket: guarda o handler para simular a chegada de um evento.
+vi.mock('@/lib/realtime', async (importOriginal) => ({
+    ...(await importOriginal()),
+    useUserChannel: (event, handler) => {
+        channel.handlers[event] = handler;
+    },
+}));
 
 import NotificationsPanel from './NotificationsPanel';
 
@@ -52,6 +60,18 @@ describe('NotificationsPanel', () => {
         expect(api.post).toHaveBeenCalledWith('/notificacoes/ler-todas');
         expect(screen.queryByText(/novas?$/)).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Marcar todas como lidas' })).toBeDisabled();
+    });
+
+    it('junta a notificação que chega pelo WebSocket, sem a repetir', () => {
+        render(<NotificationsPanel notifications={notifications} />);
+        const fresh = { id: 9, type: 'reminder', title: 'A tua reserva começa amanhã', body: 'Levantamento no armazém.', when: 'Agora', read: false };
+
+        act(() => channel.handlers['notification.created']({ notification: fresh, unread_count: 3 }));
+        act(() => channel.handlers['notification.created']({ notification: fresh, unread_count: 3 }));
+
+        expect(screen.getAllByText('A tua reserva começa amanhã')).toHaveLength(1);
+        expect(screen.getByText('3 novas')).toBeInTheDocument();
+        expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('A tua reserva começa amanhã');
     });
 
     it('volta ao estado anterior se a API falhar', async () => {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web\Notificacoes;
 
 use App\Http\Controllers\Controller;
 use App\Services\Notificacoes\NotificacaoService;
+use App\Services\Notificacoes\NotificationLinkService;
 use App\Support\Notificacoes\NotificationPresenter;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -15,7 +16,10 @@ use Inertia\Response;
  */
 class NotificacoesController extends Controller
 {
-    public function __construct(private readonly NotificacaoService $notificacoes) {}
+    public function __construct(
+        private readonly NotificacaoService $notificacoes,
+        private readonly NotificationLinkService $links,
+    ) {}
 
     public function client(Request $request): Response
     {
@@ -28,9 +32,12 @@ class NotificacoesController extends Controller
 
     public function staff(Request $request): Response
     {
+        $notifications = $this->notificacoes->listFor($request->user());
+
         return Inertia::render('Staff/Notificacoes', [
             'notifications' => NotificationPresenter::forStaff(
-                $this->notificacoes->listFor($request->user())
+                $notifications,
+                $this->links->forStaff((int) $request->user()->id, $notifications),
             ),
         ]);
     }

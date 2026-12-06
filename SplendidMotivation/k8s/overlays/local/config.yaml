@@ -7,3 +7,7 @@ data:
   APP_URL: http://localhost:30080
   SESSION_SECURE_COOKIE: "false"
   MEDIA_DISK: public
+  # Sem Ingress: o browser liga o WebSocket ao NodePort do Reverb (service.yaml).
+  REVERB_PUBLIC_HOST: localhost
+  REVERB_PUBLIC_PORT: "30081"
+  REVERB_PUBLIC_SCHEME: http

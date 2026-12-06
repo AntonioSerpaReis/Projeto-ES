@@ -1,7 +1,13 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { router } = vi.hoisted(() => ({ router: { reload: vi.fn() } }));
+const { router, channel } = vi.hoisted(() => ({ router: { reload: vi.fn() }, channel: { handlers: {} } }));
+
+vi.mock('@/lib/realtime', () => ({
+    useUserChannel: (event, handler) => {
+        channel.handlers[event] = handler;
+    },
+}));
 
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }) => children }));
 vi.mock('@inertiajs/react', () => ({
@@ -43,6 +49,16 @@ describe('PedidoConfirmado', () => {
         expect(screen.queryByText(/Enviámos/)).not.toBeInTheDocument();
         act(() => vi.advanceTimersByTime(POLL_MS * 2));
         expect(router.reload).not.toHaveBeenCalled();
+    });
+
+    it('reloads as soon as the WebSocket says this reservation changed', () => {
+        render(<PedidoConfirmado order={{ ...base, status: 'pending', status_message: 'A confirmar.', awaiting_payment: true }} />);
+
+        act(() => channel.handlers['reservation.updated']({ reservation_id: 99, status: 'confirmed' }));
+        expect(router.reload).not.toHaveBeenCalled();
+
+        act(() => channel.handlers['reservation.updated']({ reservation_id: 7, status: 'confirmed' }));
+        expect(router.reload).toHaveBeenCalledWith({ only: ['order'] });
     });
 
     it('awaiting payment: shows a pending icon and reloads the order until it is paid', () => {
