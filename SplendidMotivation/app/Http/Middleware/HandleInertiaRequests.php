@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Notificacoes\NotificacaoService;
 use App\Services\Reservas\CarrinhoService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -39,6 +40,10 @@ class HandleInertiaRequests extends Middleware
             // Linhas no carrinho (badge da navbar); só os clientes têm carrinho.
             'cart_count' => fn () => $request->user()?->role === 'user'
                 ? app(CarrinhoService::class)->count($request->user())
+                : 0,
+            // Notificações por ler (badge do sino na navbar e na barra lateral do Staff/Admin).
+            'notifications_unread' => fn () => $request->user()
+                ? app(NotificacaoService::class)->unreadCount($request->user())
                 : 0,
             // Mensagens de uma só vez (redirect()->with('success' | 'error', ...)).
             'flash' => fn () => [

@@ -6,12 +6,13 @@ import {
     TagIcon,
     TruckIcon,
 } from '@/Components/ui/Icons';
+import { markAllNotificationsRead, markNotificationRead } from '@/lib/notifications';
 import { useState } from 'react';
 
 /**
  * Painel de notificações (Figma 11:678): separadores Todas / Não lidas, não lidas com fundo
  * mais claro e ponto branco, "Marcar todas como lidas".
- * Estado local até existir a API de notificações (Fase 6).
+ * Marcar como lida grava na API (/api/v1/notificacoes); se falhar, volta ao estado anterior.
  */
 const icons = {
     reservation: CheckCircleIcon,
@@ -20,6 +21,7 @@ const icons = {
     deposit: CreditCardIcon,
     catalog: TagIcon,
     delivery: TruckIcon,
+    pickup: TruckIcon,
     damage: AlertIcon,
 };
 
@@ -29,8 +31,8 @@ export default function NotificationsPanel({ notifications = [] }) {
     const unread = items.filter((n) => !n.read).length;
     const visible = tab === 'unread' ? items.filter((n) => !n.read) : items;
 
-    const markRead = (id) => setItems((list) => list.map((n) => (n.id === id ? { ...n, read: true } : n)));
-    const markAll = () => setItems((list) => list.map((n) => ({ ...n, read: true })));
+    const markRead = (id) => markNotificationRead(id, items, setItems);
+    const markAll = () => markAllNotificationsRead(items, setItems);
 
     const tabClass = (active) =>
         `-mb-px border-b-2 pb-3 text-sm+ ${active ? 'border-text font-semibold text-text' : 'border-transparent text-text-muted hover:text-text'}`;

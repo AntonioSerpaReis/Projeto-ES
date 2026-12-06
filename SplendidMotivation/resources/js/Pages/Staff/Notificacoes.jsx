@@ -2,14 +2,17 @@ import Button from '@/Components/ui/Button';
 import { AlertIcon, CalendarIcon, CheckIcon, ClockIcon, CreditCardIcon, TruckIcon } from '@/Components/ui/Icons';
 import PageHeader from '@/Components/ui/PageHeader';
 import StaffLayout from '@/Layouts/StaffLayout';
+import { markAllNotificationsRead, markNotificationRead } from '@/lib/notifications';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
 
 /**
- * Staff · Notificações (ecrã 31, Figma 59:1910). Estado local até à Fase 6 (RabbitMQ + Reverb).
+ * Staff · Notificações (ecrã 31, Figma 59:1910). Dados reais; marcar como lida grava na API.
+ * `pickup` = recolha (separador Recolhas). O tempo real (Reverb) entra mais tarde na Fase 6.
  */
 const icons = {
     delivery: TruckIcon,
+    pickup: TruckIcon,
     schedule: CalendarIcon,
     reminder: ClockIcon,
     done: CheckIcon,
@@ -47,7 +50,7 @@ export default function Notificacoes({ notifications = [] }) {
                 actions={
                     <button
                         type="button"
-                        onClick={() => setItems((l) => l.map((n) => ({ ...n, read: true })))}
+                        onClick={() => markAllNotificationsRead(items, setItems)}
                         disabled={unread === 0}
                         className="text-sm text-text-muted hover:text-text disabled:opacity-50"
                     >
@@ -102,7 +105,7 @@ export default function Notificacoes({ notifications = [] }) {
                                 {!n.read && (
                                     <button
                                         type="button"
-                                        onClick={() => setItems((l) => l.map((x) => (x.id === n.id ? { ...x, read: true } : x)))}
+                                        onClick={() => markNotificationRead(n.id, items, setItems)}
                                         className="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
                                         aria-label={`Marcar "${n.title}" como lida`}
                                     />

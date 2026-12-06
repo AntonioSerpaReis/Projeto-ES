@@ -5,7 +5,7 @@ import PanelLayout from './PanelLayout';
  */
 export default function StaffLayout({ active, children }) {
     return (
-        <PanelLayout active={active} unread={2}>
+        <PanelLayout active={active}>
             {children}
         </PanelLayout>
     );

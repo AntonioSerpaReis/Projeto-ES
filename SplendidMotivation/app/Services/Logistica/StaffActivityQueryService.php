@@ -6,6 +6,7 @@ use App\Models\Delivery;
 use App\Models\Devolution;
 use App\Models\Rental;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 
 /**
  * Consultas do domínio Logística usadas por outros domínios (que não leem estas tabelas diretamente).
@@ -18,5 +19,28 @@ class StaffActivityQueryService
         return Rental::query()->where('staff_id', $user->id)->exists()
             || Devolution::query()->where('staff_id', $user->id)->exists()
             || Delivery::query()->where('staff_id', $user->id)->exists();
+    }
+
+    /**
+     * Paragens por fazer de uma reserva que já têm colaborador atribuído (para o avisar).
+     *
+     * @return array<int, array{id: int, staff_id: int, type: string, scheduled_at: Carbon|null, city: string|null}>
+     */
+    public function assignedStopsForReservation(int $reservationId): array
+    {
+        return Delivery::query()
+            ->where('reservations_id', $reservationId)
+            ->where('is_delivered', false)
+            ->whereNotNull('staff_id')
+            ->orderBy('scheduled_at')
+            ->get(['id', 'staff_id', 'type', 'scheduled_at', 'city'])
+            ->map(fn (Delivery $d) => [
+                'id' => $d->id,
+                'staff_id' => (int) $d->staff_id,
+                'type' => (string) $d->type,
+                'scheduled_at' => $d->scheduled_at,
+                'city' => $d->city,
+            ])
+            ->all();
     }
 }
