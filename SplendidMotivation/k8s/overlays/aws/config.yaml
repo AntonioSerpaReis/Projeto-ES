@@ -6,3 +6,8 @@ metadata:
 data:
   # Endereço público sem domínio comprado: <nome>.<IP com hífens>.sslip.io aponta para o Elastic IP.
   APP_URL: https://splendid.13-61-113-222.sslip.io
+  # Emails pelo Amazon SES (eu-north-1, a região do AWS_DEFAULT_REGION). Sem chaves: usa o papel IAM da
+  # máquina (splendid-ec2-s3, com AmazonSESFullAccess). O remetente tem de estar verificado no SES e,
+  # enquanto a conta estiver em sandbox, só chegam emails a endereços verificados.
+  MAIL_MAILER: ses
+  MAIL_FROM_ADDRESS: splendidmotivation.projetoes@gmail.com
