@@ -155,8 +155,10 @@ export default function PanelLayout({ active, unread: unreadProp = null, childre
             </Disclosure>
 
             <div className="flex flex-1">
-                <aside className="hidden w-[272px] shrink-0 border-r border-border bg-surface lg:block">
-                    <div className="sticky top-0 h-screen max-h-[1000px]">
+                {/* A coluna tem pelo menos a altura da barra fixa; se o menu (Admin) não couber no ecrã, rola por dentro
+                    em vez de passar por cima do rodapé. */}
+                <aside className="hidden min-h-[min(100vh,1000px)] w-[272px] shrink-0 border-r border-border bg-surface lg:block">
+                    <div className="sticky top-0 h-screen max-h-[1000px] overflow-y-auto [scrollbar-color:theme(colors.border)_transparent] [scrollbar-width:thin]">
                         <Sidebar active={active} unread={unread} />
                     </div>
                 </aside>

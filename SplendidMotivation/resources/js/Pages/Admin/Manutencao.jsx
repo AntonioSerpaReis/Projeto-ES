@@ -1,35 +1,45 @@
+import { MaintenanceModal, ScheduleMaintenanceModal } from '@/Components/Equipamentos/MaintenanceModals';
 import Button from '@/Components/ui/Button';
 import { InfoIcon, SearchIcon } from '@/Components/ui/Icons';
 import PageHeader from '@/Components/ui/PageHeader';
 import StatCard from '@/Components/ui/StatCard';
 import StatusBadge from '@/Components/ui/StatusBadge';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { Head } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { Head, router } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
- * Admin · Manutenção (ecrã 22, Figma 47:1440). As avarias registadas na devolução (Staff) entram
- * aqui automaticamente pelo evento equipment.damaged (Fase 6/7). Dados de exemplo até lá.
+ * Admin · Manutenção (ecrã 22, Figma 47:1440): manutenções reais com filtros no servidor (GET /manutencoes).
+ * As avarias registadas na devolução entram aqui pela manutenção corretiva que abrem. Agendar e concluir
+ * gravam pela API; concluir devolve logo as unidades ao catálogo.
  */
 const selectClasses =
     'rounded border border-border bg-bg py-2.5 pl-4 pr-9 text-sm+ font-medium text-text focus:border-text focus:ring-0';
 
-export default function Manutencao({ stats, items }) {
-    const [search, setSearch] = useState('');
-    const [type, setType] = useState('');
-    const [status, setStatus] = useState('');
-    const [list, setList] = useState(items);
+export default function Manutencao({ stats, filters, types, statuses, items, equipment }) {
+    const [search, setSearch] = useState(filters.search);
+    const [scheduling, setScheduling] = useState(false);
+    const [selected, setSelected] = useState(null); // { maintenance, completing }
+    const first = useRef(true);
 
-    const rows = useMemo(() => {
-        const term = search.trim().toLowerCase();
+    const applyFilters = (next) =>
+        router.get(
+            route('admin.manutencao'),
+            Object.fromEntries(Object.entries({ ...filters, search, ...next }).filter(([, v]) => v)),
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
 
-        return list
-            .filter((m) => !term || `${m.equipment} ${m.reason}`.toLowerCase().includes(term))
-            .filter((m) => !type || m.type === type)
-            .filter((m) => !status || m.status === status);
-    }, [list, search, type, status]);
+    // Pesquisa no servidor, 300 ms depois de parar de escrever.
+    useEffect(() => {
+        if (first.current) {
+            first.current = false;
+            return undefined;
+        }
+        const id = setTimeout(() => applyFilters({ search }), 300);
 
-    const statusOptions = [...new Set(items.map((m) => m.status)), 'Concluída'];
+        return () => clearTimeout(id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [search]);
 
     return (
         <AdminLayout active="manutencao">
@@ -39,9 +49,7 @@ export default function Manutencao({ stats, items }) {
                 title="Manutenção de equipamentos"
                 subtitle="Acompanha reparações e revisões. As avarias registadas na devolução aparecem aqui automaticamente."
                 actions={
-                    <Button disabled title="Disponível em breve">
-                        + Agendar manutenção
-                    </Button>
+                    <Button onClick={() => setScheduling(true)}>+ Agendar manutenção</Button>
                 }
             />
 
@@ -64,15 +72,25 @@ export default function Manutencao({ stats, items }) {
                     />
                 </label>
                 <div className="flex gap-3">
-                    <select aria-label="Tipo" value={type} onChange={(e) => setType(e.target.value)} className={selectClasses}>
+                    <select aria-label="Tipo" value={filters.type} onChange={(e) => applyFilters({ type: e.target.value })} className={selectClasses}>
                         <option value="">Tipo</option>
-                        <option>Corretiva</option>
-                        <option>Preventiva</option>
+                        {types.map((t) => (
+                            <option key={t.value} value={t.value}>
+                                {t.label}
+                            </option>
+                        ))}
                     </select>
-                    <select aria-label="Estado" value={status} onChange={(e) => setStatus(e.target.value)} className={selectClasses}>
+                    <select
+                        aria-label="Estado"
+                        value={filters.status}
+                        onChange={(e) => applyFilters({ status: e.target.value })}
+                        className={selectClasses}
+                    >
                         <option value="">Estado</option>
-                        {statusOptions.map((s) => (
-                            <option key={s}>{s}</option>
+                        {statuses.map((st) => (
+                            <option key={st.value} value={st.value}>
+                                {st.label}
+                            </option>
                         ))}
                     </select>
                 </div>
@@ -92,18 +110,22 @@ export default function Manutencao({ stats, items }) {
                         </tr>
                     </thead>
                     <tbody>
-                        {rows.length === 0 && (
+                        {items.length === 0 && (
                             <tr>
                                 <td colSpan={7} className="px-6 py-10 text-center text-text-muted">
-                                    Sem manutenções com estes filtros.
+                                    {filters.search || filters.type || filters.status ? 'Sem manutenções com estes filtros.' : 'Ainda não há manutenções registadas.'}
                                 </td>
                             </tr>
                         )}
-                        {rows.map((m) => (
+                        {items.map((m) => (
                             <tr key={m.id} className="border-b border-border last:border-b-0">
-                                <td className="px-6 py-4">
+                                <td className="min-w-[260px] px-6 py-4">
                                     <div className="flex items-center gap-4">
-                                        <span aria-hidden="true" className="size-10 shrink-0 rounded bg-gradient-to-r from-[#333] to-[#0a0a0a]" />
+                                        {m.image_url ? (
+                                            <img src={m.image_url} alt="" className="size-10 shrink-0 rounded object-cover" />
+                                        ) : (
+                                            <span aria-hidden="true" className="size-10 shrink-0 rounded bg-gradient-to-r from-[#333] to-[#0a0a0a]" />
+                                        )}
                                         <span className="flex flex-col">
                                             <span className="font-semibold text-text">{m.equipment}</span>
                                             <span className="text-xs+ text-text-muted">{m.unit}</span>
@@ -115,20 +137,16 @@ export default function Manutencao({ stats, items }) {
                                 <td className="px-4 py-4 text-text-muted">{m.start}</td>
                                 <td className="px-4 py-4 text-text-muted">{m.due}</td>
                                 <td className="px-4 py-4">
-                                    <StatusBadge label={m.status} variant={m.status === 'Concluída' ? 'muted' : 'outline'} />
+                                    <StatusBadge label={m.status_label} variant={m.status === 'completed' ? 'muted' : 'outline'} />
                                 </td>
                                 <td className="px-6 py-4">
-                                    {m.status === 'Em curso' ? (
-                                        <button
-                                            type="button"
-                                            onClick={() => setList((l) => l.map((x) => (x.id === m.id ? { ...x, status: 'Concluída' } : x)))}
-                                            className="font-medium text-text hover:underline"
-                                        >
-                                            Concluir
-                                        </button>
-                                    ) : (
-                                        <span className="font-medium text-text-muted">Ver</span>
-                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelected({ maintenance: m, completing: m.status === 'in_progress' })}
+                                        className="font-medium text-text hover:underline"
+                                    >
+                                        {m.status === 'in_progress' ? 'Concluir' : 'Ver'}
+                                    </button>
                                 </td>
                             </tr>
                         ))}
@@ -141,6 +159,14 @@ export default function Manutencao({ stats, items }) {
                 Quando uma manutenção é concluída, o equipamento volta automaticamente a ficar disponível no catálogo e no
                 calendário de reservas.
             </p>
+
+            <ScheduleMaintenanceModal show={scheduling} equipment={equipment} onClose={() => setScheduling(false)} />
+            <MaintenanceModal
+                key={selected?.maintenance.id ?? 'nenhuma'}
+                maintenance={selected?.maintenance ?? null}
+                completing={selected?.completing ?? false}
+                onClose={() => setSelected(null)}
+            />
         </AdminLayout>
     );
 }

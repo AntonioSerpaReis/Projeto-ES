@@ -13,7 +13,7 @@ import { useState } from 'react';
  * web admin.inventario.fotos (multipart → medialibrary). Depois de gravar, a página recarrega os dados.
  * Regras: eliminar equipamento só desativa (is_active = 0); categoria com equipamentos → mover antes (409).
  */
-const fieldClasses =
+export const fieldClasses =
     'w-full rounded border border-border bg-surface-2 px-4 py-3 text-[15px] text-text placeholder:text-text-muted focus:border-text focus:ring-0';
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
@@ -23,7 +23,7 @@ const reloadInventory = () => router.reload({ only: ['stats', 'categories', 'equ
 /** Número da reserva como no resto do site (#0418). */
 export const reservationNumber = (id) => `#${String(id).padStart(4, '0')}`;
 
-function Header({ title, subtitle, onClose }) {
+export function Header({ title, subtitle, onClose }) {
     return (
         <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-2">
@@ -37,7 +37,7 @@ function Header({ title, subtitle, onClose }) {
     );
 }
 
-function Field({ label, error, children, className = '' }) {
+export function Field({ label, error, children, className = '' }) {
     return (
         <label className={`flex flex-col gap-2 ${className}`}>
             <span className="text-sm font-medium text-text-muted">{label}</span>
@@ -47,7 +47,7 @@ function Field({ label, error, children, className = '' }) {
     );
 }
 
-function Warning({ children }) {
+export function Warning({ children }) {
     return (
         <p className="flex gap-3 rounded-card border border-border bg-surface-2 px-5 py-4 text-sm leading-5 text-text-muted">
             <AlertIcon className="mt-0.5 size-[18px] shrink-0 text-text" />
@@ -56,7 +56,7 @@ function Warning({ children }) {
     );
 }
 
-function FormError({ message }) {
+export function FormError({ message }) {
     return message ? (
         <p role="alert" className="rounded border border-red-500/60 bg-surface-2 px-4 py-3 text-sm text-text">
             {message}
@@ -64,7 +64,7 @@ function FormError({ message }) {
     ) : null;
 }
 
-function Actions({ onClose, label, processing = false, disabled = false }) {
+export function Actions({ onClose, label, processing = false, disabled = false }) {
     return (
         <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={onClose} disabled={processing}>
@@ -78,7 +78,7 @@ function Actions({ onClose, label, processing = false, disabled = false }) {
 }
 
 /** Primeiro erro de cada campo devolvido pelo 422 do Laravel. */
-function fieldErrors(error) {
+export function fieldErrors(error) {
     const errors = error?.response?.data?.errors ?? {};
 
     return Object.fromEntries(Object.entries(errors).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));

@@ -8,13 +8,12 @@ use App\Models\Category;
 use App\Models\Equipment;
 use App\Services\Equipamentos\CatalogoService;
 use App\Services\Equipamentos\CategoriaService;
-use App\Support\DemoData\AdminDemo;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Admin · Inventário (ecrã 19, Figma 46:1301) e Manutenção (ecrã 22).
+ * Admin · Inventário (ecrã 19, Figma 46:1301). A Manutenção (ecrã 22) está no ManutencaoController.
  * O Inventário lê os dados reais; criar/editar/eliminar vai pela API /api/v1/catalogo e /categorias.
  * As fotos sobem por aqui (multipart, medialibrary → MinIO/S3).
  */
@@ -78,11 +77,6 @@ class InventarioController extends Controller
         $this->catalogo->addPhotos($equipment, $request->file('photos'));
 
         return back(); // a mensagem é mostrada pelo popup do Inventário
-    }
-
-    public function manutencao(): Response
-    {
-        return Inertia::render('Admin/Manutencao', AdminDemo::maintenance());
     }
 
     /** Estado mostrado na tabela: inativo, em manutenção (sem unidades livres), alugado ou disponível. */

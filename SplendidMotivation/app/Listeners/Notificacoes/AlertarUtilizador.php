@@ -6,6 +6,7 @@ use App\Contracts\EventHandler;
 use App\Mail\Notificacoes\ComprovativoPagamentoMail;
 use App\Models\Delivery;
 use App\Models\Reservation;
+use App\Services\Equipamentos\EquipmentLookupService;
 use App\Services\Logistica\StaffActivityQueryService;
 use App\Services\Notificacoes\NotificacaoService;
 use App\Services\Pagamentos\ComprovativoService;
@@ -25,7 +26,8 @@ use Illuminate\Support\Carbon;
  * - véspera das entregas (18h): cada colaborador → email com as entregas e recolhas de amanhã;
  * - cancelada, expirada, pagamento falhado, caução não cativada, entrega/recolha feita: cliente;
  * - levantamento no armazém e devolução registados: cliente; acerto da caução: cliente (e o Admin, se
- *   ficar valor em dívida).
+ *   ficar valor em dívida);
+ * - manutenção concluída: quem a abriu (se foi outra pessoa a concluir).
  *
  * Recebe cada evento uma só vez (ProcessarEvento + processed_events). Os dados de outros domínios vêm
  * dos Services deles (ReservaService, ComprovativoService, StaffActivityQueryService, ProfileService).
@@ -38,6 +40,7 @@ class AlertarUtilizador implements EventHandler
         private readonly StaffActivityQueryService $logistica,
         private readonly ComprovativoService $comprovativos,
         private readonly ProfileService $perfis,
+        private readonly EquipmentLookupService $equipamentos,
     ) {}
 
     public function consume(DomainEvent $event): void
@@ -52,6 +55,7 @@ class AlertarUtilizador implements EventHandler
             'reservation.picked_up' => $this->reservationPickedUp($event),
             'reservation.completed' => $this->reservationCompleted($event),
             'payment.deposit_settled' => $this->depositSettled($event),
+            'equipment.maintenance_completed' => $this->maintenanceCompleted($event),
             'schedule.reservation_starting' => $this->reservationStarting($event),
             'schedule.reservation_ending' => $this->reservationEnding($event),
             'schedule.deliveries_tomorrow' => $this->deliveriesTomorrow($event),
@@ -290,6 +294,24 @@ class AlertarUtilizador implements EventHandler
                 );
             }
         }
+    }
+
+    /** Manutenção concluída por outra pessoa: avisa quem a abriu (ex.: o Staff que registou a avaria). */
+    private function maintenanceCompleted(DomainEvent $event): void
+    {
+        $openedBy = $event->int('opened_by');
+        if ($openedBy === null || $openedBy === $event->int('completed_by')) {
+            return;
+        }
+
+        $name = $this->equipamentos->namesByIds([(int) $event->int('equipment_id')])[(int) $event->int('equipment_id')] ?? 'O equipamento';
+
+        $this->notificacoes->notify(
+            $openedBy,
+            'catalog',
+            'Manutenção concluída',
+            "{$name} voltou a ficar disponível no catálogo.",
+        );
     }
 
     private static function euro(float $value): string

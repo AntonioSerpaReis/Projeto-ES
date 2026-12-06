@@ -122,12 +122,14 @@ class CatalogoService
             ->where('equipment_id', $equipment->id)
             ->whereIn('status', self::MAINTENANCE_BLOCKING_STATUSES)
             ->where('started_at', '<=', "{$to} 23:59:59")
-            ->where(fn ($q) => $q->whereNull('completed_at')->orWhere('completed_at', '>=', "{$from} 00:00:00"))
-            ->get(['quantity', 'started_at', 'completed_at']);
+            ->get(['quantity', 'started_at', 'expected_end_at', 'completed_at']);
 
         foreach ($maintenances as $m) {
             $start = max($m->started_at->toDateString(), $from);
-            $end = min($m->completed_at?->toDateString() ?? $to, $to);
+            $end = min(self::maintenanceEnd($m) ?? $to, $to);
+            if ($end < $start) {
+                continue;
+            }
 
             foreach (CarbonPeriod::create($start, $end) as $day) {
                 $key = $day->toDateString();
@@ -157,6 +159,19 @@ class CatalogoService
         $upcoming = $this->reserved->upcomingByEquipment($items->pluck('id')->all());
 
         return $items->each(fn (Equipment $e) => $e->setAttribute('upcoming_reservations', $upcoming[$e->id] ?? null));
+    }
+
+    /**
+     * Último dia em que a manutenção tira unidades do stock (AAAA-MM-DD), ou null se não tem fim:
+     * a conclusão; sem ela, a previsão — ou hoje, se a previsão já passou e continua por concluir.
+     */
+    public static function maintenanceEnd(Maintenance $m): ?string
+    {
+        if ($m->completed_at !== null) {
+            return $m->completed_at->toDateString();
+        }
+
+        return $m->expected_end_at === null ? null : max($m->expected_end_at->toDateString(), now()->toDateString());
     }
 
     /** Manutenções corretivas por resolver (Admin · Inventário: "N avarias por resolver"). */
@@ -252,13 +267,15 @@ class CatalogoService
         [$reservedSql, $reservedBindings] = $this->reserved->reservedQuantitySql($start, $end);
 
         $in = implode(',', array_fill(0, count(self::MAINTENANCE_BLOCKING_STATUSES), '?'));
+        // Fim do bloqueio: a conclusão; sem ela, a previsão (ou hoje, se já passou); sem previsão, nunca.
         $maintenanceSql = '(SELECT COALESCE(SUM(m.quantity), 0) FROM maintenances m'
             .' WHERE m.equipment_id = equipment.id'
             ." AND m.status IN ({$in})"
-            .' AND m.started_at <= ? AND (m.completed_at IS NULL OR m.completed_at >= ?))';
+            .' AND m.started_at <= ?'
+            ." AND COALESCE(m.completed_at, GREATEST(m.expected_end_at, ?), '9999-12-31 23:59:59') >= ?)";
         $maintenanceBindings = array_merge(
             self::MAINTENANCE_BLOCKING_STATUSES,
-            ["{$end} 23:59:59", "{$start} 00:00:00"],
+            ["{$end} 23:59:59", now()->startOfDay()->toDateTimeString(), "{$start} 00:00:00"],
         );
 
         $expr = "GREATEST(CAST(equipment.stock_total AS SIGNED) - {$reservedSql} - {$maintenanceSql}, 0)";

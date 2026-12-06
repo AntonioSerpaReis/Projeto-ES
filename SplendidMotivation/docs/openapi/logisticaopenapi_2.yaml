@@ -151,6 +151,11 @@ paths:
                         type: integer
                         description: Itens devolvidos com `condition_status = damaged` sem manutenção concluída
                         example: 4
+                      cost_this_month:
+                        type: number
+                        format: double
+                        description: Soma de `cost` das manutenções concluídas no mês corrente (fuso Atlantic/Azores)
+                        example: 1240.00
                   maintenance_list:
                     type: array
                     items:
@@ -198,6 +203,16 @@ paths:
                   type: string
                   format: date-time
                   example: "2026-11-20T09:00:00Z"
+                expected_end_at:
+                  type: [string, "null"]
+                  format: date-time
+                  description: Previsão de fim. Sem conclusão, as unidades ficam fora do stock até esta data (ou até hoje, se já passou); sem previsão, até serem concluídas.
+                  example: "2026-11-21T18:00:00Z"
+                devolution_item_id:
+                  type: [integer, "null"]
+                  format: int64
+                  description: Avaria da devolução que esta manutenção resolve (conta para `unresolved_breakdowns`).
+                  example: null
               required:
                 - equipment_id
                 - type
@@ -218,8 +233,10 @@ paths:
                     $ref: '#/components/schemas/Maintenance'
         '401':
           description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de staff ou administrador).
         '422':
-          description: Erro de validação nos dados submetidos.
+          description: Erro de validação nos dados submetidos (equipamento inexistente ou desativado, mais unidades do que o stock, previsão antes da entrada).
 
   /manutencoes/{id}/concluir:
     post:
@@ -247,6 +264,12 @@ paths:
                   format: date-time
                   description: Se omitido, assume a data/hora atual.
                   example: "2026-11-21T16:30:00Z"
+                cost:
+                  type: [number, "null"]
+                  format: double
+                  minimum: 0
+                  description: Custo da reparação ou revisão (cartão "Custo do mês").
+                  example: 85.00
       responses:
         '200':
           description: Manutenção concluída com sucesso.
@@ -262,6 +285,8 @@ paths:
                     $ref: '#/components/schemas/Maintenance'
         '401':
           description: Não autenticado.
+        '403':
+          description: Acesso negado (requer privilégios de staff ou administrador).
         '404':
           description: Registo de manutenção não encontrado.
         '422':
@@ -1056,6 +1081,11 @@ components:
           readOnly: true
           description: Obtido de `equipment.name`
           example: "Coluna Line Array 2000W"
+        devolution_item_id:
+          type: [integer, "null"]
+          format: int64
+          description: Avaria da devolução que abriu ou que esta manutenção resolve
+          example: null
         quantity:
           type: integer
           example: 1
@@ -1074,9 +1104,19 @@ components:
           type: string
           format: date-time
           example: "2026-11-20T09:00:00Z"
+        expected_end_at:
+          type: [string, "null"]
+          format: date-time
+          description: Previsão de fim
+          example: "2026-11-21T18:00:00Z"
         completed_at:
           type: [string, "null"]
           format: date-time
+          example: null
+        cost:
+          type: [number, "null"]
+          format: double
+          description: Custo da reparação ou revisão (preenchido ao concluir)
           example: null
         created_at:
           type: [string, "null"]
