@@ -2,46 +2,68 @@
 
 namespace App\Listeners\Notificacoes;
 
-use App\Events\Logistica\DeliveryCompleted;
-use App\Events\Pagamentos\DepositHoldLost;
-use App\Events\Pagamentos\PaymentFailed;
-use App\Events\Reservas\ReservationCancelled;
-use App\Events\Reservas\ReservationConfirmed;
-use App\Events\Reservas\ReservationExpired;
+use App\Contracts\EventHandler;
+use App\Mail\Notificacoes\ComprovativoPagamentoMail;
 use App\Models\Delivery;
 use App\Models\Reservation;
 use App\Services\Logistica\StaffActivityQueryService;
 use App\Services\Notificacoes\NotificacaoService;
+use App\Services\Pagamentos\ComprovativoService;
 use App\Services\Reservas\ReservaService;
-use Illuminate\Contracts\Queue\ShouldQueue;
+use App\Services\Utilizadores\ProfileService;
+use App\Support\Eventos\DomainEvent;
 use Illuminate\Support\Carbon;
 
 /**
- * "Alertar Utilizador" (diagrama de arquitetura): consome os eventos das reservas, dos pagamentos e das
- * entregas e cria as notificações in-app do cliente e do Staff atribuído.
+ * "Alertar Utilizador" (diagrama de arquitetura): consumidor da fila `notificacoes.alertar` do RabbitMQ,
+ * ligada a `reservation.*`, `payment.*`, `delivery.*` e `schedule.*` (config/rabbitmq.php).
+ * Cria as notificações (ficam todas na página de notificações) e envia o email e o SMS de cada caso:
  *
- * Corre na fila (efeito assíncrono): uma falha aqui nunca desfaz o pagamento nem o cancelamento.
- * Os dados de outros domínios vêm dos Services deles (ReservaService, StaffActivityQueryService).
- * Na Fase 6 passa a ler os mesmos eventos do RabbitMQ.
+ * - reserva confirmada (pagamento recebido): cliente → comprovativo por email; Staff e Admin → email
+ *   "Nova reserva" (quem já tem a entrega/recolha atribuída recebe esse aviso em vez deste);
+ * - véspera do início: cliente → SMS; último dia: cliente → SMS, Staff e Admin → email "Devolução a vencer";
+ * - cancelada, expirada, pagamento falhado, caução não cativada, entrega/recolha feita: cliente.
+ *
+ * Recebe cada evento uma só vez (ProcessarEvento + processed_events). Os dados de outros domínios vêm
+ * dos Services deles (ReservaService, ComprovativoService, StaffActivityQueryService, ProfileService).
  */
-class AlertarUtilizador implements ShouldQueue
+class AlertarUtilizador implements EventHandler
 {
     public function __construct(
         private readonly NotificacaoService $notificacoes,
         private readonly ReservaService $reservas,
         private readonly StaffActivityQueryService $logistica,
+        private readonly ComprovativoService $comprovativos,
+        private readonly ProfileService $perfis,
     ) {}
 
-    /** Pagamento recebido: avisa o cliente e o Staff que fica com a entrega/recolha. */
-    public function handleReservationConfirmed(ReservationConfirmed $event): void
+    public function consume(DomainEvent $event): void
     {
-        $reservation = $this->reservas->find($event->reservation->id);
+        match ($event->type) {
+            'reservation.confirmed' => $this->reservationConfirmed($event),
+            'reservation.cancelled' => $this->reservationCancelled($event),
+            'reservation.expired' => $this->reservationExpired($event),
+            'payment.failed' => $this->paymentFailed($event),
+            'payment.deposit_failed' => $this->depositFailed($event),
+            'delivery.completed' => $this->deliveryCompleted($event),
+            'schedule.reservation_starting' => $this->reservationStarting($event),
+            'schedule.reservation_ending' => $this->reservationEnding($event),
+            default => null, // reservation.created, payment.confirmed, delivery.problem: sem aviso
+        };
+    }
+
+    /** Pagamento recebido: comprovativo ao cliente, aviso ao Staff atribuído e à restante equipa. */
+    private function reservationConfirmed(DomainEvent $event): void
+    {
+        $reservation = $this->reservation($event);
         if ($reservation === null) {
             return;
         }
 
         $ref = ReservaService::reference($reservation->id);
         $period = $this->period($reservation);
+        $receipt = $this->comprovativos->forReservation($reservation->id);
+        $client = $this->perfis->contactFor((int) $reservation->user_id);
 
         $this->notificacoes->notify(
             (int) $reservation->user_id,
@@ -49,10 +71,15 @@ class AlertarUtilizador implements ShouldQueue
             "Reserva {$ref} confirmada",
             'Pagamento recebido. A tua reserva'.($period !== '' ? " de {$period}" : '').' está confirmada.',
             $reservation->id,
+            mail: $receipt !== null && $client !== null
+                ? new ComprovativoPagamentoMail($client['name'], $receipt, route('reservas.fatura', $reservation->id))
+                : null,
         );
 
+        $assigned = [];
         foreach ($this->logistica->assignedStopsForReservation($reservation->id) as $stop) {
             $isCollection = $stop['type'] === Delivery::TYPE_COLLECTION;
+            $assigned[] = $stop['staff_id'];
             $details = array_filter([
                 ($isCollection ? 'Recolha ' : 'Entrega ').$ref,
                 $this->dateTime($stop['scheduled_at']),
@@ -67,39 +94,61 @@ class AlertarUtilizador implements ShouldQueue
                 $reservation->id,
             );
         }
+
+        $details = array_filter([
+            "Reserva {$ref}",
+            $period,
+            $this->stopsSummary($reservation->id),
+        ]);
+
+        foreach (array_diff($this->perfis->teamMemberIds(), $assigned) as $memberId) {
+            $this->notificacoes->notify(
+                $memberId,
+                'reservation',
+                'Nova reserva',
+                implode(' · ', $details).'. Pagamento confirmado.',
+                $reservation->id,
+            );
+        }
     }
 
-    public function handleReservationCancelled(ReservationCancelled $event): void
+    private function reservationCancelled(DomainEvent $event): void
     {
-        $reservation = $event->reservation;
-        $ref = ReservaService::reference($reservation->id);
+        $reservationId = $event->int('reservation_id');
+        $userId = $event->int('user_id');
+        if ($reservationId === null || $userId === null || ! $this->reservas->exists($reservationId)) {
+            return;
+        }
 
         $this->notificacoes->notify(
-            (int) $reservation->user_id,
+            $userId,
             'reservation',
-            "Reserva {$ref} cancelada",
+            'Reserva '.ReservaService::reference($reservationId).' cancelada',
             'A reserva foi cancelada. Se já tinhas pago, o reembolso está em processamento.',
-            $reservation->id,
+            $reservationId,
         );
     }
 
-    public function handleReservationExpired(ReservationExpired $event): void
+    private function reservationExpired(DomainEvent $event): void
     {
-        $reservation = $event->reservation;
-        $ref = ReservaService::reference($reservation->id);
+        $reservationId = $event->int('reservation_id');
+        $userId = $event->int('user_id');
+        if ($reservationId === null || $userId === null || ! $this->reservas->exists($reservationId)) {
+            return;
+        }
 
         $this->notificacoes->notify(
-            (int) $reservation->user_id,
+            $userId,
             'reservation',
-            "Reserva {$ref} expirada",
+            'Reserva '.ReservaService::reference($reservationId).' expirada',
             'O pagamento não foi concluído a tempo e a reserva foi cancelada. Podes voltar a reservar no catálogo.',
-            $reservation->id,
+            $reservationId,
         );
     }
 
-    public function handlePaymentFailed(PaymentFailed $event): void
+    private function paymentFailed(DomainEvent $event): void
     {
-        $reservation = $this->reservas->find($event->reservationId);
+        $reservation = $this->reservation($event);
         if ($reservation === null) {
             return;
         }
@@ -115,15 +164,15 @@ class AlertarUtilizador implements ShouldQueue
         );
     }
 
-    public function handleDepositHoldLost(DepositHoldLost $event): void
+    private function depositFailed(DomainEvent $event): void
     {
-        $reservation = $this->reservas->find($event->reservationId);
+        $reservation = $this->reservation($event);
         if ($reservation === null) {
             return;
         }
 
         $ref = ReservaService::reference($reservation->id);
-        $amount = number_format($event->amount, 2, ',', '.');
+        $amount = number_format((float) ($event->data['amount'] ?? 0), 2, ',', '.');
 
         $this->notificacoes->notify(
             (int) $reservation->user_id,
@@ -135,15 +184,15 @@ class AlertarUtilizador implements ShouldQueue
     }
 
     /** Entrega feita no local ou equipamento recolhido: avisa o cliente. */
-    public function handleDeliveryCompleted(DeliveryCompleted $event): void
+    private function deliveryCompleted(DomainEvent $event): void
     {
-        $reservation = $this->reservas->find((int) $event->delivery->reservations_id);
+        $reservation = $this->reservation($event);
         if ($reservation === null) {
             return;
         }
 
         $ref = ReservaService::reference($reservation->id);
-        $isCollection = $event->delivery->type === Delivery::TYPE_COLLECTION;
+        $isCollection = $event->string('type') === Delivery::TYPE_COLLECTION;
 
         $this->notificacoes->notify(
             (int) $reservation->user_id,
@@ -154,6 +203,131 @@ class AlertarUtilizador implements ShouldQueue
                 : "O equipamento da reserva {$ref} foi entregue no local. Bom evento!",
             $reservation->id,
         );
+    }
+
+    /** Véspera do início: SMS e notificação ao cliente. */
+    private function reservationStarting(DomainEvent $event): void
+    {
+        $reservation = $this->activeReservation($event);
+        if ($reservation === null) {
+            return;
+        }
+
+        $ref = ReservaService::reference($reservation->id);
+        $day = $this->day($event->string('start_date'));
+        $how = $this->startHow($reservation->id);
+        $message = "A tua reserva {$ref} começa amanhã".($day !== '' ? ", {$day}" : '').'. '.$how;
+
+        $this->notificacoes->notify(
+            (int) $reservation->user_id,
+            'reminder',
+            'A tua reserva começa amanhã',
+            $message,
+            $reservation->id,
+            sms: config('app.name').": {$message}",
+            email: false,
+        );
+    }
+
+    /** Último dia: SMS e notificação ao cliente; email e notificação a toda a equipa. */
+    private function reservationEnding(DomainEvent $event): void
+    {
+        $reservation = $this->activeReservation($event);
+        if ($reservation === null) {
+            return;
+        }
+
+        $ref = ReservaService::reference($reservation->id);
+        $day = $this->day($event->string('end_date'));
+        $return = $this->returnHow($reservation->id);
+
+        $clientMessage = "A tua reserva {$ref} termina hoje".($day !== '' ? " ({$day})" : '').'. '.$return['client'];
+
+        $this->notificacoes->notify(
+            (int) $reservation->user_id,
+            'reminder',
+            'A tua reserva termina hoje',
+            $clientMessage,
+            $reservation->id,
+            sms: config('app.name').": {$clientMessage}",
+            email: false,
+        );
+
+        foreach ($this->perfis->teamMemberIds() as $memberId) {
+            $this->notificacoes->notify(
+                $memberId,
+                'reminder',
+                'Devolução a vencer',
+                "A reserva {$ref} termina hoje".($day !== '' ? " ({$day})" : '').'. '.$return['team'],
+                $reservation->id,
+            );
+        }
+    }
+
+    private function reservation(DomainEvent $event): ?Reservation
+    {
+        $id = $event->int('reservation_id');
+
+        return $id === null ? null : $this->reservas->find($id);
+    }
+
+    /** Reserva que ainda decorre (os lembretes não saem para reservas entretanto canceladas). */
+    private function activeReservation(DomainEvent $event): ?Reservation
+    {
+        $reservation = $this->reservation($event);
+
+        return $reservation !== null && in_array($reservation->status, ['confirmed', 'in_progress'], true)
+            ? $reservation
+            : null;
+    }
+
+    private function startHow(int $reservationId): string
+    {
+        $delivery = collect($this->logistica->pendingStopTimes($reservationId))
+            ->firstWhere('type', Delivery::TYPE_DELIVERY);
+
+        if ($delivery === null) {
+            return 'O equipamento é levantado no armazém.';
+        }
+
+        $time = $this->time($delivery['scheduled_at']);
+
+        return 'Entregamos o equipamento no local'.($time !== null ? " por volta das {$time}" : '').'.';
+    }
+
+    /** @return array{client: string, team: string} */
+    private function returnHow(int $reservationId): array
+    {
+        $collection = collect($this->logistica->pendingStopTimes($reservationId))
+            ->firstWhere('type', Delivery::TYPE_COLLECTION);
+
+        if ($collection === null) {
+            return [
+                'client' => 'Devolve o equipamento no armazém.',
+                'team' => 'Devolução no armazém.',
+            ];
+        }
+
+        $at = $this->dateTime($collection['scheduled_at']);
+
+        return [
+            'client' => 'Vamos recolher o equipamento no local'.($at !== null ? " ({$at})" : '').'.',
+            'team' => 'Recolha no local'.($at !== null ? " · {$at}" : '').'.',
+        ];
+    }
+
+    /** "Entrega 12 dez, 16:00 · Recolha 15 dez, 10:00" ou "Levantamento no armazém". */
+    private function stopsSummary(int $reservationId): string
+    {
+        $stops = $this->logistica->pendingStopTimes($reservationId);
+
+        if ($stops === []) {
+            return 'Levantamento no armazém';
+        }
+
+        return collect($stops)->map(fn (array $stop) => trim(
+            ($stop['type'] === Delivery::TYPE_COLLECTION ? 'Recolha ' : 'Entrega ').($this->dateTime($stop['scheduled_at']) ?? '')
+        ))->implode(' · ');
     }
 
     /** "12 a 15 dez", "30 dez a 2 jan" ou "12 dez" (datas dos itens da reserva). */
@@ -178,8 +352,18 @@ class AlertarUtilizador implements ShouldQueue
             : $start->translatedFormat('j M').' a '.$end->translatedFormat('j M');
     }
 
+    private function day(?string $date): string
+    {
+        return $date === null ? '' : Carbon::parse($date)->locale('pt_PT')->translatedFormat('j M');
+    }
+
     private function dateTime(?Carbon $at): ?string
     {
         return $at?->copy()->setTimezone((string) config('app.display_timezone'))->locale('pt_PT')->translatedFormat('j M, H:i');
+    }
+
+    private function time(?Carbon $at): ?string
+    {
+        return $at?->copy()->setTimezone((string) config('app.display_timezone'))->format('H:i');
     }
 }
