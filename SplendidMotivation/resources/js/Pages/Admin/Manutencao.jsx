@@ -119,7 +119,7 @@ export default function Manutencao({ stats, filters, types, statuses, items, equ
                         )}
                         {items.map((m) => (
                             <tr key={m.id} className="border-b border-border last:border-b-0">
-                                <td className="px-6 py-4">
+                                <td className="min-w-[260px] px-6 py-4">
                                     <div className="flex items-center gap-4">
                                         {m.image_url ? (
                                             <img src={m.image_url} alt="" className="size-10 shrink-0 rounded object-cover" />
