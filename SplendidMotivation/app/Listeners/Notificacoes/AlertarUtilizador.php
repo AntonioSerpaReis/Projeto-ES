@@ -23,7 +23,9 @@ use Illuminate\Support\Carbon;
  *   "Nova reserva" (quem já tem a entrega/recolha atribuída recebe esse aviso em vez deste);
  * - véspera do início: cliente → SMS; último dia: cliente → SMS, Staff e Admin → email "Devolução a vencer";
  * - véspera das entregas (18h): cada colaborador → email com as entregas e recolhas de amanhã;
- * - cancelada, expirada, pagamento falhado, caução não cativada, entrega/recolha feita: cliente.
+ * - cancelada, expirada, pagamento falhado, caução não cativada, entrega/recolha feita: cliente;
+ * - levantamento no armazém e devolução registados: cliente; acerto da caução: cliente (e o Admin, se
+ *   ficar valor em dívida).
  *
  * Recebe cada evento uma só vez (ProcessarEvento + processed_events). Os dados de outros domínios vêm
  * dos Services deles (ReservaService, ComprovativoService, StaffActivityQueryService, ProfileService).
@@ -47,10 +49,13 @@ class AlertarUtilizador implements EventHandler
             'payment.failed' => $this->paymentFailed($event),
             'payment.deposit_failed' => $this->depositFailed($event),
             'delivery.completed' => $this->deliveryCompleted($event),
+            'reservation.picked_up' => $this->reservationPickedUp($event),
+            'reservation.completed' => $this->reservationCompleted($event),
+            'payment.deposit_settled' => $this->depositSettled($event),
             'schedule.reservation_starting' => $this->reservationStarting($event),
             'schedule.reservation_ending' => $this->reservationEnding($event),
             'schedule.deliveries_tomorrow' => $this->deliveriesTomorrow($event),
-            default => null, // reservation.created, payment.confirmed, delivery.problem, user.*, notification.created: sem aviso
+            default => null, // reservation.created, payment.confirmed, delivery.problem, equipment.damaged, user.*, notification.created: sem aviso
         };
     }
 
@@ -205,6 +210,91 @@ class AlertarUtilizador implements EventHandler
                 : "O equipamento da reserva {$ref} foi entregue no local. Bom evento!",
             $reservation->id,
         );
+    }
+
+    /** Levantamento no armazém registado: avisa o cliente até quando devolve. */
+    private function reservationPickedUp(DomainEvent $event): void
+    {
+        $reservation = $this->reservation($event);
+        if ($reservation === null) {
+            return;
+        }
+
+        $end = $reservation->items->map(fn ($i) => $i->end_date)->filter()->max();
+
+        $this->notificacoes->notify(
+            (int) $reservation->user_id,
+            'pickup',
+            'Equipamento levantado',
+            'Levantaste o equipamento da reserva '.ReservaService::reference($reservation->id).'.'
+                .($end !== null ? ' Devolve-o no armazém até '.$this->day(Carbon::parse($end)->toDateString()).'.' : ''),
+            $reservation->id,
+        );
+    }
+
+    /** Devolução registada no armazém: a reserva terminou e a caução está a ser acertada. */
+    private function reservationCompleted(DomainEvent $event): void
+    {
+        $reservationId = $event->int('reservation_id');
+        $userId = $event->int('user_id');
+        if ($reservationId === null || $userId === null || ! $this->reservas->exists($reservationId)) {
+            return;
+        }
+
+        $this->notificacoes->notify(
+            $userId,
+            'reservation',
+            'Reserva '.ReservaService::reference($reservationId).' concluída',
+            'Recebemos e verificámos o equipamento. Obrigado! O acerto da caução está em processamento.',
+            $reservationId,
+        );
+    }
+
+    /** Acerto da caução: o cliente sabe quanto foi devolvido e cobrado; o Admin sabe do que ficou em dívida. */
+    private function depositSettled(DomainEvent $event): void
+    {
+        $reservationId = $event->int('reservation_id');
+        $userId = $event->int('user_id');
+        if ($reservationId === null || $userId === null || ! $this->reservas->exists($reservationId)) {
+            return;
+        }
+
+        $ref = ReservaService::reference($reservationId);
+        $charged = (float) ($event->data['charged'] ?? 0);
+        $returned = (float) ($event->data['returned'] ?? 0);
+        $outstanding = (float) ($event->data['outstanding'] ?? 0);
+        $card = ($event->data['payment_method'] ?? null) === 'credit_card';
+
+        $parts = array_filter([
+            $returned > 0 ? ($card ? 'Libertámos ' : 'Vamos reembolsar ').self::euro($returned).' da caução.' : null,
+            $charged > 0 ? 'Cobrámos '.self::euro($charged).' (atraso e/ou danos).' : null,
+            $outstanding > 0 ? 'Ficam por pagar '.self::euro($outstanding).': vamos contactar-te.' : null,
+        ]);
+
+        $this->notificacoes->notify(
+            $userId,
+            'deposit',
+            "Caução da reserva {$ref}",
+            $parts === [] ? 'A reserva terminou sem valores a acertar.' : implode(' ', $parts),
+            $reservationId,
+        );
+
+        if ($outstanding > 0) {
+            foreach ($this->perfis->teamMemberIds(['admin']) as $memberId) {
+                $this->notificacoes->notify(
+                    $memberId,
+                    'deposit',
+                    'Valor em dívida',
+                    "Reserva {$ref}: não foi possível cobrar ".self::euro($outstanding).' (sem cartão guardado ou cobrança recusada). Contactar o cliente.',
+                    $reservationId,
+                );
+            }
+        }
+    }
+
+    private static function euro(float $value): string
+    {
+        return number_format($value, 2, ',', ' ').' €';
     }
 
     /** Véspera do início: SMS e notificação ao cliente. */

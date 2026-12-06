@@ -3,10 +3,15 @@
 namespace App\Http\Controllers\Web\Logistica;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Logistica\MovimentosRequest;
 use App\Http\Requests\Logistica\PainelEntregasRequest;
 use App\Models\Delivery;
+use App\Models\Reservation;
+use App\Services\Logistica\DevolucaoService;
 use App\Services\Logistica\EntregasStaffService;
-use App\Support\DemoData\LogisticaDemo;
+use App\Services\Logistica\LevantamentoService;
+use App\Services\Logistica\MovimentosService;
+use App\Services\Reservas\ReservaService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
@@ -15,30 +20,216 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * Área do Staff (/ops): levantamentos, devoluções e entregas (ecrãs 25, 26, 27, 29, 30).
- * Entregas com dados reais e o caminho mais curto do OpenRouteService; levantamentos e devoluções
- * ainda com dados de exemplo (resto da Fase 7).
+ * Tudo com dados reais: movimentos do armazém (levantamentos e devoluções) e entregas com o caminho
+ * mais curto do OpenRouteService. As páginas gravam pela API (/api/v1/reservas/{id}/levantamento|devolucao).
  */
 class OperacoesController extends Controller
 {
-    public function __construct(private readonly EntregasStaffService $entregasStaff) {}
+    public function __construct(
+        private readonly EntregasStaffService $entregasStaff,
+        private readonly MovimentosService $movimentos,
+        private readonly LevantamentoService $levantamentos,
+        private readonly DevolucaoService $devolucoes,
+    ) {}
 
-    public function levantamentos(): Response
+    /** Ecrã 25: levantamentos do dia (GET /movimentos); as devoluções estão na aba Devoluções. */
+    public function levantamentos(MovimentosRequest $request): Response
     {
-        return Inertia::render('Staff/Levantamentos', LogisticaDemo::today());
+        $day = $request->day();
+        $m = $this->movimentos->day($day);
+        $metrics = $m['metrics'];
+        $today = MovimentosService::today();
+
+        $label = fn (Carbon $d) => self::shortDate($d->toDateString()).' '.$d->year;
+        $options = [
+            $today->toDateString() => __('Hoje · :date', ['date' => $label($today)]),
+            $today->copy()->addDay()->toDateString() => __('Amanhã · :date', ['date' => $label($today->copy()->addDay())]),
+        ];
+        $options[$m['date']] ??= $label($day);
+        ksort($options);
+
+        return Inertia::render('Staff/Levantamentos', [
+            'date' => $m['date'],
+            'days' => array_map(fn ($value, $label) => ['value' => $value, 'label' => $label], array_keys($options), $options),
+            'stats' => [
+                ['label' => __('Levantamentos hoje'), 'value' => (string) $metrics['pickups_today'], 'hint' => trans_choice(':count já concluído|:count já concluídos', $metrics['pickups_completed'])],
+                // Só as que terminam no dia (como na aba Devoluções); as em atraso contam no cartão seguinte.
+                ['label' => __('Devoluções hoje'), 'value' => (string) collect($m['devolucoes_hoje'])->where('collected', false)->where('end_date', $m['date'])->count(), 'hint' => __(':count em atraso', ['count' => $metrics['overdue']])],
+                ['label' => __('Em atraso'), 'value' => (string) $metrics['overdue'], 'hint' => __('taxa de atraso aplicável')],
+                ['label' => __('Avarias registadas'), 'value' => (string) $metrics['damages_reported_month'], 'hint' => __('este mês')],
+            ],
+            'pickups' => array_map(fn (array $p) => [
+                'id' => $p['reservation_id'],
+                'number' => $p['reference'],
+                'customer' => $p['client_name'],
+                'equipment' => $p['equipment_summary'],
+                'time' => $p['pickup_datetime'] ? Carbon::parse($p['pickup_datetime'])->setTimezone(config('app.display_timezone'))->format('H:i') : '—',
+                'status' => $p['status'] === 'picked_up' ? 'picked_up' : 'to_pick_up',
+            ], $m['levantamentos_hoje']),
+        ]);
     }
 
+    /** Aba Devoluções: por conferir, em atraso, hoje e próximos 7 dias (componentes do ecrã 25). */
+    public function devolucoes(): Response
+    {
+        $p = $this->movimentos->pendingReturns();
+        $m = $p['metrics'];
+        $tz = config('app.display_timezone');
+
+        $row = fn (array $r) => [
+            'id' => $r['rental_id'],
+            'number' => $r['reference'],
+            'customer' => $r['client_name'],
+            'equipment' => $r['equipment_summary'],
+            'time' => match (true) {
+                $r['collected'] => __('Recolhida'),
+                $r['status'] === 'overdue' => self::shortDate($r['end_date']).' · '.trans_choice(':count dia|:count dias', $r['days_late']),
+                $r['collection_scheduled_at'] !== null => self::shortDate($r['end_date']).' · '.__('recolha :time', ['time' => Carbon::parse($r['collection_scheduled_at'])->setTimezone($tz)->format('H:i')]),
+                $r['end_date'] === $p['date'] => __('Hoje'),
+                default => self::shortDate($r['end_date']),
+            },
+            'status' => match (true) {
+                $r['collected'] => 'collected',
+                $r['status'] === 'overdue' => 'late',
+                $r['end_date'] === $p['date'] => 'to_return',
+                default => 'scheduled',
+            },
+        ];
+
+        return Inertia::render('Staff/Devolucoes', [
+            'stats' => [
+                ['label' => __('Por conferir'), 'value' => (string) $m['collected'], 'hint' => __('recolhidas pela carrinha')],
+                ['label' => __('Em atraso'), 'value' => (string) $m['overdue'], 'hint' => __('taxa de atraso aplicável')],
+                ['label' => __('Devoluções hoje'), 'value' => (string) $m['due_today'], 'hint' => __('no armazém ou por recolha')],
+                ['label' => __('Avarias registadas'), 'value' => (string) $m['damages_reported_month'], 'hint' => __('este mês')],
+            ],
+            'sections' => [
+                ['id' => 'por-conferir', 'title' => __('Por conferir'), 'rows' => array_map($row, $p['collected'])],
+                ['id' => 'em-atraso', 'title' => __('Em atraso'), 'rows' => array_map($row, $p['overdue'])],
+                ['id' => 'hoje', 'title' => __('Devoluções de hoje'), 'rows' => array_map($row, $p['today'])],
+                ['id' => 'proximas', 'title' => __('Próximos 7 dias'), 'rows' => array_map($row, $p['upcoming'])],
+            ],
+        ]);
+    }
+
+    /** Ecrã 26: registar o levantamento no armazém. */
     public function levantamento(int $reservation): Response
     {
-        abort_unless($this->knownId('pickups', $reservation), 404);
+        try {
+            $d = $this->levantamentos->details($reservation);
+        } catch (ModelNotFoundException) {
+            abort(404);
+        }
 
-        return Inertia::render('Staff/RegistarLevantamento', ['pickup' => LogisticaDemo::pickup($reservation)]);
+        /** @var Reservation $r */
+        $r = $d['reservation'];
+        $rental = $d['rental'];
+        $tz = config('app.display_timezone');
+
+        return Inertia::render('Staff/RegistarLevantamento', ['pickup' => [
+            'id' => $r->id,
+            'number' => ReservaService::reference($r->id),
+            'customer' => (string) ($r->user?->name ?? __('Cliente')),
+            'phone' => self::phone($r->user?->phone),
+            'start_date' => $r->items->map(fn ($i) => $i->start_date?->toDateString())->filter()->min(),
+            'end_date' => $r->items->map(fn ($i) => $i->end_date?->toDateString())->filter()->max(),
+            'time' => $r->pickup_datetime
+                ? $r->pickup_datetime->copy()->setTimezone($tz)->format($d['pickup_day']?->isSameDay(MovimentosService::today()) ? 'H:i' : 'd/m/Y, H:i')
+                : ($d['pickup_day']?->format('d/m/Y') ?? '—'),
+            'status' => $rental !== null ? __('Levantado') : ($r->status === 'confirmed' ? __('Por levantar') : self::statusLabel($r->status)),
+            'payment' => self::paymentLabel($d['payment_method']),
+            'deposit' => in_array($d['deposit']['state'], ['held', 'charged', 'scheduled'], true) ? $d['deposit']['amount'] : 0,
+            'items' => $r->items->map(fn ($i) => [
+                'equipment_id' => (int) $i->equipment_id,
+                'name' => (string) ($i->getAttribute('equipment_name') ?? __('Equipamento')),
+                'detail' => trans_choice(':count unidade|:count unidades', (int) $i->quantity),
+            ])->values()->all(),
+            'blocker' => $d['blocker'],
+            'picked_up' => $rental === null ? null : [
+                'at' => $rental->picked_up_at?->copy()->setTimezone($tz)->format('d/m/Y, H:i'),
+                'document' => ($rental->id_document_type === 'passport' ? __('Passaporte') : __('Cartão de cidadão')).($rental->id_document_number ? ' · '.$rental->id_document_number : ''),
+                'notes' => $rental->pickup_notes,
+            ],
+        ]]);
     }
 
+    /** Ecrã 27: registar a devolução (a partir do aluguer). */
     public function devolucao(int $rental): Response
     {
-        abort_unless($this->knownId('returns', $rental), 404);
+        try {
+            $d = $this->devolucoes->details($rental);
+        } catch (ModelNotFoundException) {
+            abort(404);
+        }
 
-        return Inertia::render('Staff/RegistarDevolucao', ['devolution' => LogisticaDemo::devolution($rental)]);
+        /** @var Reservation $r */
+        $r = $d['reservation'];
+        $collection = $d['collection'];
+        $tz = config('app.display_timezone');
+
+        return Inertia::render('Staff/RegistarDevolucao', ['devolution' => [
+            'id' => $d['rental']->id,
+            'reservation_id' => $r->id,
+            'number' => ReservaService::reference($r->id),
+            'customer' => (string) ($r->user?->name ?? __('Cliente')),
+            'due' => $d['due_day']?->toDateString(),
+            'due_time' => $collection?->scheduled_at ? $collection->scheduled_at->copy()->setTimezone($tz)->format('H:i') : null,
+            'collected_at' => $collection?->is_delivered && $collection->completed_at
+                ? $collection->completed_at->copy()->setTimezone($tz)->format('d/m/Y, H:i')
+                : null,
+            'late_days' => $d['late_days'],
+            'late_fee_per_day' => $d['late_fee_per_day'],
+            'deposit' => $d['deposit'],
+            'charge_method' => match ($d['payment_method']) {
+                'credit_card' => __('cartão do cliente'),
+                'mbway' => __('MB WAY (descontada da caução)'),
+                'reference' => __('Multibanco (descontada da caução)'),
+                default => __('sem pagamento registado'),
+            },
+            'card' => $d['payment_method'] === 'credit_card',
+            'items' => $r->items->map(fn ($i) => [
+                'key' => (string) $i->id,
+                'equipment_id' => (int) $i->equipment_id,
+                'name' => (string) ($i->getAttribute('equipment_name') ?? __('Equipamento')),
+                'detail' => trans_choice(':count unidade|:count unidades', (int) $i->quantity),
+                'quantity' => (int) $i->quantity,
+            ])->values()->all(),
+            'damage_types' => [__('Microfone sem sinal'), __('Dano físico'), __('Peça em falta'), __('Não liga'), __('Outro')],
+            'severities' => [
+                ['value' => 'low', 'label' => __('Baixa')],
+                ['value' => 'medium', 'label' => __('Média')],
+                ['value' => 'high', 'label' => __('Alta')],
+            ],
+        ]]);
+    }
+
+    /** "+351913222111" → "+351 913 222 111" (outros indicativos ficam como estão). */
+    private static function phone(?string $phone): string
+    {
+        $phone = (string) $phone;
+
+        return preg_match('/^\+351(\d{3})(\d{3})(\d{3})$/', $phone, $m) ? "+351 {$m[1]} {$m[2]} {$m[3]}" : $phone;
+    }
+
+    private static function paymentLabel(?string $method): string
+    {
+        return match ($method) {
+            'credit_card' => __('Pago por cartão'),
+            'mbway' => __('Pago por MB WAY'),
+            'reference' => __('Pago por Multibanco'),
+            default => __('Sem pagamento registado'),
+        };
+    }
+
+    private static function statusLabel(?string $status): string
+    {
+        return match ($status) {
+            'pending' => __('Por pagar'),
+            'cancelled' => __('Cancelada'),
+            'completed' => __('Concluída'),
+            'in_progress' => __('Em curso'),
+            default => __('Confirmada'),
+        };
     }
 
     /** Aba Entregas (ecrã 29): só as entregas do dia, com a sua rota. */
@@ -186,11 +377,6 @@ class OperacoesController extends Controller
             ],
             'directions_url' => sprintf('https://www.google.com/maps/dir/?api=1&destination=%s,%s&travelmode=driving', $d['latitude'], $d['longitude']),
         ]]);
-    }
-
-    private function knownId(string $list, int $id): bool
-    {
-        return in_array($id, array_column(LogisticaDemo::today()[$list], 'id'), true);
     }
 
     /**

@@ -4,13 +4,17 @@ namespace App\Listeners\Eventos;
 
 use App\Events\Logistica\DeliveryCompleted;
 use App\Events\Logistica\DeliveryProblemReported;
+use App\Events\Logistica\EquipmentDamaged;
 use App\Events\Pagamentos\DepositHoldLost;
+use App\Events\Pagamentos\DepositSettled;
 use App\Events\Pagamentos\PaymentConfirmed;
 use App\Events\Pagamentos\PaymentFailed;
 use App\Events\Reservas\ReservationCancelled;
+use App\Events\Reservas\ReservationCompleted;
 use App\Events\Reservas\ReservationConfirmed;
 use App\Events\Reservas\ReservationCreated;
 use App\Events\Reservas\ReservationExpired;
+use App\Events\Reservas\ReservationPickedUp;
 use App\Events\Utilizadores\UserRegistered;
 use App\Jobs\Eventos\PublicarEvento;
 use App\Support\Eventos\DomainEvent;
@@ -44,6 +48,47 @@ class PublicarEventosDeDominio
     public function handleReservationExpired(ReservationExpired $event): void
     {
         $this->publish('reservation.expired', $this->reservation($event->reservation->id, $event->reservation->user_id));
+    }
+
+    public function handleReservationPickedUp(ReservationPickedUp $event): void
+    {
+        $this->publish('reservation.picked_up', $this->reservation($event->reservation->id, $event->reservation->user_id));
+    }
+
+    public function handleReservationCompleted(ReservationCompleted $event): void
+    {
+        $this->publish('reservation.completed', $this->reservation($event->reservation->id, $event->reservation->user_id) + [
+            'devolution_id' => $event->settlement['devolution_id'],
+            'late_fee' => $event->settlement['late_fee'],
+            'damage_fee' => $event->settlement['damage_fee'],
+            'deposit_retained_amount' => $event->settlement['deposit_retained_amount'],
+            'amount_due' => $event->settlement['amount_due'],
+        ]);
+    }
+
+    public function handleEquipmentDamaged(EquipmentDamaged $event): void
+    {
+        $this->publish('equipment.damaged', [
+            'reservation_id' => $event->reservationId,
+            'devolution_item_id' => $event->devolutionItemId,
+            'equipment_id' => $event->equipmentId,
+            'quantity' => $event->quantity,
+            'severity' => $event->severity,
+            'maintenance_id' => $event->maintenanceId,
+        ]);
+    }
+
+    public function handleDepositSettled(DepositSettled $event): void
+    {
+        $this->publish('payment.deposit_settled', [
+            'reservation_id' => $event->reservationId,
+            'user_id' => $event->userId,
+            'payment_method' => $event->paymentMethod,
+            'deposit' => $event->deposit,
+            'charged' => $event->charged,
+            'returned' => $event->returned,
+            'outstanding' => $event->outstanding,
+        ]);
     }
 
     public function handlePaymentConfirmed(PaymentConfirmed $event): void

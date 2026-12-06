@@ -5,10 +5,15 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
 
-class DevolutionItem extends Model
+class DevolutionItem extends Model implements HasMedia
 {
-    use HasFactory;
+    use HasFactory, InteractsWithMedia;
+
+    /** Fotografias da avaria (disco da medialibrary: MinIO/S3). A primeira é o `damage_photo_url`. */
+    public const PHOTOS_COLLECTION = 'damage_photos';
 
     protected $fillable = [
         'equipment_id',
@@ -26,6 +31,12 @@ class DevolutionItem extends Model
         return [
             'quantity' => 'integer',
         ];
+    }
+
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection(self::PHOTOS_COLLECTION)
+            ->acceptsMimeTypes(['image/jpeg', 'image/png', 'image/webp']);
     }
 
     public function equipment(): BelongsTo

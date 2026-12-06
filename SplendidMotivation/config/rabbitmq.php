@@ -2,6 +2,7 @@
 
 use App\Listeners\Logistica\RetirarParagensDaReservaTerminada;
 use App\Listeners\Notificacoes\AlertarUtilizador;
+use App\Listeners\Pagamentos\AcertarCaucaoNaDevolucao;
 use App\Listeners\Pagamentos\AnularFaturaDaReservaCancelada;
 use App\Listeners\Pagamentos\FalharPagamentosDaReservaExpirada;
 use App\Listeners\Reservas\ConfirmReservationOnPayment;
@@ -67,6 +68,11 @@ return [
         'pagamentos.falhar-pendentes' => [
             'bindings' => ['reservation.expired'],
             'handler' => FalharPagamentosDaReservaExpirada::class,
+        ],
+        // Pagamentos API: acerto final da caução depois da devolução (libertar, capturar ou cobrar o excedente).
+        'pagamentos.acerto' => [
+            'bindings' => ['reservation.completed'],
+            'handler' => AcertarCaucaoNaDevolucao::class,
         ],
         // Web EAPI: envia ao browser, pelo WebSocket (Reverb), as notificações novas e o estado das reservas.
         'web.tempo-real' => [

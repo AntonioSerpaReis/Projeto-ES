@@ -3,7 +3,9 @@
 namespace App\Services\Reservas;
 
 use App\Events\Reservas\ReservationCancelled;
+use App\Events\Reservas\ReservationCompleted;
 use App\Events\Reservas\ReservationExpired;
+use App\Events\Reservas\ReservationPickedUp;
 use App\Exceptions\Reservas\ReservationNotCancellableException;
 use App\Models\Reservation;
 use App\Models\User;
@@ -97,9 +99,112 @@ class ReservaService
      * O equipamento ficou com o cliente (levantamento no armazém ou entrega no local): `confirmed` → `in_progress`.
      * Idempotente: noutros estados não muda nada.
      */
-    public function markInProgress(int $id): void
+    public function markInProgress(int $id): bool
     {
-        Reservation::query()->whereKey($id)->where('status', 'confirmed')->update(['status' => 'in_progress']);
+        return Reservation::query()->whereKey($id)->where('status', 'confirmed')->update(['status' => 'in_progress']) > 0;
+    }
+
+    /**
+     * Levantamento no armazém registado pelo Staff: `confirmed` → `in_progress` e publica `reservation.picked_up`.
+     *
+     * @return bool false se a reserva já não estava `confirmed` (levantada entretanto, cancelada, ...)
+     */
+    public function markPickedUp(int $id): bool
+    {
+        if (! $this->markInProgress($id)) {
+            return false;
+        }
+
+        ReservationPickedUp::dispatch(Reservation::query()->findOrFail($id));
+
+        return true;
+    }
+
+    /**
+     * Devolução registada pelo Staff: `in_progress` → `completed`. Publica `reservation.completed` com o
+     * acerto decidido na devolução (a Pagamentos API trata da caução ao consumir o evento).
+     *
+     * @param  array{devolution_id: int, late_fee: float, damage_fee: float, deposit_retained_amount: float, amount_due: float}  $settlement
+     * @return bool false se a reserva não estava `in_progress`
+     */
+    public function markCompleted(int $id, array $settlement): bool
+    {
+        $updated = Reservation::query()->whereKey($id)->where('status', 'in_progress')->update(['status' => 'completed']) > 0;
+
+        if ($updated) {
+            ReservationCompleted::dispatch(Reservation::query()->findOrFail($id), $settlement);
+        }
+
+        return $updated;
+    }
+
+    /**
+     * Reservas com levantamento no armazém marcado para o dia (pela hora de levantamento ou, sem ela, pelo
+     * primeiro dia do aluguer), pagas ou já levantadas. Com os itens (e o nome dos equipamentos) e o cliente.
+     *
+     * @return Collection<int, Reservation>
+     */
+    public function pickupsOn(Carbon $day): Collection
+    {
+        $from = $day->copy()->startOfDay();
+        $to = $day->copy()->endOfDay();
+
+        $reservations = Reservation::query()
+            ->with(['items', 'user:id,name,phone'])
+            ->where('delivery_method', 'pickup')
+            ->whereIn('status', ['confirmed', 'in_progress', 'completed'])
+            ->where(function (Builder $q) use ($from, $to) {
+                $q->whereBetween('pickup_datetime', [$from->copy()->utc(), $to->copy()->utc()])
+                    ->orWhere(fn (Builder $q) => $q->whereNull('pickup_datetime')
+                        ->whereHas('items', fn (Builder $i) => $i->whereDate('start_date', $from->toDateString())));
+            })
+            ->get()
+            ->sortBy(fn (Reservation $r) => $r->pickup_datetime?->getTimestamp() ?? 0)
+            ->values();
+
+        return $this->withEquipmentNames($reservations);
+    }
+
+    /**
+     * Reservas com o equipamento com o cliente (`in_progress`), com os itens e o cliente.
+     *
+     * @return Collection<int, Reservation>
+     */
+    public function inProgress(): Collection
+    {
+        return $this->withEquipmentNames(Reservation::query()
+            ->with(['items', 'user:id,name,phone'])
+            ->where('status', 'in_progress')
+            ->orderBy('id')
+            ->get());
+    }
+
+    /** Reserva com os itens (e o nome dos equipamentos) e o cliente, ou null. */
+    public function findWithClient(int $id): ?Reservation
+    {
+        $reservation = Reservation::query()->with(['items', 'user:id,name,phone'])->find($id);
+
+        return $reservation === null ? null : $this->withEquipmentNames(collect([$reservation]))->first();
+    }
+
+    /** Dia previsto do levantamento (fuso de apresentação): a hora marcada ou o primeiro dia do aluguer. */
+    public static function pickupDay(Reservation $reservation): ?Carbon
+    {
+        if ($reservation->pickup_datetime !== null) {
+            return $reservation->pickup_datetime->copy()->setTimezone(config('app.display_timezone'))->startOfDay();
+        }
+
+        $first = $reservation->items->map(fn ($i) => $i->start_date?->toDateString())->filter()->min();
+
+        return $first === null ? null : Carbon::parse($first, config('app.display_timezone'))->startOfDay();
+    }
+
+    /** Último dia do aluguer (o intervalo é inclusivo). */
+    public static function endDay(Reservation $reservation): ?Carbon
+    {
+        $last = $reservation->items->map(fn ($i) => $i->end_date?->toDateString())->filter()->max();
+
+        return $last === null ? null : Carbon::parse($last, config('app.display_timezone'))->startOfDay();
     }
 
     /**

@@ -60,14 +60,15 @@ class ProfileService
     }
 
     /**
-     * Equipa ativa (Staff e Admin), para os avisos de novas reservas e devoluções a vencer.
+     * Equipa ativa (Staff e Admin, ou só os papéis pedidos), para os avisos de novas reservas e devoluções a vencer.
      *
+     * @param  array<int, string>  $roles
      * @return array<int, int> ids
      */
-    public function teamMemberIds(): array
+    public function teamMemberIds(array $roles = ['staff', 'admin']): array
     {
         return User::query()
-            ->whereIn('role', ['staff', 'admin'])
+            ->whereIn('role', $roles)
             ->whereNull('anonymized_at')
             ->orderBy('id')
             ->pluck('id')

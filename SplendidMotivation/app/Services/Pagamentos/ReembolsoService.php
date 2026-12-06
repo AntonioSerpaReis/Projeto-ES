@@ -50,7 +50,16 @@ class ReembolsoService
      */
     public function refundReservation(int $reservationId): ?Payment
     {
-        $amount = $this->refundableAmount($reservationId);
+        return $this->refund($reservationId, $this->refundableAmount($reservationId));
+    }
+
+    /**
+     * Pede o reembolso de `amount` (limitado ao que ainda é reembolsável) e agenda o processamento no
+     * gateway. Usado no acerto da caução paga por MB WAY/Multibanco. Null quando não há nada a devolver.
+     */
+    public function refund(int $reservationId, float $amount): ?Payment
+    {
+        $amount = round(min($amount, $this->refundableAmount($reservationId)), 2);
         if ($amount <= 0) {
             return null;
         }

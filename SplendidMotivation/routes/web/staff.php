@@ -13,6 +13,7 @@ Route::middleware(['auth', 'role:staff,admin'])->prefix('ops')->name('ops.')->gr
     Route::get('/levantamentos/{reservation}', [OperacoesController::class, 'levantamento'])
         ->whereNumber('reservation')
         ->name('levantamentos.show');
+    Route::get('/devolucoes', [OperacoesController::class, 'devolucoes'])->name('devolucoes');
     Route::get('/devolucoes/{rental}', [OperacoesController::class, 'devolucao'])
         ->whereNumber('rental')
         ->name('devolucoes.show');

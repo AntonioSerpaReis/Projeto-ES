@@ -10,6 +10,7 @@ use Tests\TestCase;
 
 /**
  * Área do Staff (/ops): staff e admin entram, o cliente recebe 403, sem sessão vai para o login.
+ * As páginas de registo de levantamento e devolução (com dados) estão em ArmazemPagesTest.
  */
 class StaffPagesTest extends TestCase
 {
@@ -19,8 +20,7 @@ class StaffPagesTest extends TestCase
     {
         return [
             'levantamentos' => ['/ops/levantamentos', 'Staff/Levantamentos', 'pickups'],
-            'registar levantamento' => ['/ops/levantamentos/424', 'Staff/RegistarLevantamento', 'pickup.items'],
-            'registar devolução' => ['/ops/devolucoes/388', 'Staff/RegistarDevolucao', 'devolution.items'],
+            'devoluções' => ['/ops/devolucoes', 'Staff/Devolucoes', 'sections'],
             'entregas' => ['/ops/entregas', 'Staff/Entregas', 'stops'],
             'recolhas' => ['/ops/recolhas', 'Staff/Recolhas', 'stops'],
             'notificações' => ['/ops/notificacoes', 'Staff/Notificacoes', 'notifications'],
