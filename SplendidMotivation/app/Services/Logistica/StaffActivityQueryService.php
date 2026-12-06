@@ -22,6 +22,23 @@ class StaffActivityQueryService
     }
 
     /**
+     * Hora prevista de cada paragem por fazer de uma reserva (entrega e/ou recolha), para os avisos
+     * à equipa. Sem moradas (RGPD: só o colaborador atribuído as vê).
+     *
+     * @return array<int, array{type: string, scheduled_at: Carbon|null}>
+     */
+    public function pendingStopTimes(int $reservationId): array
+    {
+        return Delivery::query()
+            ->where('reservations_id', $reservationId)
+            ->where('is_delivered', false)
+            ->orderBy('scheduled_at')
+            ->get(['type', 'scheduled_at'])
+            ->map(fn (Delivery $d) => ['type' => (string) $d->type, 'scheduled_at' => $d->scheduled_at])
+            ->all();
+    }
+
+    /**
      * Paragens por fazer de uma reserva que já têm colaborador atribuído (para o avisar).
      *
      * @return array<int, array{id: int, staff_id: int, type: string, scheduled_at: Carbon|null, city: string|null}>

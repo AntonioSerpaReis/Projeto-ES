@@ -22,7 +22,7 @@ class NotificationPresenter
     }
 
     /**
-     * Staff: separadores Entregas / Recolhas e botão para o painel.
+     * Staff e Admin: separadores Entregas / Recolhas e botão para o painel.
      *
      * @param  Collection<int, Notification>  $notifications
      * @return array<int, array<string, mixed>>
@@ -33,7 +33,12 @@ class NotificationPresenter
             $isCollection = $n->type === 'pickup';
 
             return self::base($n) + [
-                'category' => $isCollection ? 'recolhas' : 'entregas',
+                // Novas reservas e devoluções a vencer só aparecem em "Todas" e "Não lidas".
+                'category' => match ($n->type) {
+                    'delivery' => 'entregas',
+                    'pickup' => 'recolhas',
+                    default => null,
+                },
                 'action' => in_array($n->type, ['delivery', 'pickup'], true)
                     ? ['label' => $isCollection ? 'Ver recolhas' : 'Ver entregas', 'href' => $isCollection ? '/ops/recolhas' : '/ops/entregas']
                     : null,

@@ -21,7 +21,7 @@ class NotificacoesController extends Controller
     {
         return Inertia::render('Cliente/Notificacoes', [
             'notifications' => NotificationPresenter::forClient(
-                $this->notificacoes->listFor($request->user(), limit: NotificacaoService::PAGE_LIMIT)
+                $this->notificacoes->listFor($request->user())
             ),
         ]);
     }
@@ -30,7 +30,7 @@ class NotificacoesController extends Controller
     {
         return Inertia::render('Staff/Notificacoes', [
             'notifications' => NotificationPresenter::forStaff(
-                $this->notificacoes->listFor($request->user(), limit: NotificacaoService::PAGE_LIMIT)
+                $this->notificacoes->listFor($request->user())
             ),
         ]);
     }

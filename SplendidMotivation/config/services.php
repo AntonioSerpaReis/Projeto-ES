@@ -35,6 +35,17 @@ return [
         ],
     ],
 
+    // SMS dos lembretes das reservas. `log` (local): só escreve no log; `sns`: Amazon SNS.
+    // Sem SMS_AWS_KEY/SECRET usa as credenciais da máquina (papel IAM com sns:Publish em produção).
+    // SenderID alfanumérico (máx. 11 caracteres), aceite em Portugal.
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'log'),
+        'region' => env('SMS_AWS_REGION', env('AWS_DEFAULT_REGION', 'eu-west-1')),
+        'key' => env('SMS_AWS_KEY'),
+        'secret' => env('SMS_AWS_SECRET'),
+        'sender_id' => env('SMS_SENDER_ID', 'Splendid'),
+    ],
+
     'auth0' => [
         // Claim com os papéis, adicionado pela Action Post Login do Auth0.
         'roles_claim' => env('AUTH0_ROLES_CLAIM', 'https://splendidmotivation.pt/roles'),

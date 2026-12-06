@@ -23,6 +23,10 @@ data:
   CACHE_STORE: database
   QUEUE_CONNECTION: database
   BROADCAST_CONNECTION: log
+  # Ainda sem RabbitMQ no cluster: os eventos de domínio são entregues pela fila do Laravel.
+  EVENT_BUS: sync
+  # SMS dos lembretes: só log até ligar o Amazon SNS (SMS_DRIVER=sns + sns:Publish no papel IAM).
+  SMS_DRIVER: log
   # Sem servidor de email ainda (Amazon SES na Fase 6): os emails ficam no log.
   MAIL_MAILER: log
   MAIL_FROM_ADDRESS: noreply@splendidmotivation.pt

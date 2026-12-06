@@ -16,7 +16,6 @@ use App\Models\ReservationItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 /**
@@ -53,14 +52,12 @@ class AlertarUtilizadorTest extends TestCase
         return '#'.str_pad((string) $this->reservation->id, 4, '0', STR_PAD_LEFT);
     }
 
-    public function test_listener_is_registered_for_the_events(): void
+    public function test_consumes_the_events_bound_to_its_queue(): void
     {
-        Event::fake();
+        $consumer = config('rabbitmq.consumers')['notificacoes.alertar'];
 
-        foreach ([ReservationConfirmed::class, ReservationCancelled::class, ReservationExpired::class,
-            PaymentFailed::class, DepositHoldLost::class, DeliveryCompleted::class] as $event) {
-            Event::assertListening($event, AlertarUtilizador::class.'@handle'.class_basename($event));
-        }
+        $this->assertSame(AlertarUtilizador::class, $consumer['handler']);
+        $this->assertSame(['reservation.*', 'payment.*', 'delivery.*', 'schedule.*'], $consumer['bindings']);
     }
 
     public function test_confirmed_reservation_notifies_client_and_assigned_staff(): void
