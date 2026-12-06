@@ -40,6 +40,19 @@ services:
       app:
         condition: service_healthy
 
+  # Consumidor do RabbitMQ: lê as filas de config/rabbitmq.php (ex.: notificacoes.alertar, ligada a
+  # reservation.*, payment.*, delivery.*, schedule.*) e passa cada evento para a fila do Laravel.
+  events:
+    <<: *php
+    command: ["php", "artisan", "rabbitmq:consume"]
+    environment:
+      SKIP_SETUP: "1"
+    depends_on:
+      app:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   # Tarefas agendadas (routes/console.php): ex. libertar reservas pending expiradas.
   scheduler:
     <<: *php
