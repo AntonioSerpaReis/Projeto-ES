@@ -3,12 +3,13 @@ import { AlertIcon, CalendarIcon, CheckIcon, ClockIcon, CreditCardIcon, TruckIco
 import PageHeader from '@/Components/ui/PageHeader';
 import StaffLayout from '@/Layouts/StaffLayout';
 import { markAllNotificationsRead, markNotificationRead } from '@/lib/notifications';
+import { prependNotification, useUserChannel } from '@/lib/realtime';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
 
 /**
  * Staff · Notificações (ecrã 31, Figma 59:1910). Dados reais; marcar como lida grava na API.
- * `pickup` = recolha (separador Recolhas). O tempo real (Reverb) entra mais tarde na Fase 6.
+ * `pickup` = recolha (separador Recolhas). As novas chegam em tempo real pelo WebSocket (Reverb).
  */
 const icons = {
     delivery: TruckIcon,
@@ -30,6 +31,7 @@ const rules = [
 export default function Notificacoes({ notifications = [] }) {
     const [items, setItems] = useState(notifications);
     const [tab, setTab] = useState('all');
+    useUserChannel('notification.created', (payload) => setItems((list) => prependNotification(list, payload?.notification)));
     const unread = items.filter((n) => !n.read).length;
 
     const tabs = [

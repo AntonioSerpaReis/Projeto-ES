@@ -1,13 +1,16 @@
 import FlashMessage from '@/Components/ui/FlashMessage';
 import Footer from '@/Components/ui/Footer';
 import Navbar from '@/Components/ui/Navbar';
+import { useUnreadNotifications } from '@/lib/realtime';
 import { usePage } from '@inertiajs/react';
 
 /**
  * Páginas públicas (Início, Catálogo, Detalhe): navbar de visitante ou autenticado + rodapé.
  */
 export default function PublicLayout({ children, cartCount = null, notificationsCount = null }) {
-    const { cart_count: sharedCart = 0, notifications_unread: sharedUnread = 0 } = usePage().props;
+    const { cart_count: sharedCart = 0 } = usePage().props;
+    // Sino em tempo real (WebSocket): sobe sozinho quando chega uma notificação nova.
+    const unread = useUnreadNotifications(notificationsCount);
 
     return (
         <div className="flex min-h-screen flex-col bg-bg text-text">
@@ -17,7 +20,7 @@ export default function PublicLayout({ children, cartCount = null, notifications
             >
                 Saltar para o conteúdo
             </a>
-            <Navbar cartCount={cartCount ?? sharedCart ?? 0} notificationsCount={notificationsCount ?? sharedUnread ?? 0} />
+            <Navbar cartCount={cartCount ?? sharedCart ?? 0} notificationsCount={unread} />
             <FlashMessage />
             <main id="conteudo" className="flex-1">
                 {children}

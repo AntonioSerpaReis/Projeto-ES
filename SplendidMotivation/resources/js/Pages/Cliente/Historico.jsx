@@ -6,6 +6,7 @@ import AccountLayout from '@/Layouts/AccountLayout';
 import api, { errorMessage } from '@/lib/api';
 import { paddedDate, periodLabel } from '@/lib/dates';
 import { euroCents } from '@/lib/money';
+import { useUserChannel } from '@/lib/realtime';
 import { Head, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 
@@ -43,6 +44,9 @@ export default function Historico({ reservations = [], stats }) {
     const [cancelling, setCancelling] = useState(null);
     const [cancelProcessing, setCancelProcessing] = useState(false);
     const [cancelError, setCancelError] = useState(null);
+
+    // Reserva confirmada, cancelada ou expirada noutro lado (WebSocket): volta a pedir a lista.
+    useUserChannel('reservation.updated', () => router.reload({ only: ['reservations', 'stats'] }));
 
     // A lista vem sempre das props: depois de um cancelamento, o router.reload traz a nova do servidor.
     const visible = useMemo(() => {

@@ -17,7 +17,7 @@ export default defineConfig({
     // Pré-otimizadas no arranque: se o Vite as descobrir só ao abrir a página de Pagamento,
     // volta a otimizar a meio da sessão e o browser fica com duas cópias do React.
     optimizeDeps: {
-        include: ['@stripe/stripe-js', '@stripe/react-stripe-js', 'leaflet', 'react-leaflet'],
+        include: ['@stripe/stripe-js', '@stripe/react-stripe-js', 'leaflet', 'react-leaflet', 'laravel-echo', 'pusher-js'],
     },
     server: inDocker
         ? {

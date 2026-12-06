@@ -16,6 +16,7 @@ import {
     WrenchIcon,
 } from '@/Components/ui/Icons';
 import Logo from '@/Components/ui/Logo';
+import { useUnreadNotifications } from '@/lib/realtime';
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react';
 import { Link, usePage } from '@inertiajs/react';
 
@@ -123,8 +124,8 @@ function Sidebar({ active, unread }) {
 }
 
 export default function PanelLayout({ active, unread: unreadProp = null, children }) {
-    const shared = usePage().props.notifications_unread ?? 0;
-    const unread = unreadProp ?? shared;
+    // Contador de notificações em tempo real (WebSocket).
+    const unread = useUnreadNotifications(unreadProp);
 
     return (
         <div className="flex min-h-screen flex-col bg-bg text-text">

@@ -7,12 +7,14 @@ import {
     TruckIcon,
 } from '@/Components/ui/Icons';
 import { markAllNotificationsRead, markNotificationRead } from '@/lib/notifications';
+import { prependNotification, useUserChannel } from '@/lib/realtime';
 import { useState } from 'react';
 
 /**
  * Painel de notificações (Figma 11:678): separadores Todas / Não lidas, não lidas com fundo
  * mais claro e ponto branco, "Marcar todas como lidas".
  * Marcar como lida grava na API (/api/v1/notificacoes); se falhar, volta ao estado anterior.
+ * As notificações novas chegam em tempo real pelo WebSocket (`notification.created`).
  */
 const icons = {
     reservation: CheckCircleIcon,
@@ -28,6 +30,7 @@ const icons = {
 export default function NotificationsPanel({ notifications = [] }) {
     const [items, setItems] = useState(notifications);
     const [tab, setTab] = useState('all');
+    useUserChannel('notification.created', (payload) => setItems((list) => prependNotification(list, payload?.notification)));
     const unread = items.filter((n) => !n.read).length;
     const visible = tab === 'unread' ? items.filter((n) => !n.read) : items;
 
