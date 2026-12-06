@@ -25,13 +25,12 @@ class NotificationPresenter
      * Staff e Admin: separadores Entregas / Recolhas e botão para o painel.
      *
      * @param  Collection<int, Notification>  $notifications
+     * @param  array<int, array{label: string, href: string}>  $links  botão de cada notificação (NotificationLinkService)
      * @return array<int, array<string, mixed>>
      */
-    public static function forStaff(Collection $notifications): array
+    public static function forStaff(Collection $notifications, array $links = []): array
     {
-        return $notifications->map(function (Notification $n) {
-            $isCollection = $n->type === 'pickup';
-
+        return $notifications->map(function (Notification $n) use ($links) {
             return self::base($n) + [
                 // Novas reservas e devoluções a vencer só aparecem em "Todas" e "Não lidas".
                 'category' => match ($n->type) {
@@ -39,9 +38,8 @@ class NotificationPresenter
                     'pickup' => 'recolhas',
                     default => null,
                 },
-                'action' => in_array($n->type, ['delivery', 'pickup'], true)
-                    ? ['label' => $isCollection ? 'Ver recolhas' : 'Ver entregas', 'href' => $isCollection ? '/ops/recolhas' : '/ops/entregas']
-                    : null,
+                // Abre a encomenda; carregar nele marca a notificação como lida.
+                'action' => $links[$n->id] ?? null,
             ];
         })->values()->all();
     }

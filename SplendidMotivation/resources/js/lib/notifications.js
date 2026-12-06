@@ -34,3 +34,20 @@ export async function markAllNotificationsRead(items, setItems) {
         setItems((list) => list.map((n) => (unreadIds.includes(n.id) ? { ...n, read: false } : n)));
     }
 }
+
+/**
+ * "Ver encomenda": marca a notificação como lida e só depois abre a encomenda (um reload do sino
+ * a meio cancelava a navegação). A página seguinte já traz o contador certo do servidor.
+ */
+export async function openNotification(notification, setItems) {
+    if (!notification.read) {
+        setItems((list) => list.map((n) => (n.id === notification.id ? { ...n, read: true } : n)));
+        try {
+            await api.patch(`/notificacoes/${notification.id}/ler`);
+        } catch {
+            // Sem rede: abre na mesma; a notificação volta a aparecer por ler ao recarregar.
+        }
+    }
+
+    router.visit(notification.action.href);
+}

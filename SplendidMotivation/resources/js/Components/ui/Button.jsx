@@ -6,7 +6,13 @@ import { Link } from '@inertiajs/react';
  * - com `href`: link Inertia; com `external`, um <a> normal (ex.: /login e /logout do Auth0,
  *   que redirecionam para fora e não podem ir por XHR do Inertia)
  * - sem `href`: <button>
+ * - `size="sm"`: botão pequeno das listas (ex.: "Ver entrega" nas notificações do Staff, Figma 59:1910)
  */
+const sizes = {
+    md: 'rounded px-6 py-[13px] text-base',
+    sm: 'rounded-[6px] px-3 py-1.5 text-xs+',
+};
+
 const variants = {
     primary: 'bg-primary text-on-primary hover:bg-primary/90',
     outline: 'border border-text text-text hover:bg-surface-2',
@@ -14,6 +20,7 @@ const variants = {
 
 export default function Button({
     variant = 'primary',
+    size = 'md',
     href = null,
     external = false,
     type = 'button',
@@ -23,7 +30,8 @@ export default function Button({
     ...props
 }) {
     const classes = [
-        'inline-flex items-center justify-center rounded px-6 py-[13px] text-base font-semibold whitespace-nowrap transition',
+        'inline-flex items-center justify-center font-semibold whitespace-nowrap transition',
+        sizes[size],
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-text focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
         'disabled:cursor-not-allowed disabled:opacity-50',
         variants[variant],

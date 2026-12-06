@@ -6,7 +6,9 @@ use App\Contracts\EventHandler;
 use App\Events\Web\NotificacaoCriada;
 use App\Events\Web\ReservaAtualizada;
 use App\Services\Notificacoes\NotificacaoService;
+use App\Services\Notificacoes\NotificationLinkService;
 use App\Services\Reservas\ReservaService;
+use App\Services\Utilizadores\ProfileService;
 use App\Support\Eventos\DomainEvent;
 use App\Support\Notificacoes\NotificationPresenter;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +28,8 @@ class EnviarParaWebSocket implements EventHandler
     public function __construct(
         private readonly NotificacaoService $notificacoes,
         private readonly ReservaService $reservas,
+        private readonly NotificationLinkService $links,
+        private readonly ProfileService $perfis,
     ) {}
 
     public function consume(DomainEvent $event): void
@@ -44,10 +48,17 @@ class EnviarParaWebSocket implements EventHandler
             return;
         }
 
+        // Staff/Admin: com o botão que leva à encomenda (o cliente não o usa).
+        $userId = (int) $notification->users_id;
+        $list = collect([$notification]);
+        $links = in_array($this->perfis->contactFor($userId)['role'] ?? 'user', ['staff', 'admin'], true)
+            ? $this->links->forStaff($userId, $list)
+            : [];
+
         $this->send(new NotificacaoCriada(
-            (int) $notification->users_id,
-            NotificationPresenter::forStaff(collect([$notification]))[0],
-            $this->notificacoes->unreadCountFor((int) $notification->users_id),
+            $userId,
+            NotificationPresenter::forStaff($list, $links)[0],
+            $this->notificacoes->unreadCountFor($userId),
         ));
     }
 

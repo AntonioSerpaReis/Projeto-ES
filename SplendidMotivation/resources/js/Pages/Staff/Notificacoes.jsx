@@ -2,7 +2,7 @@ import Button from '@/Components/ui/Button';
 import { AlertIcon, CalendarIcon, CheckIcon, ClockIcon, CreditCardIcon, TruckIcon } from '@/Components/ui/Icons';
 import PageHeader from '@/Components/ui/PageHeader';
 import StaffLayout from '@/Layouts/StaffLayout';
-import { markAllNotificationsRead, markNotificationRead } from '@/lib/notifications';
+import { markAllNotificationsRead, markNotificationRead, openNotification } from '@/lib/notifications';
 import { prependNotification, useUserChannel } from '@/lib/realtime';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
@@ -10,6 +10,7 @@ import { useState } from 'react';
 /**
  * Staff · Notificações (ecrã 31, Figma 59:1910). Dados reais; marcar como lida grava na API.
  * `pickup` = recolha (separador Recolhas). As novas chegam em tempo real pelo WebSocket (Reverb).
+ * "Ver encomenda" abre a reserva (ou a paragem atribuída) e marca a notificação como lida.
  */
 const icons = {
     delivery: TruckIcon,
@@ -33,6 +34,7 @@ export default function Notificacoes({ notifications = [] }) {
     const [tab, setTab] = useState('all');
     useUserChannel('notification.created', (payload) => setItems((list) => prependNotification(list, payload?.notification)));
     const unread = items.filter((n) => !n.read).length;
+    const markRead = (n) => markNotificationRead(n.id, items, setItems);
 
     const tabs = [
         { key: 'all', label: 'Todas', filter: () => true },
@@ -93,12 +95,25 @@ export default function Notificacoes({ notifications = [] }) {
                                     <Icon className={`size-[18px] ${n.read ? 'text-text-muted' : 'text-text'}`} />
                                 </span>
                                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                                    <p className={`text-[15px] font-semibold ${n.read ? 'text-text-muted' : 'text-text'}`}>{n.title}</p>
-                                    <p className="text-sm leading-5 text-text-muted">{n.body}</p>
+                                    {/* Carregar no texto marca como lida. */}
+                                    <button type="button" onClick={() => markRead(n)} className="flex flex-col gap-1.5 text-left">
+                                        <span className={`text-[15px] font-semibold ${n.read ? 'text-text-muted' : 'text-text'}`}>{n.title}</span>
+                                        <span className="text-sm leading-5 text-text-muted">{n.body}</span>
+                                    </button>
                                     <div className="flex items-center gap-3">
                                         <span className="text-xs+ text-text-muted">{n.when}</span>
                                         {n.action && (
-                                            <Button variant="outline" href={n.action.href} className="px-3 py-1.5 text-xs+">
+                                            // Abre a encomenda e marca a notificação como lida (Ctrl/clique do meio: novo separador).
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                href={n.action.href}
+                                                onClick={(e) => {
+                                                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                                                    e.preventDefault();
+                                                    openNotification(n, setItems);
+                                                }}
+                                            >
                                                 {n.action.label}
                                             </Button>
                                         )}
@@ -107,7 +122,7 @@ export default function Notificacoes({ notifications = [] }) {
                                 {!n.read && (
                                     <button
                                         type="button"
-                                        onClick={() => markNotificationRead(n.id, items, setItems)}
+                                        onClick={() => markRead(n)}
                                         className="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
                                         aria-label={`Marcar "${n.title}" como lida`}
                                     />
