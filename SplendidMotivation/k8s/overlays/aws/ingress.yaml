@@ -16,6 +16,21 @@ spec:
     - host: splendid.13-61-113-222.sslip.io
       http:
         paths:
+          # WebSocket do Reverb (Echo/Pusher usa /app/{key} e a app usa /apps/{id}/events).
+          - path: /app
+            pathType: Prefix
+            backend:
+              service:
+                name: reverb
+                port:
+                  name: ws
+          - path: /apps
+            pathType: Prefix
+            backend:
+              service:
+                name: reverb
+                port:
+                  name: ws
           - path: /
             pathType: Prefix
             backend:
