@@ -16,12 +16,13 @@ use Illuminate\Support\Carbon;
 
 /**
  * "Alertar Utilizador" (diagrama de arquitetura): consumidor da fila `notificacoes.alertar` do RabbitMQ,
- * ligada a `reservation.*`, `payment.*`, `delivery.*` e `schedule.*` (config/rabbitmq.php).
+ * ligada a todos os eventos (`#`, config/rabbitmq.php); ignora os que não geram aviso.
  * Cria as notificações (ficam todas na página de notificações) e envia o email e o SMS de cada caso:
  *
  * - reserva confirmada (pagamento recebido): cliente → comprovativo por email; Staff e Admin → email
  *   "Nova reserva" (quem já tem a entrega/recolha atribuída recebe esse aviso em vez deste);
  * - véspera do início: cliente → SMS; último dia: cliente → SMS, Staff e Admin → email "Devolução a vencer";
+ * - véspera das entregas (18h): cada colaborador → email com as entregas e recolhas de amanhã;
  * - cancelada, expirada, pagamento falhado, caução não cativada, entrega/recolha feita: cliente.
  *
  * Recebe cada evento uma só vez (ProcessarEvento + processed_events). Os dados de outros domínios vêm
@@ -48,7 +49,8 @@ class AlertarUtilizador implements EventHandler
             'delivery.completed' => $this->deliveryCompleted($event),
             'schedule.reservation_starting' => $this->reservationStarting($event),
             'schedule.reservation_ending' => $this->reservationEnding($event),
-            default => null, // reservation.created, payment.confirmed, delivery.problem: sem aviso
+            'schedule.deliveries_tomorrow' => $this->deliveriesTomorrow($event),
+            default => null, // reservation.created, payment.confirmed, delivery.problem, user.*, notification.created: sem aviso
         };
     }
 
@@ -262,6 +264,34 @@ class AlertarUtilizador implements EventHandler
                 $reservation->id,
             );
         }
+    }
+
+    /** Véspera das entregas (18h): aviso e email ao colaborador com as paragens de amanhã. */
+    private function deliveriesTomorrow(DomainEvent $event): void
+    {
+        $staffId = $event->int('staff_id');
+        $stops = collect((array) ($event->data['stops'] ?? []));
+        if ($staffId === null || $stops->isEmpty()) {
+            return;
+        }
+
+        $collections = $stops->where('type', Delivery::TYPE_COLLECTION)->count();
+        $deliveries = $stops->count() - $collections;
+        $parts = array_filter([
+            $deliveries > 0 ? $deliveries.' '.($deliveries === 1 ? 'entrega' : 'entregas') : null,
+            $collections > 0 ? $collections.' '.($collections === 1 ? 'recolha' : 'recolhas') : null,
+        ]);
+        $first = $this->time(($at = $stops->pluck('scheduled_at')->filter()->min()) === null ? null : Carbon::parse($at));
+
+        // Texto como no mockup (ecrã 31): "Entregas amanhã · Tens 3 entregas e 2 recolhas agendadas para 12 dez."
+        $this->notificacoes->notify(
+            $staffId,
+            $deliveries > 0 ? 'delivery' : 'pickup',
+            $deliveries > 0 ? 'Entregas amanhã' : 'Recolhas amanhã',
+            'Tens '.implode(' e ', $parts).' '.($stops->count() === 1 ? 'agendada' : 'agendadas').' para '.$this->day($event->string('date')).'.'
+                .($first !== null ? " A primeira é às {$first}." : '')
+                .' A rota otimizada está no painel.',
+        );
     }
 
     private function reservation(DomainEvent $event): ?Reservation
