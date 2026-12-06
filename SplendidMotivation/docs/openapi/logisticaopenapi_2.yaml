@@ -270,7 +270,7 @@ paths:
   /movimentos:
     get:
       summary: Obter Resumo e Lista de Movimentos Diários
-      description: Retorna as estatísticas do dia (levantamentos, devoluções, atrasos e avarias) e as listas de reservas agendadas para levantamento ou devolução (requer privilégios de staff/admin).
+      description: Retorna as estatísticas do dia (levantamentos, devoluções, atrasos e avarias) e as listas de reservas agendadas para levantamento ou devolução (requer privilégios de staff/admin). As devoluções incluem as em atraso e as recolhidas pela carrinha ainda por conferir. Datas no fuso Atlantic/Azores.
       security:
         - BearerAuth: []
       parameters:
@@ -369,7 +369,17 @@ paths:
                         status:
                           type: string
                           enum: [overdue, due]
+                          description: "`overdue` quando a data prevista já passou e o equipamento ainda não voltou."
                           example: overdue
+                        collection_scheduled_at:
+                          type: [string, "null"]
+                          format: date-time
+                          description: Hora da recolha no local, quando a reserva tem recolha (a data prevista passa a ser a da recolha).
+                          example: null
+                        collected:
+                          type: boolean
+                          description: A carrinha já trouxe o equipamento; falta conferir e registar a devolução.
+                          example: false
         '401':
           description: Não autenticado.
         '403':
@@ -456,7 +466,9 @@ paths:
         Regista a devolução física dos itens. Cria um registo em `devolutions` (associado ao `rental` da reserva)
         e um registo em `devolution_items` por cada equipamento devolvido. O `staff_id` é obtido a partir do utilizador autenticado.
         Os itens com `send_to_maintenance = true` geram automaticamente uma manutenção corretiva na Equipamentos API e é publicado `equipment.damaged`.
-        O acerto da caução é feito pela Pagamentos API (ver o diagrama Processar Acerto).
+        O acerto da caução é feito pela Pagamentos API (ver o diagrama Processar Acerto): a reserva passa a `completed`, é publicado
+        `reservation.completed` com os valores e o consumidor `pagamentos.acerto` liberta, captura ou cobra a caução
+        (publica `payment.deposit_settled`).
       security:
         - BearerAuth: []
       parameters:
@@ -469,84 +481,19 @@ paths:
             format: int64
       requestBody:
         required: true
+        description: |
+          JSON ou multipart/form-data (este último para enviar as fotografias da avaria).
+          A soma das quantidades de cada equipamento tem de ser igual à reservada (as unidades perdidas registam-se como avaria).
+          `late_fee` e `damage_fee` são decididos pelo Staff (a página sugere a taxa de atraso: dias de atraso × soma de preço diário × quantidade).
+          `deposit_returned` e `deposit_retained_amount` são sempre calculados pelo servidor (retido = mín(taxa + danos, caução));
+          valores enviados nesses campos são ignorados. O excedente acima da caução é cobrado no cartão guardado ou fica em dívida.
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                returned_at:
-                  type: string
-                  format: date-time
-                  description: Se omitido, assume a data/hora atual.
-                  example: "2026-11-08T14:30:00Z"
-                items:
-                  type: array
-                  minItems: 1
-                  items:
-                    type: object
-                    properties:
-                      equipment_id:
-                        type: integer
-                        format: int64
-                        example: 3
-                      quantity:
-                        type: integer
-                        minimum: 1
-                        example: 1
-                      condition_status:
-                        type: string
-                        enum: [good, damaged]
-                        default: good
-                        example: damaged
-                      damage_type:
-                        type: [string, "null"]
-                        example: "Microfone sem sinal"
-                      damage_notes:
-                        type: [string, "null"]
-                        maxLength: 255
-                        example: "O microfone n.º 2 deixou de emitir sinal."
-                      severity:
-                        type: [string, "null"]
-                        enum: [low, medium, high, null]
-                        example: medium
-                      damage_photo_url:
-                        type: [string, "null"]
-                        format: uri
-                        maxLength: 255
-                        example: "http://localhost:8000/storage/damages/mic2.jpg"
-                      send_to_maintenance:
-                        type: boolean
-                        default: false
-                        description: Ação (não persistida em `devolution_items`) que cria uma manutenção corretiva para o equipamento.
-                        example: true
-                    required:
-                      - equipment_id
-                      - quantity
-                      - condition_status
-                late_fee:
-                  type: number
-                  format: double
-                  minimum: 0
-                  default: 0.00
-                  example: 15.00
-                damage_fee:
-                  type: [number, "null"]
-                  format: double
-                  minimum: 0
-                  example: 40.00
-                deposit_returned:
-                  type: boolean
-                  default: true
-                  description: "`true` se a caução for devolvida (total ou parcialmente)."
-                  example: true
-                deposit_retained_amount:
-                  type: [number, "null"]
-                  format: double
-                  minimum: 0
-                  description: Valor da caução retido (0 ou null = devolução total).
-                  example: 55.00
-              required:
-                - items
+              $ref: '#/components/schemas/DevolucaoRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DevolucaoRequest'
       responses:
         '200':
           description: Devolução registada com sucesso, stock restituído e caução processada.
@@ -1135,6 +1082,91 @@ components:
           type: [string, "null"]
           format: date-time
           example: "2026-11-16T10:00:00Z"
+
+    DevolucaoRequest:
+      type: object
+      properties:
+        returned_at:
+          type: string
+          format: date-time
+          description: Se omitido, assume a data/hora atual.
+          example: "2026-11-08T14:30:00Z"
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            properties:
+              equipment_id:
+                type: integer
+                format: int64
+                example: 3
+              quantity:
+                type: integer
+                minimum: 1
+                example: 1
+              condition_status:
+                type: string
+                enum: [good, damaged]
+                default: good
+                example: damaged
+              damage_type:
+                type: [string, "null"]
+                description: Obrigatório quando `condition_status = damaged`.
+                example: "Microfone sem sinal"
+              damage_notes:
+                type: [string, "null"]
+                maxLength: 255
+                example: "O microfone n.º 2 deixou de emitir sinal."
+              severity:
+                type: [string, "null"]
+                enum: [low, medium, high, null]
+                example: medium
+              damage_photo_url:
+                type: [string, "null"]
+                format: uri
+                maxLength: 255
+                example: "http://localhost:8000/storage/damages/mic2.jpg"
+              damage_photos:
+                type: array
+                maxItems: 5
+                description: Só em multipart/form-data (`items[n][damage_photos][]`). Fotografias da avaria (JPEG, PNG ou WebP, até 8 MB), guardadas no armazenamento de ficheiros; a primeira passa a `damage_photo_url`.
+                items:
+                  type: string
+                  format: binary
+              send_to_maintenance:
+                type: boolean
+                default: false
+                description: Ação (não persistida em `devolution_items`) que cria uma manutenção corretiva para o equipamento.
+                example: true
+            required:
+              - equipment_id
+              - quantity
+              - condition_status
+        late_fee:
+          type: number
+          format: double
+          minimum: 0
+          default: 0.00
+          example: 15.00
+        damage_fee:
+          type: [number, "null"]
+          format: double
+          minimum: 0
+          example: 40.00
+        deposit_returned:
+          type: boolean
+          default: true
+          description: "`true` se a caução for devolvida (total ou parcialmente)."
+          example: true
+        deposit_retained_amount:
+          type: [number, "null"]
+          format: double
+          minimum: 0
+          description: Valor da caução retido (0 ou null = devolução total).
+          example: 55.00
+      required:
+        - items
 
     Rental:
       type: object
