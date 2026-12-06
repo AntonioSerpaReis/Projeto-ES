@@ -60,7 +60,7 @@ function MovementsTable({ id, title, rows, statuses, action, empty }) {
                                     <td className="px-6 py-4 font-semibold text-text">{r.number}</td>
                                     <td className="px-4 py-4 text-text-muted">{r.customer}</td>
                                     <td className="px-4 py-4 text-text-muted">{r.equipment}</td>
-                                    <td className="px-4 py-4 text-text-muted">{r.time}</td>
+                                    <td className="whitespace-nowrap px-4 py-4 text-text-muted">{r.time}</td>
                                     <td className="px-4 py-4">
                                         <StatusBadge label={s.label} variant={s.variant} />
                                     </td>

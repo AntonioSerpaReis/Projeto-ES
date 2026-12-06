@@ -40,11 +40,12 @@ class OperacoesController extends Controller
         $metrics = $m['metrics'];
         $today = MovimentosService::today();
 
+        $label = fn (Carbon $d) => self::shortDate($d->toDateString()).' '.$d->year;
         $options = [
-            $today->toDateString() => __('Hoje · :date', ['date' => $today->format('d/m/Y')]),
-            $today->copy()->addDay()->toDateString() => __('Amanhã · :date', ['date' => $today->copy()->addDay()->format('d/m/Y')]),
+            $today->toDateString() => __('Hoje · :date', ['date' => $label($today)]),
+            $today->copy()->addDay()->toDateString() => __('Amanhã · :date', ['date' => $label($today->copy()->addDay())]),
         ];
-        $options[$m['date']] ??= $day->format('d/m/Y');
+        $options[$m['date']] ??= $label($day);
         ksort($options);
 
         return Inertia::render('Staff/Levantamentos', [
@@ -98,11 +99,11 @@ class OperacoesController extends Controller
             'id' => $r->id,
             'number' => ReservaService::reference($r->id),
             'customer' => (string) ($r->user?->name ?? __('Cliente')),
-            'phone' => (string) ($r->user?->phone ?? ''),
+            'phone' => self::phone($r->user?->phone),
             'start_date' => $r->items->map(fn ($i) => $i->start_date?->toDateString())->filter()->min(),
             'end_date' => $r->items->map(fn ($i) => $i->end_date?->toDateString())->filter()->max(),
             'time' => $r->pickup_datetime
-                ? $r->pickup_datetime->copy()->setTimezone($tz)->format('d/m/Y, H:i')
+                ? $r->pickup_datetime->copy()->setTimezone($tz)->format($d['pickup_day']?->isSameDay(MovimentosService::today()) ? 'H:i' : 'd/m/Y, H:i')
                 : ($d['pickup_day']?->format('d/m/Y') ?? '—'),
             'status' => $rental !== null ? __('Levantado') : ($r->status === 'confirmed' ? __('Por levantar') : self::statusLabel($r->status)),
             'payment' => self::paymentLabel($d['payment_method']),
@@ -169,6 +170,14 @@ class OperacoesController extends Controller
                 ['value' => 'high', 'label' => __('Alta')],
             ],
         ]]);
+    }
+
+    /** "+351913222111" → "+351 913 222 111" (outros indicativos ficam como estão). */
+    private static function phone(?string $phone): string
+    {
+        $phone = (string) $phone;
+
+        return preg_match('/^\+351(\d{3})(\d{3})(\d{3})$/', $phone, $m) ? "+351 {$m[1]} {$m[2]} {$m[3]}" : $phone;
     }
 
     private static function paymentLabel(?string $method): string
