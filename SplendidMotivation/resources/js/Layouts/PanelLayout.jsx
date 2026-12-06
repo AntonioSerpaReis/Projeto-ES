@@ -42,7 +42,7 @@ function sectionsFor(role, unread) {
         title: 'OPERAÇÕES',
         items: [
             { key: 'levantamentos', label: 'Levantamentos', href: '/ops/levantamentos', icon: ClipboardIcon },
-            { key: 'devolucoes', label: 'Devoluções', href: '/ops/levantamentos#devolucoes', icon: CalendarIcon },
+            { key: 'devolucoes', label: 'Devoluções', href: '/ops/devolucoes', icon: CalendarIcon },
             { key: 'entregas', label: 'Entregas', href: '/ops/entregas', icon: TruckIcon },
             { key: 'recolhas', label: 'Recolhas', href: '/ops/recolhas', icon: BoxIcon },
         ],

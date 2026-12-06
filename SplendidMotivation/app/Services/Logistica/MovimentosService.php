@@ -66,9 +66,49 @@ class MovimentosService
         ])->values()->all();
     }
 
-    /** @return array<int, array<string, mixed>> */
-    private function returns(Carbon $day): array
+    /**
+     * Página Devoluções: tudo o que falta receber no armazém, do mais urgente para o menos urgente —
+     * recolhido pela carrinha (por conferir), em atraso, hoje e nos próximos `$days` dias.
+     *
+     * @return array{date: string, until: string, metrics: array<string, int>, collected: array, overdue: array, today: array, upcoming: array}
+     */
+    public function pendingReturns(int $days = 7): array
     {
+        $today = self::today();
+        $until = $today->copy()->addDays($days);
+        $rows = collect($this->returns($today, $until));
+
+        $collected = $rows->where('collected', true)->values();
+        $rest = $rows->where('collected', false);
+
+        return [
+            'date' => $today->toDateString(),
+            'until' => $until->toDateString(),
+            'metrics' => [
+                'collected' => $collected->count(),
+                'overdue' => $rest->where('status', 'overdue')->count(),
+                'due_today' => $rest->where('end_date', $today->toDateString())->count(),
+                'damages_reported_month' => (int) DevolutionItem::query()
+                    ->where('condition_status', 'damaged')
+                    ->whereBetween('created_at', [$today->copy()->startOfMonth()->utc(), $today->copy()->endOfMonth()->utc()])
+                    ->count(),
+            ],
+            'collected' => $collected->all(),
+            'overdue' => $rest->where('status', 'overdue')->values()->all(),
+            'today' => $rest->where('status', 'due')->where('end_date', $today->toDateString())->values()->all(),
+            'upcoming' => $rest->where('status', 'due')->where('end_date', '>', $today->toDateString())->values()->all(),
+        ];
+    }
+
+    /**
+     * Devoluções a receber até `$until` (por omissão, só no dia `$day`), mais as em atraso em relação a
+     * `$day` e as recolhidas por conferir.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function returns(Carbon $day, ?Carbon $until = null): array
+    {
+        $until ??= $day;
         $reservations = $this->reservas->inProgress();
         $ids = $reservations->pluck('id')->all();
         $rentals = Rental::query()->whereIn('reservation_id', $ids)->whereDoesntHave('devolution')->get()->keyBy('reservation_id');
@@ -90,7 +130,7 @@ class MovimentosService
             $collected = (bool) $collection?->is_delivered;
             $due = $this->devolucoes->dueDay($r, $collection);
 
-            if (! $collected && ($due === null || $due->isAfter($day))) {
+            if (! $collected && ($due === null || $due->isAfter($until))) {
                 continue;
             }
 
@@ -102,6 +142,7 @@ class MovimentosService
                 'equipment_summary' => self::summary($r),
                 'end_date' => $due?->toDateString(),
                 'status' => ! $collected && $due !== null && $due->isBefore($day) ? 'overdue' : 'due',
+                'days_late' => ! $collected && $due !== null && $due->isBefore($day) ? (int) $due->diffInDays($day) : 0,
                 // Extras (aditivos ao contrato): recolha no local e se a carrinha já trouxe o equipamento.
                 'collection_scheduled_at' => $collection?->scheduled_at?->toIso8601String(),
                 'collected' => $collected,

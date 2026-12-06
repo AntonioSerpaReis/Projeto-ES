@@ -56,7 +56,7 @@ export default function RegistarLevantamento({ pickup }) {
             <Head title={`Registar levantamento ${pickup.number}`} />
 
             <PageHeader
-                back={{ href: route('ops.levantamentos'), label: 'Levantamentos e devoluções' }}
+                back={{ href: route('ops.levantamentos'), label: 'Levantamentos' }}
                 title="Registar levantamento"
                 subtitle={`Reserva ${pickup.number} · ${pickup.customer} · ${period}`}
             />

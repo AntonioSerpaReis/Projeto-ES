@@ -20,6 +20,7 @@ class StaffPagesTest extends TestCase
     {
         return [
             'levantamentos' => ['/ops/levantamentos', 'Staff/Levantamentos', 'pickups'],
+            'devoluções' => ['/ops/devolucoes', 'Staff/Devolucoes', 'sections'],
             'entregas' => ['/ops/entregas', 'Staff/Entregas', 'stops'],
             'recolhas' => ['/ops/recolhas', 'Staff/Recolhas', 'stops'],
             'notificações' => ['/ops/notificacoes', 'Staff/Notificacoes', 'notifications'],

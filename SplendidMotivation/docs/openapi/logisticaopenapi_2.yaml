@@ -371,6 +371,10 @@ paths:
                           enum: [overdue, due]
                           description: "`overdue` quando a data prevista já passou e o equipamento ainda não voltou."
                           example: overdue
+                        days_late:
+                          type: integer
+                          description: Dias de atraso em relação à data de referência (0 quando não está em atraso).
+                          example: 1
                         collection_scheduled_at:
                           type: [string, "null"]
                           format: date-time

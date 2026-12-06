@@ -67,7 +67,7 @@ export default function RegistarDevolucao({ devolution: d }) {
         return (
             <StaffLayout active="devolucoes">
                 <Head title={`Devolução ${d.number} registada`} />
-                <PageHeader back={{ href: route('ops.levantamentos'), label: 'Levantamentos e devoluções' }} title="Registar devolução" subtitle={subtitle} />
+                <PageHeader back={{ href: route('ops.devolucoes'), label: 'Devoluções' }} title="Registar devolução" subtitle={subtitle} />
                 <div role="status" className="flex flex-col gap-4 rounded-frame border border-border bg-surface p-7">
                     <h2 className="text-[20px] font-semibold text-text">Devolução registada</h2>
                     <p className="text-[15px] text-text-muted">
@@ -75,8 +75,8 @@ export default function RegistarDevolucao({ devolution: d }) {
                         {damages > 0 ? ` com ${damages} ${damages === 1 ? 'avaria registada' : 'avarias registadas'}` : ''}. O acerto da caução
                         está em processamento e o cliente vai ser avisado.
                     </p>
-                    <Button href={route('ops.levantamentos')} className="self-start">
-                        Voltar aos movimentos
+                    <Button href={route('ops.devolucoes')} className="self-start">
+                        Voltar às devoluções
                     </Button>
                 </div>
             </StaffLayout>
@@ -87,7 +87,7 @@ export default function RegistarDevolucao({ devolution: d }) {
         <StaffLayout active="devolucoes">
             <Head title={`Registar devolução ${d.number}`} />
 
-            <PageHeader back={{ href: route('ops.levantamentos'), label: 'Levantamentos e devoluções' }} title="Registar devolução" subtitle={subtitle} />
+            <PageHeader back={{ href: route('ops.devolucoes'), label: 'Devoluções' }} title="Registar devolução" subtitle={subtitle} />
 
             {d.late_days > 0 && (
                 <div role="alert" className="mb-6 flex gap-3 rounded-frame border border-text bg-surface px-5 py-4">
@@ -324,7 +324,7 @@ export default function RegistarDevolucao({ devolution: d }) {
                     <Button type="submit" className="w-full" disabled={sending}>
                         {sending ? 'A registar…' : 'Confirmar devolução'}
                     </Button>
-                    <Button variant="outline" href={route('ops.levantamentos')} className="w-full">
+                    <Button variant="outline" href={route('ops.devolucoes')} className="w-full">
                         Cancelar
                     </Button>
                 </aside>

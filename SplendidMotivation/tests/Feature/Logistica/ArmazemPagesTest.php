@@ -52,7 +52,7 @@ class ArmazemPagesTest extends TestCase
     {
         $pickup = $this->reservation('confirmed', '2026-12-12', '2026-12-14');
         $late = $this->reservation('in_progress', '2026-12-05', '2026-12-10');
-        $rental = Rental::factory()->create(['reservation_id' => $late->id, 'staff_id' => $this->staff->id, 'status' => 'active']);
+        Rental::factory()->create(['reservation_id' => $late->id, 'staff_id' => $this->staff->id, 'status' => 'active']);
 
         $this->actingAs($this->staff)->get('/ops/levantamentos')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Staff/Levantamentos')
@@ -63,12 +63,42 @@ class ArmazemPagesTest extends TestCase
                 ->where('pickups.0.id', $pickup->id)
                 ->where('pickups.0.time', '14:00')
                 ->where('pickups.0.status', 'to_pick_up')
-                ->where('returns.0.id', $rental->id)
-                ->where('returns.0.status', 'late')
-                ->where('returns.0.time', '10 dez'));
+                ->missing('returns'));
 
         $this->actingAs($this->staff)->get('/ops/levantamentos?date=2026-12-13')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('date', '2026-12-13')->has('pickups', 0));
+    }
+
+    public function test_returns_page_groups_collected_overdue_today_and_next_days(): void
+    {
+        $rentalFor = fn (Reservation $r) => Rental::factory()->create(['reservation_id' => $r->id, 'staff_id' => $this->staff->id, 'status' => 'active']);
+
+        $late = $rentalFor($this->reservation('in_progress', '2026-12-05', '2026-12-10'));
+        $today = $rentalFor($this->reservation('in_progress', '2026-12-09', '2026-12-12'));
+        $soon = $rentalFor($this->reservation('in_progress', '2026-12-10', '2026-12-16'));
+        $rentalFor($this->reservation('in_progress', '2026-12-10', '2026-12-25')); // fora dos 7 dias
+        $collectedReservation = $this->reservation('in_progress', '2026-12-10', '2026-12-30');
+        $collected = $rentalFor($collectedReservation);
+        Delivery::factory()->create([
+            'reservations_id' => $collectedReservation->id, 'staff_id' => $this->staff->id, 'type' => Delivery::TYPE_COLLECTION,
+            'is_delivered' => true, 'scheduled_at' => now()->subHours(2), 'completed_at' => now()->subHour(),
+        ]);
+
+        $this->actingAs($this->staff)->get('/ops/devolucoes')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Staff/Devolucoes')
+                ->where('stats.0.value', '1')
+                ->where('stats.1.value', '1')
+                ->where('stats.2.value', '1')
+                ->where('sections.0.id', 'por-conferir')
+                ->where('sections.0.rows.0.id', $collected->id)
+                ->where('sections.0.rows.0.status', 'collected')
+                ->where('sections.1.rows.0.id', $late->id)
+                ->where('sections.1.rows.0.time', '10 dez · 2 dias')
+                ->where('sections.2.rows.0.id', $today->id)
+                ->where('sections.2.rows.0.time', 'Hoje')
+                ->has('sections.3.rows', 1)
+                ->where('sections.3.rows.0.id', $soon->id)
+                ->where('sections.3.rows.0.status', 'scheduled'));
     }
 
     public function test_pickup_page_shows_the_reservation_and_blocks_future_pickups(): void

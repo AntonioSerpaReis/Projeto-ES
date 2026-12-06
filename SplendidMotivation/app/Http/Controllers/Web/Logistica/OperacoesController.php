@@ -32,7 +32,7 @@ class OperacoesController extends Controller
         private readonly DevolucaoService $devolucoes,
     ) {}
 
-    /** Ecrã 25: levantamentos e devoluções do dia (GET /movimentos). */
+    /** Ecrã 25: levantamentos do dia (GET /movimentos); as devoluções estão na aba Devoluções. */
     public function levantamentos(MovimentosRequest $request): Response
     {
         $day = $request->day();
@@ -53,7 +53,8 @@ class OperacoesController extends Controller
             'days' => array_map(fn ($value, $label) => ['value' => $value, 'label' => $label], array_keys($options), $options),
             'stats' => [
                 ['label' => __('Levantamentos hoje'), 'value' => (string) $metrics['pickups_today'], 'hint' => trans_choice(':count já concluído|:count já concluídos', $metrics['pickups_completed'])],
-                ['label' => __('Devoluções hoje'), 'value' => (string) $metrics['returns_today'], 'hint' => __(':count em atraso', ['count' => $metrics['overdue']])],
+                // Só as que terminam no dia (como na aba Devoluções); as em atraso contam no cartão seguinte.
+                ['label' => __('Devoluções hoje'), 'value' => (string) collect($m['devolucoes_hoje'])->where('collected', false)->where('end_date', $m['date'])->count(), 'hint' => __(':count em atraso', ['count' => $metrics['overdue']])],
                 ['label' => __('Em atraso'), 'value' => (string) $metrics['overdue'], 'hint' => __('taxa de atraso aplicável')],
                 ['label' => __('Avarias registadas'), 'value' => (string) $metrics['damages_reported_month'], 'hint' => __('este mês')],
             ],
@@ -65,19 +66,49 @@ class OperacoesController extends Controller
                 'time' => $p['pickup_datetime'] ? Carbon::parse($p['pickup_datetime'])->setTimezone(config('app.display_timezone'))->format('H:i') : '—',
                 'status' => $p['status'] === 'picked_up' ? 'picked_up' : 'to_pick_up',
             ], $m['levantamentos_hoje']),
-            'returns' => array_map(fn (array $r) => [
-                'id' => $r['rental_id'],
-                'number' => $r['reference'],
-                'customer' => $r['client_name'],
-                'equipment' => $r['equipment_summary'],
-                'time' => match (true) {
-                    $r['collected'] => __('Recolhida'),
-                    $r['collection_scheduled_at'] !== null => __('Recolha :time', ['time' => Carbon::parse($r['collection_scheduled_at'])->setTimezone(config('app.display_timezone'))->format('H:i')]),
-                    $r['end_date'] === $m['date'] => __('Hoje'),
-                    default => self::shortDate($r['end_date']),
-                },
-                'status' => $r['collected'] ? 'collected' : ($r['status'] === 'overdue' ? 'late' : 'to_return'),
-            ], $m['devolucoes_hoje']),
+        ]);
+    }
+
+    /** Aba Devoluções: por conferir, em atraso, hoje e próximos 7 dias (componentes do ecrã 25). */
+    public function devolucoes(): Response
+    {
+        $p = $this->movimentos->pendingReturns();
+        $m = $p['metrics'];
+        $tz = config('app.display_timezone');
+
+        $row = fn (array $r) => [
+            'id' => $r['rental_id'],
+            'number' => $r['reference'],
+            'customer' => $r['client_name'],
+            'equipment' => $r['equipment_summary'],
+            'time' => match (true) {
+                $r['collected'] => __('Recolhida'),
+                $r['status'] === 'overdue' => self::shortDate($r['end_date']).' · '.trans_choice(':count dia|:count dias', $r['days_late']),
+                $r['collection_scheduled_at'] !== null => self::shortDate($r['end_date']).' · '.__('recolha :time', ['time' => Carbon::parse($r['collection_scheduled_at'])->setTimezone($tz)->format('H:i')]),
+                $r['end_date'] === $p['date'] => __('Hoje'),
+                default => self::shortDate($r['end_date']),
+            },
+            'status' => match (true) {
+                $r['collected'] => 'collected',
+                $r['status'] === 'overdue' => 'late',
+                $r['end_date'] === $p['date'] => 'to_return',
+                default => 'scheduled',
+            },
+        ];
+
+        return Inertia::render('Staff/Devolucoes', [
+            'stats' => [
+                ['label' => __('Por conferir'), 'value' => (string) $m['collected'], 'hint' => __('recolhidas pela carrinha')],
+                ['label' => __('Em atraso'), 'value' => (string) $m['overdue'], 'hint' => __('taxa de atraso aplicável')],
+                ['label' => __('Devoluções hoje'), 'value' => (string) $m['due_today'], 'hint' => __('no armazém ou por recolha')],
+                ['label' => __('Avarias registadas'), 'value' => (string) $m['damages_reported_month'], 'hint' => __('este mês')],
+            ],
+            'sections' => [
+                ['id' => 'por-conferir', 'title' => __('Por conferir'), 'rows' => array_map($row, $p['collected'])],
+                ['id' => 'em-atraso', 'title' => __('Em atraso'), 'rows' => array_map($row, $p['overdue'])],
+                ['id' => 'hoje', 'title' => __('Devoluções de hoje'), 'rows' => array_map($row, $p['today'])],
+                ['id' => 'proximas', 'title' => __('Próximos 7 dias'), 'rows' => array_map($row, $p['upcoming'])],
+            ],
         ]);
     }
 
