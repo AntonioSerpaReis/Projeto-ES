@@ -57,7 +57,7 @@ class AlertarUtilizadorTest extends TestCase
         $consumer = config('rabbitmq.consumers')['notificacoes.alertar'];
 
         $this->assertSame(AlertarUtilizador::class, $consumer['handler']);
-        $this->assertSame(['reservation.*', 'payment.*', 'delivery.*', 'schedule.*'], $consumer['bindings']);
+        $this->assertSame(['#'], $consumer['bindings'], 'consome todos os eventos (diagrama de arquitetura)');
     }
 
     public function test_confirmed_reservation_notifies_client_and_assigned_staff(): void

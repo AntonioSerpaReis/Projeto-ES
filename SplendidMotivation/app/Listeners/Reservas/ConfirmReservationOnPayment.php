@@ -2,19 +2,25 @@
 
 namespace App\Listeners\Reservas;
 
-use App\Events\Pagamentos\PaymentConfirmed;
+use App\Contracts\EventHandler;
 use App\Services\Reservas\CheckoutService;
+use App\Support\Eventos\DomainEvent;
 
 /**
- * Reservas API: consome `payment.confirmed` e confirma a reserva (publica `reservation.confirmed`).
- * Idempotente: só mexe em reservas `pending`. Na Fase 6 passa a ler o evento do RabbitMQ.
+ * Reservas API: consumidor da fila `reservas.pagamentos` do RabbitMQ (`payment.confirmed`): confirma
+ * a reserva (publica `reservation.confirmed`). Idempotente: só mexe em reservas `pending`; se a
+ * reserva já tiver sido cancelada, pede o reembolso.
  */
-class ConfirmReservationOnPayment
+class ConfirmReservationOnPayment implements EventHandler
 {
     public function __construct(private readonly CheckoutService $checkout) {}
 
-    public function handle(PaymentConfirmed $event): void
+    public function consume(DomainEvent $event): void
     {
-        $this->checkout->confirmAfterPayment($event->reservationId);
+        $reservationId = $event->int('reservation_id');
+
+        if ($reservationId !== null && $event->type === 'payment.confirmed') {
+            $this->checkout->confirmAfterPayment($reservationId);
+        }
     }
 }

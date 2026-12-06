@@ -2,19 +2,24 @@
 
 namespace App\Listeners\Pagamentos;
 
-use App\Events\Reservas\ReservationCancelled;
+use App\Contracts\EventHandler;
 use App\Services\Pagamentos\FaturaService;
+use App\Support\Eventos\DomainEvent;
 
 /**
- * Pagamentos API: consome `reservation.cancelled` e anula a fatura em vigor (o valor pago é
- * reembolsado). Idempotente. Na Fase 6 passa a ler o evento do RabbitMQ.
+ * Pagamentos API: consumidor da fila `pagamentos.anular-fatura` do RabbitMQ (`reservation.cancelled`):
+ * anula a fatura em vigor (o valor pago é reembolsado). Idempotente.
  */
-class AnularFaturaDaReservaCancelada
+class AnularFaturaDaReservaCancelada implements EventHandler
 {
     public function __construct(private readonly FaturaService $faturas) {}
 
-    public function handle(ReservationCancelled $event): void
+    public function consume(DomainEvent $event): void
     {
-        $this->faturas->cancelForReservation($event->reservation->id);
+        $reservationId = $event->int('reservation_id');
+
+        if ($reservationId !== null && $event->type === 'reservation.cancelled') {
+            $this->faturas->cancelForReservation($reservationId);
+        }
     }
 }
