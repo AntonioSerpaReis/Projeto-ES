@@ -46,6 +46,14 @@ return [
         'sender_id' => env('SMS_SENDER_ID', 'Splendid'),
     ],
 
+    // Onde o browser liga o WebSocket (Reverb). Vazio = o mesmo host/porta/esquema do site
+    // (produção: o Ingress encaminha /app e /apps para o serviço reverb).
+    'reverb_public' => [
+        'host' => env('REVERB_PUBLIC_HOST'),
+        'port' => env('REVERB_PUBLIC_PORT'),
+        'scheme' => env('REVERB_PUBLIC_SCHEME'),
+    ],
+
     'auth0' => [
         // Claim com os papéis, adicionado pela Action Post Login do Auth0.
         'roles_claim' => env('AUTH0_ROLES_CLAIM', 'https://splendidmotivation.pt/roles'),

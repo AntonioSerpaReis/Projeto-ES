@@ -194,7 +194,17 @@ services:
         mc anonymous set download "local/$$MINIO_BUCKET"
     restart: "no"
 
-  # reverb: entra na Fase 6 (php artisan reverb:start, porta 8080).
+  # WebSocket (Laravel Reverb): notificações e estado das reservas em tempo real no browser.
+  reverb:
+    <<: *php
+    command: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+    environment:
+      SKIP_SETUP: "1"
+    ports:
+      - "${REVERB_FORWARD_PORT:-8080}:8080"
+    depends_on:
+      app:
+        condition: service_healthy
 
   # Testes E2E e comparação visual (Playwright). Só arranca a pedido:
   #   docker compose run --rm playwright
