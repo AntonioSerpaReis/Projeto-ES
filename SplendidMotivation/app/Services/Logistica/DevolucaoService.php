@@ -144,6 +144,17 @@ class DevolucaoService
         });
     }
 
+    /**
+     * Avarias registadas nas devoluções (ids de `devolution_items`), para a Equipamentos API contar as
+     * que ainda não têm manutenção concluída.
+     *
+     * @return array<int, int>
+     */
+    public function damagedItemIds(): array
+    {
+        return DevolutionItem::query()->where('condition_status', 'damaged')->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
     /** Taxa de atraso sugerida: dias de atraso × soma do preço diário × quantidade dos itens. */
     public function suggestedLateFee(Reservation $reservation, Carbon $returnedAt): float
     {
@@ -190,7 +201,7 @@ class DevolucaoService
                 $item->damage_type,
                 $item->damage_notes,
             ]));
-            $maintenanceId = $this->manutencoes->openCorrective($staff->id, $item->equipment_id, $item->quantity, $description)->id;
+            $maintenanceId = $this->manutencoes->openCorrective($staff->id, $item->equipment_id, $item->quantity, $description, $item->id)->id;
         }
 
         EquipmentDamaged::dispatch($reservation->id, $item->id, (int) $item->equipment_id, (int) $item->quantity, $item->severity, $maintenanceId);

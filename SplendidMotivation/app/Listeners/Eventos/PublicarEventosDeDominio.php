@@ -2,6 +2,7 @@
 
 namespace App\Listeners\Eventos;
 
+use App\Events\Equipamentos\MaintenanceCompleted;
 use App\Events\Logistica\DeliveryCompleted;
 use App\Events\Logistica\DeliveryProblemReported;
 use App\Events\Logistica\EquipmentDamaged;
@@ -75,6 +76,16 @@ class PublicarEventosDeDominio
             'quantity' => $event->quantity,
             'severity' => $event->severity,
             'maintenance_id' => $event->maintenanceId,
+        ]);
+    }
+
+    public function handleMaintenanceCompleted(MaintenanceCompleted $event): void
+    {
+        $this->publish('equipment.maintenance_completed', [
+            'maintenance_id' => $event->maintenanceId,
+            'equipment_id' => $event->equipmentId,
+            'opened_by' => $event->openedBy,
+            'completed_by' => $event->completedBy,
         ]);
     }
 
