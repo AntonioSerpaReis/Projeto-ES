@@ -43,25 +43,6 @@ class AdminDemo
         ];
     }
 
-    public static function maintenance(): array
-    {
-        return [
-            'stats' => [
-                ['label' => 'Em manutenção', 'value' => '17', 'hint' => 'equipamentos indisponíveis'],
-                ['label' => 'Agendadas', 'value' => '6', 'hint' => 'próximos 30 dias'],
-                ['label' => 'Avarias por resolver', 'value' => '4', 'hint' => 'registadas pelo Staff'],
-                ['label' => 'Custo do mês', 'value' => '€1.240', 'hint' => 'reparações e revisões'],
-            ],
-            'items' => [
-                ['id' => 1, 'equipment' => 'Máquina de Fumo 1500W', 'unit' => 'Unidade 3', 'type' => 'Corretiva', 'reason' => 'Avaria na bomba (#A031)', 'start' => '06 nov', 'due' => '12 nov', 'status' => 'Em curso'],
-                ['id' => 2, 'equipment' => 'Painel LED Wall 3×2 m', 'unit' => 'Módulo 4', 'type' => 'Corretiva', 'reason' => 'Píxeis queimados (#A029)', 'start' => '02 nov', 'due' => '14 nov', 'status' => 'Em curso'],
-                ['id' => 3, 'equipment' => 'Kit Moving Head (4 un.)', 'unit' => 'Unidade 2', 'type' => 'Corretiva', 'reason' => 'Motor pan avariado (#A033)', 'start' => '09 nov', 'due' => '18 nov', 'status' => 'Aguarda peça'],
-                ['id' => 4, 'equipment' => 'Coluna Line Array 2000W', 'unit' => 'Unidade 3', 'type' => 'Preventiva', 'reason' => 'Revisão semestral', 'start' => '10 nov', 'due' => '11 nov', 'status' => 'Agendada'],
-                ['id' => 5, 'equipment' => 'Mesa de Mistura Digital', 'unit' => 'Unidade 1', 'type' => 'Preventiva', 'reason' => 'Limpeza e calibração', 'start' => '20 nov', 'due' => '20 nov', 'status' => 'Agendada'],
-            ],
-        ];
-    }
-
     public static function reports(): array
     {
         return [
