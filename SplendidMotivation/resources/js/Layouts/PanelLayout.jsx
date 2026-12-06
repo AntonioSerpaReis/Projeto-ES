@@ -122,7 +122,10 @@ function Sidebar({ active, unread }) {
     );
 }
 
-export default function PanelLayout({ active, unread = 0, children }) {
+export default function PanelLayout({ active, unread: unreadProp = null, children }) {
+    const shared = usePage().props.notifications_unread ?? 0;
+    const unread = unreadProp ?? shared;
+
     return (
         <div className="flex min-h-screen flex-col bg-bg text-text">
             <a

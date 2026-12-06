@@ -6,8 +6,8 @@ import { usePage } from '@inertiajs/react';
 /**
  * Páginas públicas (Início, Catálogo, Detalhe): navbar de visitante ou autenticado + rodapé.
  */
-export default function PublicLayout({ children, cartCount = null, notificationsCount = 0 }) {
-    const shared = usePage().props.cart_count ?? 0;
+export default function PublicLayout({ children, cartCount = null, notificationsCount = null }) {
+    const { cart_count: sharedCart = 0, notifications_unread: sharedUnread = 0 } = usePage().props;
 
     return (
         <div className="flex min-h-screen flex-col bg-bg text-text">
@@ -17,7 +17,7 @@ export default function PublicLayout({ children, cartCount = null, notifications
             >
                 Saltar para o conteúdo
             </a>
-            <Navbar cartCount={cartCount ?? shared} notificationsCount={notificationsCount} />
+            <Navbar cartCount={cartCount ?? sharedCart ?? 0} notificationsCount={notificationsCount ?? sharedUnread ?? 0} />
             <FlashMessage />
             <main id="conteudo" className="flex-1">
                 {children}
