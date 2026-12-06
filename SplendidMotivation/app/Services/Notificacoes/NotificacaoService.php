@@ -2,32 +2,34 @@
 
 namespace App\Services\Notificacoes;
 
+use App\Contracts\SmsSender;
 use App\Mail\Notificacoes\AlertaMail;
 use App\Models\Notification;
 use App\Models\User;
 use App\Services\Utilizadores\ProfileService;
+use Illuminate\Mail\Mailable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Notificações in-app (auth_notificacoesopenapi_1.yaml: /notificacoes) e o email que as acompanha.
+ * Notificações in-app (auth_notificacoesopenapi_1.yaml: /notificacoes) e o email/SMS que as acompanham.
  * Lê e escreve só `notifications`; o contacto e as preferências vêm da Utilizadores API (ProfileService).
- * As notificações são criadas pelo "Alertar Utilizador" (Listeners/Notificacoes/AlertarUtilizador)
- * quando acontece algo numa reserva, num pagamento ou numa entrega.
+ * As notificações são criadas pelo "Alertar Utilizador" (Listeners/Notificacoes/AlertarUtilizador), que
+ * consome os eventos do RabbitMQ (reservas, pagamentos, entregas e lembretes `schedule.*`).
  *
+ * Todas ficam na página de notificações, mesmo as que também foram por email ou SMS.
  * Email: Mailpit em local, Amazon SES em produção (MAIL_MAILER=ses). Respeita as preferências do
  * perfil (`notify_reservations`, `notify_reminders`, `notify_promotions`); o Staff recebe sempre os
- * avisos de entregas e recolhas.
+ * avisos de entregas e recolhas. SMS: SmsSender (Amazon SNS), só com os lembretes ativos.
  */
 class NotificacaoService
 {
     /** Tipos do contrato. O cliente recebe os 4 primeiros; o Staff também `delivery` e `pickup`. */
     public const TYPES = ['reservation', 'reminder', 'deposit', 'catalog', 'delivery', 'pickup'];
-
-    /** Máximo de notificações mostradas nas páginas (as mais recentes). */
-    public const PAGE_LIMIT = 50;
 
     /** Preferência do perfil que decide o email de cada tipo (null = envia sempre). */
     private const EMAIL_PREFERENCE = [
@@ -39,11 +41,27 @@ class NotificacaoService
         'pickup' => null,
     ];
 
-    public function __construct(private readonly ProfileService $profiles) {}
+    public function __construct(
+        private readonly ProfileService $profiles,
+        private readonly SmsSender $sms,
+    ) {}
 
-    /** Cria a notificação in-app e envia o email correspondente (se o utilizador o quiser receber). */
-    public function notify(int $userId, string $type, string $title, string $message, ?int $reservationId = null): Notification
-    {
+    /**
+     * Cria a notificação in-app e envia, depois do commit:
+     * - o email: o `$mail` dado (ex.: comprovativo de pagamento, sai sempre) ou o AlertaMail genérico,
+     *   conforme as preferências do perfil; com `$email = false` não envia nenhum;
+     * - o SMS `$sms`, se o utilizador tiver telemóvel e os lembretes ativos (`notify_reminders`).
+     */
+    public function notify(
+        int $userId,
+        string $type,
+        string $title,
+        string $message,
+        ?int $reservationId = null,
+        ?Mailable $mail = null,
+        ?string $sms = null,
+        bool $email = true,
+    ): Notification {
         $notification = Notification::query()->create([
             'users_id' => $userId,
             'reservations_id' => $reservationId,
@@ -53,43 +71,55 @@ class NotificacaoService
             'is_read' => false,
         ]);
 
-        $this->sendEmail($notification);
+        // No consumidor de eventos corre numa transação: só envia se a notificação ficar gravada.
+        DB::afterCommit(function () use ($notification, $mail, $sms, $email) {
+            if ($email) {
+                $this->sendEmail($notification, $mail);
+            }
+            if ($sms !== null) {
+                $this->sendSms($notification, $sms);
+            }
+        });
 
         return $notification;
     }
 
     /**
      * Uma falha no envio (SES em baixo, endereço recusado) fica no log e não desfaz a notificação:
-     * repetir o listener criaria notificações em duplicado.
+     * repetir o consumidor criaria notificações em duplicado.
      */
-    private function sendEmail(Notification $notification): void
+    private function sendEmail(Notification $notification, ?Mailable $mail): void
     {
         $contact = $this->profiles->contactFor((int) $notification->users_id);
         if ($contact === null) {
             return;
         }
 
-        $preference = self::EMAIL_PREFERENCE[$notification->type] ?? null;
-        if ($preference !== null && ! $contact[$preference]) {
-            return;
-        }
+        if ($mail === null) {
+            $preference = self::EMAIL_PREFERENCE[$notification->type] ?? null;
+            if ($preference !== null && ! $contact[$preference]) {
+                return;
+            }
 
-        [$label, $path] = match (true) {
-            $notification->type === 'pickup' => ['Ver recolhas', '/ops/recolhas'],
-            $notification->type === 'delivery' => ['Ver entregas', '/ops/entregas'],
-            $notification->reservations_id !== null && $contact['role'] === 'user' => ['Ver as minhas reservas', '/reservas'],
-            $contact['role'] === 'user' => ['Ver notificações', '/notificacoes'],
-            default => ['Ver notificações', '/ops/notificacoes'],
-        };
+            [$label, $path] = match (true) {
+                $notification->type === 'pickup' => ['Ver recolhas', '/ops/recolhas'],
+                $notification->type === 'delivery' => ['Ver entregas', '/ops/entregas'],
+                $notification->reservations_id !== null && $contact['role'] === 'user' => ['Ver as minhas reservas', '/reservas'],
+                $contact['role'] === 'user' => ['Ver notificações', '/notificacoes'],
+                default => ['Ver notificações', '/ops/notificacoes'],
+            };
 
-        try {
-            Mail::to($contact['email'], $contact['name'])->send(new AlertaMail(
+            $mail = new AlertaMail(
                 name: $contact['name'],
                 heading: (string) $notification->title,
                 body: (string) $notification->message,
                 actionLabel: $label,
                 actionUrl: url($path),
-            ));
+            );
+        }
+
+        try {
+            Mail::to($contact['email'], $contact['name'])->send($mail);
         } catch (Throwable $e) {
             Log::warning('Não foi possível enviar o email da notificação.', [
                 'notification_id' => $notification->id,
@@ -98,13 +128,37 @@ class NotificacaoService
         }
     }
 
+    /** SMS só para quem tem telemóvel e os lembretes ativos no perfil. Falhas ficam no log. */
+    private function sendSms(Notification $notification, string $text): void
+    {
+        $contact = $this->profiles->contactFor((int) $notification->users_id);
+        if ($contact === null || blank($contact['phone']) || ! $contact['notify_reminders']) {
+            return;
+        }
+
+        try {
+            $this->sms->send((string) $contact['phone'], self::smsText($text));
+        } catch (Throwable $e) {
+            Log::warning('Não foi possível enviar o SMS da notificação.', [
+                'notification_id' => $notification->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /** Texto do SMS sem acentos (GSM-7: até 160 caracteres numa só mensagem; com acentos seriam 70). */
+    public static function smsText(string $text): string
+    {
+        return Str::limit(Str::ascii($text), 160, '');
+    }
+
     /**
-     * Notificações do utilizador, mais recentes primeiro.
+     * Notificações do utilizador, mais recentes primeiro (todas: o histórico não se apaga).
      *
      * @param  array{type?: string, is_read?: bool}  $filters
      * @return Collection<int, Notification>
      */
-    public function listFor(User $user, array $filters = [], ?int $limit = null): Collection
+    public function listFor(User $user, array $filters = []): Collection
     {
         $query = Notification::query()
             ->where('users_id', $user->id)
@@ -117,10 +171,6 @@ class NotificacaoService
 
         if (array_key_exists('is_read', $filters)) {
             $query->where('is_read', (bool) $filters['is_read']);
-        }
-
-        if ($limit !== null) {
-            $query->limit($limit);
         }
 
         return $query->get();

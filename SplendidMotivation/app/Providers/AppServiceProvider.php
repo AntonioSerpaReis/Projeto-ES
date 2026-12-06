@@ -3,17 +3,25 @@
 namespace App\Providers;
 
 use App\Contracts\Auth0Management;
+use App\Contracts\EventPublisher;
 use App\Contracts\GeocodingProvider;
 use App\Contracts\LlmClient;
 use App\Contracts\PaymentGateway;
 use App\Contracts\RouteProvider;
+use App\Contracts\SmsSender;
 use App\Integrations\Auth0Management\Auth0ManagementClient;
+use App\Integrations\Aws\SnsSmsSender;
 use App\Integrations\Eupago\EupagoPaymentGateway;
 use App\Integrations\Llm\GeminiLlmClient;
 use App\Integrations\OpenRouteService\OpenRouteServiceClient;
 use App\Integrations\OpenStreetMap\NominatimGeocoder;
 use App\Integrations\Payments\PaymentGatewayRouter;
+use App\Integrations\RabbitMq\RabbitMqConnector;
+use App\Integrations\RabbitMq\RabbitMqEventPublisher;
+use App\Integrations\Sms\LogSmsSender;
 use App\Integrations\Stripe\StripePaymentGateway;
+use App\Support\Eventos\SyncEventPublisher;
+use Aws\Sns\SnsClient;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Cashier\Cashier;
@@ -76,6 +84,26 @@ class AppServiceProvider extends ServiceProvider
             (int) config('llm.timeout'),
             (string) config('llm.thinking_level'),
         ));
+
+        // Eventos de domínio: RabbitMQ (exchange topic splendid.events) ou, sem broker, entrega síncrona.
+        $this->app->bind(RabbitMqConnector::class, fn () => new RabbitMqConnector(config('rabbitmq')));
+        $this->app->bind(EventPublisher::class, fn ($app) => config('rabbitmq.driver') === 'sync'
+            ? $app->make(SyncEventPublisher::class)
+            : $app->make(RabbitMqEventPublisher::class));
+
+        // SMS (lembretes das reservas): Amazon SNS em produção, só log em local (config/services.php).
+        $this->app->bind(SmsSender::class, fn () => config('services.sms.driver') === 'sns'
+            ? new SnsSmsSender(
+                new SnsClient(array_filter([
+                    'version' => '2010-03-31',
+                    'region' => (string) config('services.sms.region'),
+                    'credentials' => config('services.sms.key') && config('services.sms.secret')
+                        ? ['key' => config('services.sms.key'), 'secret' => config('services.sms.secret')]
+                        : null,
+                ])),
+                config('services.sms.sender_id') ?: null,
+            )
+            : new LogSmsSender);
 
         // Os webhooks do Stripe entram só por /api/v1/pagamentos/webhooks/stripe, com a assinatura sempre
         // verificada. A rota /stripe/webhook do Cashier aceita pedidos sem assinatura quando falta o segredo.

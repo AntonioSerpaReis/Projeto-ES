@@ -18,7 +18,7 @@ class ProfileService
      * Contacto e preferências de aviso de um utilizador (para a Notificações API enviar emails).
      * Null se o utilizador não existir, estiver desativado ou não tiver email.
      *
-     * @return array{name: string, email: string, role: string, notify_reservations: bool, notify_reminders: bool, notify_promotions: bool}|null
+     * @return array{name: string, email: string, phone: string|null, role: string, notify_reservations: bool, notify_reminders: bool, notify_promotions: bool}|null
      */
     public function contactFor(int $userId): ?array
     {
@@ -31,11 +31,28 @@ class ProfileService
         return [
             'name' => (string) $user->name,
             'email' => (string) $user->email,
+            'phone' => blank($user->phone) ? null : (string) $user->phone,
             'role' => (string) $user->role,
             'notify_reservations' => (bool) ($user->notify_reservations ?? true),
             'notify_reminders' => (bool) ($user->notify_reminders ?? true),
             'notify_promotions' => (bool) ($user->notify_promotions ?? false),
         ];
+    }
+
+    /**
+     * Equipa ativa (Staff e Admin), para os avisos de novas reservas e devoluções a vencer.
+     *
+     * @return array<int, int> ids
+     */
+    public function teamMemberIds(): array
+    {
+        return User::query()
+            ->whereIn('role', ['staff', 'admin'])
+            ->whereNull('anonymized_at')
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     /**
