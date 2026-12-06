@@ -15,6 +15,30 @@ class ProfileService
     public function __construct(private readonly ReservationQueryService $reservations) {}
 
     /**
+     * Contacto e preferências de aviso de um utilizador (para a Notificações API enviar emails).
+     * Null se o utilizador não existir, estiver desativado ou não tiver email.
+     *
+     * @return array{name: string, email: string, role: string, notify_reservations: bool, notify_reminders: bool, notify_promotions: bool}|null
+     */
+    public function contactFor(int $userId): ?array
+    {
+        $user = User::query()->find($userId);
+
+        if ($user === null || $user->anonymized_at !== null || blank($user->email)) {
+            return null;
+        }
+
+        return [
+            'name' => (string) $user->name,
+            'email' => (string) $user->email,
+            'role' => (string) $user->role,
+            'notify_reservations' => (bool) ($user->notify_reservations ?? true),
+            'notify_reminders' => (bool) ($user->notify_reminders ?? true),
+            'notify_promotions' => (bool) ($user->notify_promotions ?? false),
+        ];
+    }
+
+    /**
      * Completa o perfil depois do primeiro login: NIF, telemóvel e aceitação dos termos.
      *
      * @param  array{nif: string, phone: string}  $data
