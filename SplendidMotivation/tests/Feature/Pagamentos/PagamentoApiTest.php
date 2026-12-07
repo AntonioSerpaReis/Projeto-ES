@@ -29,7 +29,7 @@ class PagamentoApiTest extends TestCase
     use RefreshDatabase;
 
     private const PAYMENT_FIELDS = [
-        'id', 'reservations_id', 'type', 'amount', 'status', 'payment_method', 'transaction_reference', 'created_at', 'updated_at',
+        'id', 'reservations_id', 'type', 'amount', 'status', 'payment_method', 'card_brand', 'card_last4', 'transaction_reference', 'created_at', 'updated_at',
     ];
 
     /**
@@ -99,6 +99,7 @@ class PagamentoApiTest extends TestCase
         ])->assertOk();
 
         $response->assertJsonPath('message', 'Pagamento processado com sucesso.')
+            ->assertJsonPath('payments.0.card_last4', '4242')
             ->assertJsonStructure(['message', 'payments' => [self::PAYMENT_FIELDS], 'multibanco'])
             ->assertJsonCount(2, 'payments')
             ->assertJsonPath('multibanco', null);
