@@ -94,14 +94,37 @@ class OrderPresenter
         ];
     }
 
-    /** Nome do método de pagamento como aparece no ecrã. */
-    public static function paymentMethodLabel(?string $method): string
+    /**
+     * Nome do método de pagamento como aparece no ecrã: "Visa •••• 4242" quando se conhecem a marca e os
+     * últimos 4 dígitos do cartão, senão "Cartão", "MB WAY" ou "Multibanco".
+     */
+    public static function paymentMethodLabel(?string $method, ?string $cardBrand = null, ?string $cardLast4 = null): string
     {
+        if ($method === 'credit_card' && $cardLast4 !== null && $cardLast4 !== '') {
+            return self::cardBrandLabel($cardBrand).' •••• '.$cardLast4;
+        }
+
         return match ($method) {
             'credit_card' => __('Cartão'),
             'mbway' => __('MB WAY'),
             'reference' => __('Multibanco'),
             default => '—',
+        };
+    }
+
+    /** "visa" → "Visa", "amex" → "American Express"; desconhecida → "Cartão". */
+    public static function cardBrandLabel(?string $brand): string
+    {
+        return match ($brand) {
+            'visa' => 'Visa',
+            'mastercard' => 'Mastercard',
+            'amex' => 'American Express',
+            'discover' => 'Discover',
+            'diners' => 'Diners Club',
+            'jcb' => 'JCB',
+            'unionpay' => 'UnionPay',
+            'cartes_bancaires' => 'Cartes Bancaires',
+            default => __('Cartão'),
         };
     }
 }

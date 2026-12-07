@@ -74,7 +74,7 @@ class CaucaoEReembolsosTest extends TestCase
         Payment::factory()->create(array_merge([
             'reservations_id' => $reservation->id, 'type' => 'deposit', 'amount' => 100, 'status' => $depositStatus,
             'payment_method' => 'credit_card', 'transaction_reference' => $depositStatus === 'completed' ? 'pi_hold' : null,
-            'gateway_customer_id' => 'cus_1', 'gateway_payment_method_id' => 'pm_1',
+            'gateway_customer_id' => 'cus_1', 'gateway_payment_method_id' => 'pm_1', 'card_brand' => 'visa', 'card_last4' => '4242',
             'authorized_at' => $depositStatus === 'completed' ? now() : null,
         ], $deposit));
     }
@@ -200,7 +200,7 @@ class CaucaoEReembolsosTest extends TestCase
         $this->assertSame(150.0, app(CaucaoService::class)->capture($damaged->id, 150.0));
 
         $this->assertSame('refunded', Payment::query()->where('reservations_id', $returned->id)->where('type', 'deposit')->value('status'));
-        $this->assertDatabaseHas('payments', ['reservations_id' => $damaged->id, 'type' => 'deposit', 'amount' => 50, 'transaction_reference' => 'pi_damages', 'status' => 'completed']);
+        $this->assertDatabaseHas('payments', ['reservations_id' => $damaged->id, 'type' => 'deposit', 'amount' => 50, 'transaction_reference' => 'pi_damages', 'status' => 'completed', 'card_last4' => '4242']);
     }
 
     // ---------- Reembolsos ----------

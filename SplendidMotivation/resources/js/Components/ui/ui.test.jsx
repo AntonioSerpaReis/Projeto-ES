@@ -6,6 +6,7 @@ import Checkbox from './Checkbox';
 import CountBadge from './CountBadge';
 import Input from './Input';
 import Navbar from './Navbar';
+import StatCard from './StatCard';
 import { initialOf } from './Avatar';
 
 const page = { props: { auth: { user: null } }, url: '/' };
@@ -110,5 +111,16 @@ describe('Navbar', () => {
 
         expect(await screen.findByText('Cliente particular')).toBeInTheDocument();
         expect(screen.getByRole('menuitem', { name: 'Terminar sessão' })).toHaveAttribute('href', '/logout');
+    });
+});
+
+describe('StatCard', () => {
+    it('mostra ▲ ou ▼ conforme a tendência', () => {
+        const { rerender } = render(<StatCard label="Reservas" value="42" hint="12% vs. período anterior" trend="up" />);
+        expect(screen.getByText('▲')).toBeInTheDocument();
+
+        rerender(<StatCard label="Reservas" value="42" hint="8% vs. período anterior" trend="down" />);
+        expect(screen.getByText('▼')).toBeInTheDocument();
+        expect(screen.getByText('Desceu:')).toBeInTheDocument();
     });
 });

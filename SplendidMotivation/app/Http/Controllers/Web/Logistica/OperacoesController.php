@@ -181,7 +181,7 @@ class OperacoesController extends Controller
             'late_fee_per_day' => $d['late_fee_per_day'],
             'deposit' => $d['deposit'],
             'charge_method' => match ($d['payment_method']) {
-                'credit_card' => __('cartão do cliente'),
+                'credit_card' => $d['payment_method_label'] !== __('Cartão') ? $d['payment_method_label'] : __('cartão do cliente'),
                 'mbway' => __('MB WAY (descontada da caução)'),
                 'reference' => __('Multibanco (descontada da caução)'),
                 default => __('sem pagamento registado'),

@@ -3,11 +3,16 @@ info:
   title: SplendidMotivation Relatórios API
   description: |
     API oficial da plataforma de aluguer de equipamentos Splendid Motivation de relatórios (só administrador).
-    Exposta pela Web EAPI e servida pela **Papi Relatórios** (Process API), que agrega dados da Equipamentos API,
-    da Reservas API e da Pagamentos API (cada API só lê o seu próprio schema).
-    Todos os valores são agregados (só leitura) a partir de `reservations`, `reservation_items`, `equipment`, `categories`,
-    `rentals`, `devolutions` e `payments`. Valores numéricos são devolvidos como números (a formatação €/% é feita no frontend).
-  version: 1.1.0
+    Exposta pela Web EAPI e servida pela **Papi Relatórios** (Process API), que agrega dados da Utilizadores API,
+    da Equipamentos API, da Reservas API, da Logística API e da Pagamentos API (cada API só lê o seu próprio schema).
+
+    - **Dashboard**: atividade do site (clientes novos, reservas, equipamentos mais reservados, ocupação).
+    - **Relatórios financeiros**: dinheiro (faturado, maior encomenda, perdas em manutenções, cauções, taxas, reembolsos).
+
+    Filtros comuns: período (`period`, ou `period=custom` com `from`/`to`) e equipamento (`equipment_id`).
+    Datas e meses no fuso Atlantic/Azores. Valores numéricos são devolvidos como números (a formatação €/% é
+    feita no frontend). Os agregados ficam em cache 5 minutos.
+  version: 1.2.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -16,30 +21,42 @@ servers:
 paths:
   /dashboard:
     get:
-      summary: Obter Estatísticas do Dashboard do Administrador
-      description: Retorna os indicadores globais, o top de vendas, os equipamentos mais alugados e as reservas recentes.
+      summary: Obter a Atividade do Site (Dashboard do Administrador)
+      description: |
+        Clientes novos e reservas no período (com o período anterior), reservas e clientes novos por mês, o mês com
+        mais reservas, os equipamentos mais reservados, a ocupação de hoje e as últimas reservas.
+        Uma reserva conta quando foi paga (`confirmed`, `in_progress`, `completed`), na data em que foi feita.
+        Com `equipment_id`, as reservas, o mês com mais reservas, a ocupação e as reservas recentes são só desse equipamento.
       security:
         - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Period'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/EquipmentId'
       responses:
         '200':
-          description: Estatísticas do dashboard obtidas com sucesso.
+          description: Atividade obtida com sucesso.
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  total_revenue:
-                    type: number
-                    format: double
-                    description: Soma de `payments.amount` com `type = payment` e `status = completed`
-                    example: 18420.00
+                  period:
+                    $ref: '#/components/schemas/PeriodInfo'
+                  equipment:
+                    $ref: '#/components/schemas/EquipmentFilter'
+                  new_users:
+                    $ref: '#/components/schemas/Comparison'
+                  reservations:
+                    $ref: '#/components/schemas/Comparison'
                   active_reservations:
                     type: integer
-                    description: Reservas com `status = confirmed`
+                    description: Reservas `confirmed` ou `in_progress` (agora)
                     example: 24
                   rented_units_today:
                     type: integer
-                    description: Soma de `reservation_items.quantity` com a data de hoje no período
+                    description: Soma de `reservation_items.quantity` com hoje no período da reserva (intervalo inclusivo)
                     example: 37
                   total_units:
                     type: integer
@@ -49,25 +66,54 @@ paths:
                     type: number
                     format: double
                     description: rented_units_today / total_units × 100
-                    example: 68.0
-                  top_sales:
+                    example: 14.8
+                  monthly_reservations:
                     type: array
                     items:
                       type: object
                       properties:
-                        equipment_id:
-                          type: integer
-                          format: int64
-                          example: 7
-                        equipment_name:
+                        month:
                           type: string
-                          example: "Painel LED Wall 3×2 m"
-                        revenue:
-                          type: number
-                          format: double
-                          example: 4850.00
-                  most_rented:
+                          description: AAAA-MM
+                          example: "2026-11"
+                        count:
+                          type: integer
+                          example: 42
+                  monthly_new_users:
                     type: array
+                    items:
+                      type: object
+                      properties:
+                        month:
+                          type: string
+                          example: "2026-11"
+                        count:
+                          type: integer
+                          example: 12
+                  best_month:
+                    type: [object, "null"]
+                    description: Mês com mais reservas (null se não houve nenhuma)
+                    properties:
+                      month:
+                        type: string
+                        example: "2026-11"
+                      count:
+                        type: integer
+                        example: 42
+                  top_equipment:
+                    type: [object, "null"]
+                    description: Equipamento em mais reservas no período
+                    properties:
+                      equipment_id:
+                        type: integer
+                        format: int64
+                      equipment_name:
+                        type: string
+                      reservations_count:
+                        type: integer
+                  most_reserved:
+                    type: array
+                    description: Top 5 por número de reservas pagas (empate → equipamento mais antigo)
                     items:
                       type: object
                       properties:
@@ -78,7 +124,7 @@ paths:
                         equipment_name:
                           type: string
                           example: "Coluna Line Array 2000W"
-                        rentals_count:
+                        reservations_count:
                           type: integer
                           example: 42
                   recent_reservations:
@@ -100,11 +146,11 @@ paths:
                           type: string
                           example: "Painel LED Wall 3×2 m"
                         start_date:
-                          type: string
+                          type: [string, "null"]
                           format: date
                           example: "2026-12-12"
                         end_date:
-                          type: string
+                          type: [string, "null"]
                           format: date
                           example: "2026-12-14"
                         status:
@@ -119,15 +165,26 @@ paths:
           description: Não autenticado.
         '403':
           description: Acesso negado (requer papel de administrador).
+        '422':
+          description: Período ou equipamento inválido.
 
   /relatorios-financeiros:
     get:
       summary: Obter Relatórios Financeiros (Admin)
-      description: Retorna os indicadores de receita, cauções retidas, taxas de atraso e reembolsos, a evolução mensal, a distribuição por categoria e os movimentos financeiros recentes.
+      description: |
+        **Faturado** = aluguer pago (`payments` com `type = payment`, `status = completed`) das encomendas não canceladas
+        (as canceladas foram reembolsadas) + taxas de atraso e danos cobrados na devolução (`devolutions.late_fee + damage_fee`).
+        A caução não é receita. Com `equipment_id`, o faturado é a parte desse equipamento nas encomendas
+        (preço diário × dias × quantidade, com IVA) e os outros valores são das encomendas que o incluem.
+        **Perdido em manutenções** = custo das reparações concluídas no período + aluguer que se deixou de ganhar
+        (unidades × dias em manutenção × preço diário com IVA, só até hoje).
       security:
         - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/Period'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/EquipmentId'
       responses:
         '200':
           description: Relatório financeiro obtido com sucesso.
@@ -137,31 +194,67 @@ paths:
                 type: object
                 properties:
                   period:
-                    type: object
-                    properties:
-                      from:
-                        type: string
-                        format: date
-                        example: "2026-04-01"
-                      to:
-                        type: string
-                        format: date
-                        example: "2026-11-30"
+                    $ref: '#/components/schemas/PeriodInfo'
+                  equipment:
+                    $ref: '#/components/schemas/EquipmentFilter'
                   kpis:
                     type: object
                     properties:
                       total_revenue:
                         type: object
-                        description: "`payments` com `type = payment` e `status = completed`"
                         properties:
                           amount:
                             type: number
                             format: double
                             example: 96220.00
-                          growth_percentage:
+                          previous:
                             type: number
                             format: double
+                            description: Faturado no período anterior, com o mesmo tamanho
+                            example: 85600.00
+                          growth_percentage:
+                            type: [number, "null"]
+                            format: double
                             example: 12.4
+                      revenue_this_month:
+                        type: object
+                        properties:
+                          amount:
+                            type: number
+                            format: double
+                            example: 18400.00
+                      largest_order:
+                        type: [object, "null"]
+                        description: Encomenda que mais faturou no período
+                        properties:
+                          reservations_id:
+                            type: integer
+                            format: int64
+                            example: 418
+                          order_reference:
+                            type: string
+                            example: "#0418"
+                          amount:
+                            type: number
+                            format: double
+                            example: 2643.15
+                      maintenance_losses:
+                        type: object
+                        properties:
+                          amount:
+                            type: number
+                            format: double
+                            example: 1240.00
+                          repair_costs:
+                            type: number
+                            format: double
+                            description: Soma de `maintenances.cost` das concluídas no período
+                            example: 340.00
+                          lost_rentals:
+                            type: number
+                            format: double
+                            description: Estimativa do aluguer que se deixou de ganhar
+                            example: 900.00
                       retained_deposits:
                         type: object
                         description: Soma de `devolutions.deposit_retained_amount`
@@ -197,7 +290,7 @@ paths:
                             example: 4
                       refunds:
                         type: object
-                        description: "`payments` com `type = refund`"
+                        description: "`payments` com `type = refund` (pendentes ou feitos)"
                         properties:
                           amount:
                             type: number
@@ -205,7 +298,7 @@ paths:
                             example: 640.00
                           cancellations_count:
                             type: integer
-                            description: Reservas com `status = cancelled`
+                            description: Reservas canceladas no período
                             example: 3
                   monthly_revenue:
                     type: array
@@ -220,13 +313,25 @@ paths:
                           type: number
                           format: double
                           example: 18400.00
+                  best_month:
+                    type: [object, "null"]
+                    description: Mês que mais faturou
+                    properties:
+                      month:
+                        type: string
+                        example: "2026-11"
+                      amount:
+                        type: number
+                        format: double
+                        example: 18400.00
                   category_revenue_share:
                     type: array
+                    description: Peso de cada categoria na receita de aluguer; `amount` é essa percentagem do faturado
                     items:
                       type: object
                       properties:
                         category_id:
-                          type: integer
+                          type: [integer, "null"]
                           format: int64
                           example: 1
                         category_name:
@@ -240,9 +345,28 @@ paths:
                           type: number
                           format: double
                           example: 38.0
+                  top_equipment_revenue:
+                    type: array
+                    description: Top 5 equipamentos que mais faturaram (aluguer com IVA)
+                    items:
+                      type: object
+                      properties:
+                        equipment_id:
+                          type: integer
+                          format: int64
+                          example: 7
+                        equipment_name:
+                          type: string
+                          example: "Painel LED Wall 3×2 m"
+                        revenue:
+                          type: number
+                          format: double
+                          example: 4850.00
                   recent_movements:
                     type: array
-                    description: Últimos registos de `payments`
+                    description: |
+                      Últimos 50 movimentos de dinheiro de `payments`: pagamentos, cauções pagas (MB WAY/Multibanco),
+                      cobranças acima da caução e reembolsos. As cativações no cartão não são dinheiro e não aparecem.
                     items:
                       type: object
                       properties:
@@ -265,10 +389,17 @@ paths:
                           type: string
                           enum: [payment, deposit, refund]
                           example: payment
+                        type_label:
+                          type: string
+                          description: Pagamento, Caução, Atraso / danos, Reembolso, Reembolso (pendente) ou Caução devolvida
+                          example: "Pagamento"
                         payment_method:
                           type: string
                           enum: [mbway, reference, credit_card]
                           example: credit_card
+                        method_label:
+                          type: string
+                          example: "Cartão"
                         status:
                           type: string
                           enum: [pending, completed, failed, refunded]
@@ -283,16 +414,21 @@ paths:
         '403':
           description: Acesso negado (requer papel de administrador).
         '422':
-          description: Período inválido.
+          description: Período ou equipamento inválido.
 
   /relatorios-financeiros/export/csv:
     get:
       summary: Exportar Relatórios Financeiros em CSV (Admin)
-      description: Gera um ficheiro CSV com os movimentos de `payments` e os valores de `devolutions` do período selecionado.
+      description: |
+        Ficheiro CSV (separador `;`, UTF-8 com BOM para o Excel) com os indicadores, a faturação mensal e os
+        movimentos de `payments` do período e do equipamento escolhidos.
       security:
         - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/Period'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/EquipmentId'
       responses:
         '200':
           description: Ficheiro CSV gerado com sucesso.
@@ -301,7 +437,7 @@ paths:
               description: Indica o download do ficheiro e o respetivo nome
               schema:
                 type: string
-                example: 'attachment; filename="relatorio_financeiro_2026.csv"'
+                example: 'attachment; filename="relatorio_financeiro_2026-04-01_2026-11-30.csv"'
           content:
             text/csv:
               schema:
@@ -310,15 +446,20 @@ paths:
           description: Não autenticado.
         '403':
           description: Acesso negado (requer papel de administrador).
+        '422':
+          description: Período ou equipamento inválido.
 
   /relatorios-financeiros/export/pdf:
     get:
       summary: Exportar Relatórios Financeiros em PDF (Admin)
-      description: Gera um documento PDF com os KPIs, os gráficos de evolução mensal e por categoria e os movimentos recentes do período selecionado.
+      description: Documento PDF com os indicadores, a faturação mensal e por categoria, os equipamentos que mais faturaram e os movimentos do período e do equipamento escolhidos.
       security:
         - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/Period'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/EquipmentId'
       responses:
         '200':
           description: Documento PDF gerado com sucesso.
@@ -327,7 +468,7 @@ paths:
               description: Indica o download do ficheiro e o respetivo nome
               schema:
                 type: string
-                example: 'attachment; filename="relatorio_financeiro_2026.pdf"'
+                example: 'attachment; filename="relatorio_financeiro_2026-04-01_2026-11-30.pdf"'
           content:
             application/pdf:
               schema:
@@ -337,6 +478,8 @@ paths:
           description: Não autenticado.
         '403':
           description: Acesso negado (requer papel de administrador).
+        '422':
+          description: Período ou equipamento inválido.
 
 components:
   securitySchemes:
@@ -350,9 +493,83 @@ components:
       name: period
       in: query
       required: false
-      description: Período a analisar, contado a partir do mês atual
+      description: |
+        Período a analisar, contado a partir do mês atual (`6_months` = este mês e os 5 anteriores);
+        `year_to_date` desde 1 de janeiro; `custom` entre `from` e `to`.
+        Por omissão: `6_months` no dashboard e `8_months` nos relatórios financeiros.
       schema:
         type: string
-        enum: [1_month, 3_months, 6_months, 8_months, 12_months, year_to_date]
-        default: 8_months
+        enum: [1_month, 3_months, 6_months, 8_months, 12_months, year_to_date, custom]
         example: 8_months
+    From:
+      name: from
+      in: query
+      required: false
+      description: Início (obrigatório com `period=custom`), AAAA-MM-DD, até hoje
+      schema:
+        type: string
+        format: date
+        example: "2026-11-01"
+    To:
+      name: to
+      in: query
+      required: false
+      description: Fim (obrigatório com `period=custom`), AAAA-MM-DD, depois de `from` e até hoje
+      schema:
+        type: string
+        format: date
+        example: "2026-11-30"
+    EquipmentId:
+      name: equipment_id
+      in: query
+      required: false
+      description: Só os dados deste equipamento (`equipment.id`)
+      schema:
+        type: integer
+        format: int64
+        example: 7
+
+  schemas:
+    PeriodInfo:
+      type: object
+      properties:
+        key:
+          type: string
+          example: "8_months"
+        from:
+          type: string
+          format: date
+          example: "2026-04-01"
+        to:
+          type: string
+          format: date
+          example: "2026-11-30"
+        label:
+          type: string
+          example: "Últimos 8 meses"
+    EquipmentFilter:
+      type: [object, "null"]
+      description: Equipamento escolhido no filtro (null = todos)
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 7
+        name:
+          type: string
+          example: "Painel LED Wall 3×2 m"
+    Comparison:
+      type: object
+      properties:
+        value:
+          type: integer
+          example: 42
+        previous:
+          type: integer
+          description: Valor no período anterior, com o mesmo tamanho
+          example: 30
+        growth_percentage:
+          type: [number, "null"]
+          format: double
+          description: Variação em relação ao período anterior (null se o anterior foi 0)
+          example: 40.0

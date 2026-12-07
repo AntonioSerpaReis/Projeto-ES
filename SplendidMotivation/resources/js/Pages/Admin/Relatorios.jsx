@@ -1,78 +1,122 @@
+import ReportFilters, { filterQuery } from '@/Components/Relatorios/ReportFilters';
 import BarChart from '@/Components/ui/BarChart';
 import Button from '@/Components/ui/Button';
 import PageHeader from '@/Components/ui/PageHeader';
 import RankedBars from '@/Components/ui/RankedBars';
 import StatCard from '@/Components/ui/StatCard';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { euroCents } from '@/lib/money';
+import { dayMonth, monthLong, monthShort } from '@/lib/dates';
+import { euro, euroCents } from '@/lib/money';
+import { comparison, plural } from '@/lib/relatorios';
 import { Head } from '@inertiajs/react';
+import { useState } from 'react';
 
 /**
- * Admin · Relatórios financeiros (ecrã 23, Figma 47:1643). Dados de exemplo até à Fase 9.
- * "Exportar CSV" gera o ficheiro no browser com os movimentos visíveis.
+ * Admin · Relatórios financeiros (ecrã 23, Figma 47:1643): quanto se faturou, a maior encomenda, o que se perdeu
+ * em manutenções, cauções, taxas, danos e reembolsos, a faturação por mês e por categoria, os equipamentos que
+ * mais faturaram e os movimentos. Exportar CSV/PDF descarrega o mesmo relatório pela API.
  */
-const thousands = (v) => v.toFixed(1).replace('.', ',');
-const signed = (v) => `${v >= 0 ? '+' : ''}${euroCents(v)}`;
+const signed = (v) => `${v >= 0 ? '+' : '−'}${euroCents(Math.abs(v))}`;
 
-function exportCsv(movements) {
-    const header = 'Data;Encomenda;Tipo;Método;Valor';
-    const lines = movements.map((m) => [m.date, m.number, m.type, m.method, String(m.value).replace('.', ',')].join(';'));
-    const bom = String.fromCharCode(0xfeff); // para o Excel abrir o UTF-8 com acentos
-    const blob = new Blob([bom, [header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = Object.assign(document.createElement('a'), { href: url, download: 'movimentos.csv' });
-    a.click();
-    URL.revokeObjectURL(url);
+function Panel({ title, subtitle, children }) {
+    return (
+        <section className="flex flex-col gap-6 rounded-frame border border-border bg-surface p-6 sm:p-7">
+            <div className="flex flex-col gap-1">
+                <h2 className="text-[20px] font-semibold text-text">{title}</h2>
+                {subtitle && <p className="text-sm text-text-muted">{subtitle}</p>}
+            </div>
+            {children}
+        </section>
+    );
 }
 
-export default function Relatorios({ stats, monthly, by_category: byCategory, movements }) {
+export default function Relatorios({ report: r, filters, periods, equipment, today }) {
+    const [allMovements, setAllMovements] = useState(false);
+    const k = r.kpis;
+    const scope = r.equipment ? ` · ${r.equipment.name}` : '';
+    const query = new URLSearchParams(filterQuery(filters)).toString();
+    const max = Math.max(0, ...r.monthly_revenue.map((m) => m.amount));
+    const inThousands = max >= 1000;
+    const movements = allMovements ? r.recent_movements : r.recent_movements.slice(0, 5);
+
     return (
         <AdminLayout active="relatorios">
             <Head title="Relatórios financeiros" />
 
             <PageHeader
                 title="Relatórios financeiros"
-                subtitle="Receitas, cauções, reembolsos e taxas de atraso."
+                subtitle={`Faturação, perdas, cauções e reembolsos · ${r.period.label}${scope}`}
                 actions={
                     <>
-                        <select
-                            aria-label="Período"
-                            className="rounded border border-border bg-bg py-3 pl-4 pr-9 text-sm+ font-medium text-text focus:border-text focus:ring-0"
-                        >
-                            <option>Últimos 8 meses</option>
-                            <option>Este ano</option>
-                        </select>
-                        <Button variant="outline" onClick={() => exportCsv(movements)}>
+                        <Button variant="outline" external href={`/api/v1/relatorios-financeiros/export/csv?${query}`}>
                             Exportar CSV
                         </Button>
-                        <Button disabled title="O PDF fica disponível em breve">
+                        <Button external href={`/api/v1/relatorios-financeiros/export/pdf?${query}`}>
                             Exportar PDF
                         </Button>
                     </>
                 }
             />
 
-            <div className="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                {stats.map((s) => (
-                    <StatCard key={s.label} {...s} />
-                ))}
+            <div className="mb-6">
+                <ReportFilters routeName="admin.relatorios" filters={filters} periods={periods} equipment={equipment} today={today} />
             </div>
 
-            <div className="mb-10 grid gap-6 xl:grid-cols-[1fr_380px]">
-                <section className="flex flex-col gap-6 rounded-frame border border-border bg-surface p-6 sm:p-7">
-                    <div className="flex flex-col gap-1">
-                        <h2 className="text-[20px] font-semibold text-text">Receita mensal</h2>
-                        <p className="text-sm text-text-muted">Receita por mês (€ milhares)</p>
-                    </div>
-                    <BarChart data={monthly} format={thousands} caption="Receita mensal em milhares de euros, abril a novembro" />
-                </section>
-                <section className="flex flex-col gap-6 rounded-frame border border-border bg-surface p-6 sm:p-7">
-                    <div className="flex flex-col gap-1">
-                        <h2 className="text-[20px] font-semibold text-text">Receita por categoria</h2>
-                        <p className="text-sm text-text-muted">Percentagem do total</p>
-                    </div>
-                    <RankedBars items={byCategory} format={(v) => `${v}%`} ranked={false} />
-                </section>
+            <div className="mb-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard label={r.equipment ? `Faturado · ${r.equipment.name}` : 'Faturado'} value={euro(k.total_revenue.amount)} {...comparison(k.total_revenue)} />
+                <StatCard label="Faturado este mês" value={euro(k.revenue_this_month.amount)} hint={monthLong(today.slice(0, 7))} />
+                <StatCard
+                    label="Maior encomenda"
+                    value={k.largest_order ? euro(k.largest_order.amount) : '—'}
+                    hint={k.largest_order ? `encomenda ${k.largest_order.order_reference}` : 'sem encomendas no período'}
+                />
+                <StatCard
+                    label="Perdido em manutenções"
+                    value={euro(k.maintenance_losses.amount)}
+                    hint={`reparações ${euro(k.maintenance_losses.repair_costs)} · aluguer perdido ${euro(k.maintenance_losses.lost_rentals)}`}
+                />
+            </div>
+            <div className="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard label="Caução retida" value={euro(k.retained_deposits.amount)} hint={`em ${plural(k.retained_deposits.devolutions_count, 'devolução', 'devoluções')}`} />
+                <StatCard label="Taxas de atraso" value={euro(k.late_fees.amount)} hint={plural(k.late_fees.late_returns_count, 'devolução com atraso', 'devoluções com atraso')} />
+                <StatCard label="Danos cobrados" value={euro(k.damage_fees.amount)} hint={plural(k.damage_fees.damaged_items_count, 'item avariado', 'itens avariados')} />
+                <StatCard label="Reembolsos" value={euro(k.refunds.amount)} hint={plural(k.refunds.cancellations_count, 'cancelamento', 'cancelamentos')} />
+            </div>
+
+            <div className="mb-8 grid gap-6 xl:grid-cols-[1fr_380px]">
+                <Panel
+                    title="Faturação mensal"
+                    subtitle={`${inThousands ? 'Faturado por mês (€ milhares)' : 'Faturado por mês (€)'}${
+                        r.best_month ? ` · melhor mês: ${monthLong(r.best_month.month)}, ${euro(r.best_month.amount)}` : ''
+                    }`}
+                >
+                    <BarChart
+                        data={r.monthly_revenue.map((m) => ({ label: monthShort(m.month), value: m.amount }))}
+                        format={(v) => (inThousands ? (v / 1000).toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : Math.round(v).toLocaleString('pt-PT'))}
+                        caption={`Faturação mensal${scope}`}
+                    />
+                </Panel>
+                <Panel title="Faturação por categoria" subtitle="Percentagem do aluguer">
+                    {r.category_revenue_share.length > 0 ? (
+                        <RankedBars
+                            items={r.category_revenue_share.map((c) => ({ name: c.category_name, value: c.percentage }))}
+                            format={(v) => `${v.toLocaleString('pt-PT')}%`}
+                            ranked={false}
+                        />
+                    ) : (
+                        <p className="text-sm text-text-muted">Sem alugueres no período.</p>
+                    )}
+                </Panel>
+            </div>
+
+            <div className="mb-10">
+                <Panel title="Equipamentos que mais faturaram" subtitle={`Aluguer com IVA · ${r.period.label}`}>
+                    {r.top_equipment_revenue.length > 0 ? (
+                        <RankedBars items={r.top_equipment_revenue.map((e) => ({ name: e.equipment_name, value: e.revenue }))} format={euro} />
+                    ) : (
+                        <p className="text-sm text-text-muted">Sem alugueres no período.</p>
+                    )}
+                </Panel>
             </div>
 
             <section aria-labelledby="movimentos-titulo" className="flex flex-col gap-4">
@@ -80,7 +124,11 @@ export default function Relatorios({ stats, monthly, by_category: byCategory, mo
                     <h2 id="movimentos-titulo" className="text-[20px] font-semibold text-text">
                         Movimentos recentes
                     </h2>
-                    <span className="text-sm text-text-muted">Ver todos →</span>
+                    {r.recent_movements.length > 5 && (
+                        <button type="button" onClick={() => setAllMovements((v) => !v)} className="text-sm text-text-muted hover:text-text">
+                            {allMovements ? 'Ver menos ↑' : 'Ver todos →'}
+                        </button>
+                    )}
                 </div>
                 <div className="overflow-x-auto rounded-frame border border-border bg-surface">
                     <table className="w-full min-w-[680px] text-sm+">
@@ -94,13 +142,20 @@ export default function Relatorios({ stats, monthly, by_category: byCategory, mo
                             </tr>
                         </thead>
                         <tbody>
+                            {movements.length === 0 && (
+                                <tr>
+                                    <td colSpan={5} className="px-6 py-8 text-center text-text-muted">
+                                        Sem movimentos no período.
+                                    </td>
+                                </tr>
+                            )}
                             {movements.map((m) => (
-                                <tr key={`${m.number}-${m.type}`} className="border-b border-border last:border-b-0">
-                                    <td className="px-6 py-4 font-semibold text-text">{m.date}</td>
-                                    <td className="px-4 py-4 text-text-muted">{m.number}</td>
-                                    <td className="px-4 py-4 text-text-muted">{m.type}</td>
-                                    <td className="px-4 py-4 text-text-muted">{m.method}</td>
-                                    <td className="px-6 py-4 text-right text-text-muted">{signed(m.value)}</td>
+                                <tr key={m.payment_id} className="border-b border-border last:border-b-0">
+                                    <td className="px-6 py-4 font-semibold text-text">{dayMonth(new Date(m.date).toLocaleDateString('sv-SE'))}</td>
+                                    <td className="px-4 py-4 text-text-muted">{m.order_reference}</td>
+                                    <td className="px-4 py-4 text-text-muted">{m.type_label}</td>
+                                    <td className="px-4 py-4 text-text-muted">{m.method_label}</td>
+                                    <td className="px-6 py-4 text-right text-text-muted">{signed(m.amount)}</td>
                                 </tr>
                             ))}
                         </tbody>

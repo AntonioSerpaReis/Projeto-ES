@@ -774,6 +774,16 @@ components:
           type: string
           enum: [mbway, reference, credit_card]
           example: credit_card
+        card_brand:
+          type: [string, "null"]
+          description: Marca do cartão (visa, mastercard, amex, …), lida do gateway. Só em `credit_card`.
+          example: visa
+        card_last4:
+          type: [string, "null"]
+          minLength: 4
+          maxLength: 4
+          description: Últimos 4 dígitos do cartão ("Visa •••• 4242"). O número completo nunca é guardado (PCI-DSS).
+          example: "4242"
         transaction_reference:
           type: [string, "null"]
           maxLength: 255

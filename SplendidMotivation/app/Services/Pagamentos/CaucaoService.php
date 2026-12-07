@@ -166,6 +166,8 @@ class CaucaoService
                         'status' => 'completed',
                         'payment_method' => 'credit_card',
                         'transaction_reference' => $result->paymentReference,
+                        'card_brand' => $card->card_brand,
+                        'card_last4' => $card->card_last4,
                         'captured_at' => now(),
                     ]);
                     $charged += $excess;

@@ -18,10 +18,10 @@ class AdminPagesTest extends TestCase
     public static function pages(): array
     {
         return [
-            'dashboard' => ['/admin', 'Admin/Dashboard', 'stats'],
+            'dashboard' => ['/admin', 'Admin/Dashboard', 'report.monthly_reservations'],
             'inventário' => ['/admin/inventario', 'Admin/Inventario', 'equipment'],
             'manutenção' => ['/admin/manutencao', 'Admin/Manutencao', 'items'],
-            'relatórios' => ['/admin/relatorios', 'Admin/Relatorios', 'monthly'],
+            'relatórios' => ['/admin/relatorios', 'Admin/Relatorios', 'report.monthly_revenue'],
             'utilizadores' => ['/admin/utilizadores', 'Admin/Utilizadores', 'users.items'],
         ];
     }
@@ -50,10 +50,12 @@ class AdminPagesTest extends TestCase
 
     public function test_utilizadores_uses_real_users_with_role_counts_and_filters(): void
     {
-        $admin = User::factory()->admin()->create(['name' => 'Ana Admin']);
-        User::factory()->staff()->create(['name' => 'Marta Costa']);
-        User::factory()->count(2)->create();
-        User::factory()->create(['name' => 'Pedro Lima'])->delete(); // desativado também aparece
+        $admin = User::factory()->admin()->create(['name' => 'Ana Admin', 'email' => 'admin@example.com']);
+        User::factory()->staff()->create(['name' => 'Marta Costa', 'email' => 'marta@example.com']);
+        // nomes e emails fixos: um nome aleatório do Faker pode conter "pedro" e baralhar a pesquisa
+        User::factory()->create(['name' => 'Ana Ribeiro', 'email' => 'ana@example.com']);
+        User::factory()->create(['name' => 'João Silva', 'email' => 'joao@example.com']);
+        User::factory()->create(['name' => 'Pedro Lima', 'email' => 'pedro@example.com'])->delete(); // desativado também aparece
 
         $this->actingAs($admin)
             ->get('/admin/utilizadores')

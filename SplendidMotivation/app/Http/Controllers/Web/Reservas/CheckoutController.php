@@ -127,7 +127,10 @@ class CheckoutController extends Controller
                 'status_message' => $receipt['status_message'],
                 'start_date' => $receipt['start_date'],
                 'end_date' => $receipt['end_date'],
-                'payment_method' => OrderPresenter::paymentMethodLabel($receipt['payment_method']),
+                // "Visa •••• 4242" depois de pago; antes disso (MB WAY/Multibanco por pagar), o meio escolhido.
+                'payment_method' => ($paid = $this->depositos->paymentMethodLabel($reservation->id)) !== '—'
+                    ? $paid
+                    : OrderPresenter::paymentMethodLabel($receipt['payment_method']),
                 'deposit' => $deposit['amount'],
                 'deposit_label' => self::depositLabel($deposit),
                 'total_paid' => $receipt['total_paid'],

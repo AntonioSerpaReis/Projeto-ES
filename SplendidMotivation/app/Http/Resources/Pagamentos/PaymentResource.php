@@ -27,6 +27,8 @@ class PaymentResource extends JsonResource
             'amount' => (float) $this->amount,
             'status' => $this->status,
             'payment_method' => $this->payment_method,
+            'card_brand' => $this->card_brand,
+            'card_last4' => $this->card_last4,
             'transaction_reference' => $this->transaction_reference,
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),

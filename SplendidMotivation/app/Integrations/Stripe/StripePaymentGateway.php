@@ -65,7 +65,9 @@ class StripePaymentGateway implements PaymentGateway
             ], ['idempotency_key' => "{$key}-customer"])->id;
 
             $paymentMethodId = $this->paymentMethodFrom((string) $charge->cardToken, $key);
-            $stripe->paymentMethods->attach($paymentMethodId, ['customer' => $customerId], ['idempotency_key' => "{$key}-attach"]);
+            $attached = $stripe->paymentMethods->attach($paymentMethodId, ['customer' => $customerId], ['idempotency_key' => "{$key}-attach"]);
+            // Marca e últimos 4 dígitos para mostrar "Visa •••• 4242" (nunca o número completo).
+            $card = [$attached->card->brand ?? null, $attached->card->last4 ?? null];
 
             $holdNow = $charge->deposit > 0 && ! $charge->deferDeposit;
 
@@ -100,11 +102,13 @@ class StripePaymentGateway implements PaymentGateway
             PaymentIntent::STATUS_SUCCEEDED => new PaymentResult(
                 PaymentResult::COMPLETED, $paymentIntent->id, $depositIntent?->id,
                 depositStatus: $depositStatus, gatewayCustomerId: $customerId, paymentMethodId: $paymentMethodId,
+                cardBrand: $card[0], cardLast4: $card[1],
             ),
             // Raro com cartão: o Stripe confirma depois por webhook (payment_intent.succeeded).
             PaymentIntent::STATUS_PROCESSING => new PaymentResult(
                 PaymentResult::PENDING, $paymentIntent->id, $depositIntent?->id,
                 depositStatus: $depositStatus, gatewayCustomerId: $customerId, paymentMethodId: $paymentMethodId,
+                cardBrand: $card[0], cardLast4: $card[1],
             ),
             default => $this->failAndRelease($paymentIntent->id, $depositIntent?->id),
         };

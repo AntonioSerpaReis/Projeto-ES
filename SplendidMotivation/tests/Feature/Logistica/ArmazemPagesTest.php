@@ -134,6 +134,7 @@ class ArmazemPagesTest extends TestCase
                 ->where('devolution.late_days', 2)
                 ->where('devolution.late_fee_per_day', 36)
                 ->where('devolution.deposit', 0)
+                ->where('devolution.charge_method', 'sem pagamento registado')
                 ->where('devolution.items.0.quantity', 2)
                 ->has('devolution.severities', 3));
 
@@ -142,6 +143,17 @@ class ArmazemPagesTest extends TestCase
         ]])->assertOk();
 
         $this->actingAs($this->staff)->get("/ops/devolucoes/{$rental->id}")->assertNotFound();
+    }
+
+    public function test_devolution_page_shows_the_card_used(): void
+    {
+        $reservation = $this->reservation('in_progress', '2026-12-09', '2026-12-12');
+        $rental = Rental::factory()->create(['reservation_id' => $reservation->id, 'staff_id' => $this->staff->id, 'status' => 'active']);
+        Payment::factory()->create(['reservations_id' => $reservation->id, 'type' => 'payment', 'amount' => 100, 'status' => 'completed',
+            'payment_method' => 'credit_card', 'card_brand' => 'visa', 'card_last4' => '4242', 'transaction_reference' => 'pi_x']);
+
+        $this->actingAs($this->staff)->get("/ops/devolucoes/{$rental->id}")->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('devolution.charge_method', 'Visa •••• 4242')->where('devolution.card', true));
     }
 
     public function test_collected_equipment_is_not_late_when_collected_on_the_scheduled_day(): void

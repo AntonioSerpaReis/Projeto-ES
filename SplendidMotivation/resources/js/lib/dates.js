@@ -61,3 +61,15 @@ export function periodLabel(startIso, endIso) {
 
     return sm === em ? `${sd} – ${paddedDate(endIso)}` : `${sd} ${sm} – ${paddedDate(endIso)}`;
 }
+
+/** "2026-11" → "Nov" (eixo dos gráficos mensais, como no mockup "Abr Mai Jun…"). */
+export function monthShort(ym) {
+    const m = MONTHS[Number(ym.slice(5, 7)) - 1];
+
+    return m.charAt(0).toUpperCase() + m.slice(1);
+}
+
+/** "2026-11" → "Novembro 2026". */
+export function monthLong(ym) {
+    return monthTitle(ym.slice(0, 4), Number(ym.slice(5, 7)) - 1);
+}

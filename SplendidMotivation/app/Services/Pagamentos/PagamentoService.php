@@ -119,7 +119,10 @@ class PagamentoService
                 default => 'pending',
             };
 
-            $paymentRow->fill(['status' => $status, 'transaction_reference' => $result->paymentReference])->save();
+            // Marca e últimos 4 dígitos do cartão ("Visa •••• 4242"), quando o gateway os devolve.
+            $card = ['card_brand' => $result->cardBrand, 'card_last4' => $result->cardLast4];
+
+            $paymentRow->fill(['status' => $status, 'transaction_reference' => $result->paymentReference] + $card)->save();
 
             if ($depositRow !== null) {
                 $deferred = $result->depositStatus === PaymentResult::DEFERRED && $status !== 'failed';
@@ -129,7 +132,7 @@ class PagamentoService
                     'transaction_reference' => $deferred ? null : ($result->depositReference ?? $result->paymentReference),
                     'authorize_on' => $deferred ? $authorizeOn : null,
                     'authorized_at' => $method === 'credit_card' && ! $deferred && $status !== 'failed' ? now() : null,
-                ]);
+                ] + $card);
             }
 
             // Cartão guardado para cativar/renovar a caução e cobrar danos sem o cliente presente.

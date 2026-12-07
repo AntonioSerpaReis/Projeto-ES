@@ -4,6 +4,7 @@ namespace App\Services\Pagamentos;
 
 use App\Models\Payment;
 use App\Support\Relatorios\Periodo;
+use App\Support\Reservas\OrderPresenter;
 use Illuminate\Support\Collection;
 
 /**
@@ -57,7 +58,7 @@ class PagamentoStatsService
      * Últimos movimentos de dinheiro (contrato: `recent_movements`), com `label` para a página.
      *
      * @param  array<int, int>|null  $reservationIds
-     * @return Collection<int, array{payment_id: int, date: string, reservations_id: int, type: string, payment_method: string, status: string, amount: float, label: string}>
+     * @return Collection<int, array{payment_id: int, date: string, reservations_id: int, type: string, payment_method: string, status: string, amount: float, method_label: string, label: string}>
      */
     public function movements(Periodo $periodo, int $limit = 50, ?array $reservationIds = null): Collection
     {
@@ -84,6 +85,7 @@ class PagamentoStatsService
                 'payment_method' => $p->payment_method,
                 'status' => $p->status,
                 'amount' => round($p->type === 'refund' ? -(float) $p->amount : (float) $p->amount, 2),
+                'method_label' => OrderPresenter::paymentMethodLabel($p->payment_method, $p->card_brand, $p->card_last4),
                 'label' => match (true) {
                     $p->type === 'payment' => __('Pagamento'),
                     $p->type === 'refund' => $p->status === 'pending' ? __('Reembolso (pendente)') : __('Reembolso'),
@@ -91,16 +93,5 @@ class PagamentoStatsService
                     default => __('Caução'),
                 },
             ]);
-    }
-
-    /** "Cartão", "MB WAY" ou "Multibanco". */
-    public static function methodLabel(?string $method): string
-    {
-        return match ($method) {
-            'credit_card' => __('Cartão'),
-            'mbway' => 'MB WAY',
-            'reference' => 'Multibanco',
-            default => '—',
-        };
     }
 }

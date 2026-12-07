@@ -3,6 +3,7 @@
 namespace App\Services\Pagamentos;
 
 use App\Models\Payment;
+use App\Support\Reservas\OrderPresenter;
 
 /**
  * Consultas à tabela `payments` para outros domínios (o histórico de reservas mostra a caução e a
@@ -90,5 +91,18 @@ class PagamentoQueryService
             ->where('status', 'completed')
             ->latest('id')
             ->value('payment_method');
+    }
+
+    /** Meio do último pagamento concluído como aparece no ecrã: "Visa •••• 4242", "MB WAY", … ou "—". */
+    public function paymentMethodLabel(int $reservationId): string
+    {
+        $row = Payment::query()
+            ->where('reservations_id', $reservationId)
+            ->whereIn('type', ['payment', 'deposit'])
+            ->where('status', 'completed')
+            ->latest('id')
+            ->first(['payment_method', 'card_brand', 'card_last4']);
+
+        return OrderPresenter::paymentMethodLabel($row?->payment_method, $row?->card_brand, $row?->card_last4);
     }
 }
