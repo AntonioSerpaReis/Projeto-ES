@@ -24,6 +24,7 @@ class Payment extends Model
         'authorize_on',
         'authorized_at',
         'captured_at',
+        'terms_accepted_at',
     ];
 
     protected function casts(): array
@@ -33,6 +34,7 @@ class Payment extends Model
             'authorize_on' => 'date',
             'authorized_at' => 'datetime',
             'captured_at' => 'datetime',
+            'terms_accepted_at' => 'datetime',
         ];
     }
 

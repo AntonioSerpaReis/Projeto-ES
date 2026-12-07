@@ -25,8 +25,9 @@ use Illuminate\Support\Carbon;
  * - véspera do início: cliente → SMS; último dia: cliente → SMS, Staff e Admin → email "Devolução a vencer";
  * - véspera das entregas (18h): cada colaborador → email com as entregas e recolhas de amanhã;
  * - cancelada, expirada, pagamento falhado, caução não cativada, entrega/recolha feita: cliente;
- * - levantamento no armazém e devolução registados: cliente; acerto da caução: cliente (e o Admin, se
- *   ficar valor em dívida);
+ * - levantamento no armazém e devolução registados: cliente; acerto da caução: proposta com o prazo para
+ *   contestar e acerto feito → cliente; danos para aprovar, contestação, valor em dívida e dívida paga →
+ *   Admin; decisão sobre a contestação → cliente;
  * - manutenção concluída: quem a abriu (se foi outra pessoa a concluir).
  *
  * Recebe cada evento uma só vez (ProcessarEvento + processed_events). Os dados de outros domínios vêm
@@ -55,6 +56,10 @@ class AlertarUtilizador implements EventHandler
             'reservation.picked_up' => $this->reservationPickedUp($event),
             'reservation.completed' => $this->reservationCompleted($event),
             'payment.deposit_settled' => $this->depositSettled($event),
+            'payment.settlement_proposed' => $this->settlementProposed($event),
+            'payment.settlement_disputed' => $this->settlementDisputed($event),
+            'payment.settlement_decided' => $this->settlementDecided($event),
+            'payment.debt_paid' => $this->debtPaid($event),
             'equipment.maintenance_completed' => $this->maintenanceCompleted($event),
             'schedule.reservation_starting' => $this->reservationStarting($event),
             'schedule.reservation_ending' => $this->reservationEnding($event),
@@ -271,8 +276,8 @@ class AlertarUtilizador implements EventHandler
 
         $parts = array_filter([
             $returned > 0 ? ($card ? 'Libertámos ' : 'Vamos reembolsar ').self::euro($returned).' da caução.' : null,
-            $charged > 0 ? 'Cobrámos '.self::euro($charged).' (atraso e/ou danos).' : null,
-            $outstanding > 0 ? 'Ficam por pagar '.self::euro($outstanding).': vamos contactar-te.' : null,
+            $charged > 0 ? 'Ficaram '.self::euro($charged).' da caução (atraso e/ou danos).' : null,
+            $outstanding > 0 ? 'Ficam por pagar '.self::euro($outstanding).', acima da caução: podes pagar com cartão, MB WAY ou Multibanco na página do acerto.' : null,
         ]);
 
         $this->notificacoes->notify(
@@ -289,10 +294,124 @@ class AlertarUtilizador implements EventHandler
                     $memberId,
                     'deposit',
                     'Valor em dívida',
-                    "Reserva {$ref}: não foi possível cobrar ".self::euro($outstanding).' (sem cartão guardado ou cobrança recusada). Contactar o cliente.',
+                    "Reserva {$ref}: ficaram por pagar ".self::euro($outstanding).' acima da caução. O cliente foi avisado e pode pagar na página do acerto.',
                     $reservationId,
                 );
             }
+        }
+    }
+
+    /**
+     * Proposta de acerto: no estado `proposed` o cliente recebe o detalhe e o prazo para contestar; no
+     * estado `review` (danos acima do limite) o Admin é avisado de que tem de rever primeiro.
+     */
+    private function settlementProposed(DomainEvent $event): void
+    {
+        $reservationId = $event->int('reservation_id');
+        $userId = $event->int('user_id');
+        if ($reservationId === null || $userId === null || ! $this->reservas->exists($reservationId)) {
+            return;
+        }
+
+        $ref = ReservaService::reference($reservationId);
+        $late = (float) ($event->data['late_fee'] ?? 0);
+        $damage = (float) ($event->data['damage_fee'] ?? 0);
+        $due = (float) ($event->data['amount_due'] ?? 0);
+        $deposit = (float) ($event->data['deposit'] ?? 0);
+
+        if ($event->string('status') === 'review') {
+            foreach ($this->perfis->teamMemberIds(['admin']) as $adminId) {
+                $this->notificacoes->notify(
+                    $adminId,
+                    'deposit',
+                    'Danos para aprovar',
+                    "Reserva {$ref}: danos de ".self::euro($damage).' (caução de '.self::euro($deposit).'). Revê o valor antes de o cliente ser avisado.',
+                    $reservationId,
+                );
+            }
+
+            return;
+        }
+
+        $detail = implode(' e ', array_filter([
+            $late > 0 ? 'atraso '.self::euro($late) : null,
+            $damage > 0 ? 'danos '.self::euro($damage) : null,
+        ]));
+        $fromDeposit = min($due, $deposit);
+        $excess = round(max(0.0, $due - $deposit), 2);
+        $deadlineAt = $event->string('contest_deadline');
+        $deadline = $deadlineAt === null ? null : $this->dateTime(Carbon::parse($deadlineAt));
+
+        $this->notificacoes->notify(
+            $userId,
+            'deposit',
+            "Acerto da caução da reserva {$ref}",
+            "Na devolução foram registados {$detail} (total ".self::euro($due).'). '
+                .self::euro($fromDeposit).' saem da caução'.($excess > 0 ? ' e '.self::euro($excess).' ficam por pagar' : '').'. '
+                .'Vê o detalhe e as fotografias na página do acerto'.($deadline !== null ? "; podes contestar até {$deadline}." : '.'),
+            $reservationId,
+        );
+    }
+
+    /** O cliente contestou: o Admin decide (nada é cobrado até lá). O motivo fica na página do acerto. */
+    private function settlementDisputed(DomainEvent $event): void
+    {
+        $reservationId = $event->int('reservation_id');
+        if ($reservationId === null || ! $this->reservas->exists($reservationId)) {
+            return;
+        }
+
+        $ref = ReservaService::reference($reservationId);
+
+        foreach ($this->perfis->teamMemberIds(['admin']) as $adminId) {
+            $this->notificacoes->notify(
+                $adminId,
+                'deposit',
+                'Acerto contestado',
+                "O cliente contestou o acerto da reserva {$ref} (".self::euro((float) ($event->data['amount_due'] ?? 0)).'). A cobrança está suspensa até decidires.',
+                $reservationId,
+            );
+        }
+    }
+
+    /** Decisão do Admin sobre a contestação: o cliente sabe o valor final. */
+    private function settlementDecided(DomainEvent $event): void
+    {
+        $reservationId = $event->int('reservation_id');
+        $userId = $event->int('user_id');
+        if ($reservationId === null || $userId === null || ! $this->reservas->exists($reservationId)) {
+            return;
+        }
+
+        $due = (float) ($event->data['amount_due'] ?? 0);
+
+        $this->notificacoes->notify(
+            $userId,
+            'deposit',
+            'Decisão sobre o acerto da reserva '.ReservaService::reference($reservationId),
+            $due > 0
+                ? 'Revimos o acerto: o valor final é '.self::euro($due).'. A explicação está na página do acerto.'
+                : 'Revimos o acerto: não há nada a cobrar. A caução é devolvida por inteiro.',
+            $reservationId,
+        );
+    }
+
+    /** O cliente pagou o que ficou em dívida: avisa o Admin. */
+    private function debtPaid(DomainEvent $event): void
+    {
+        $reservationId = $event->int('reservation_id');
+        if ($reservationId === null || ! $this->reservas->exists($reservationId)) {
+            return;
+        }
+
+        foreach ($this->perfis->teamMemberIds(['admin']) as $adminId) {
+            $this->notificacoes->notify(
+                $adminId,
+                'deposit',
+                'Dívida paga',
+                'Reserva '.ReservaService::reference($reservationId).': o cliente pagou '.self::euro((float) ($event->data['outstanding'] ?? 0)).' que estavam em dívida.',
+                $reservationId,
+            );
         }
     }
 

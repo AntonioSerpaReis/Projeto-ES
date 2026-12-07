@@ -4,6 +4,7 @@ namespace Tests\Feature\Logistica;
 
 use App\Contracts\PaymentGateway;
 use App\Models\Delivery;
+use App\Models\DepositSettlement;
 use App\Models\Devolution;
 use App\Models\DevolutionItem;
 use App\Models\Equipment;
@@ -14,9 +15,8 @@ use App\Models\Rental;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\User;
-use App\Support\Pagamentos\PaymentResult;
+use App\Services\Pagamentos\AcertoCaucaoService;
 use App\Support\Pagamentos\RefundResult;
-use App\Support\Pagamentos\SavedCardCharge;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -276,8 +276,8 @@ class LevantamentosDevolucoesApiTest extends TestCase
         [$reservation] = $this->withClient();
         $this->cardDeposit($reservation, 100);
 
-        $this->mock(PaymentGateway::class, function (MockInterface $m) {
-            $m->shouldReceive('captureDeposit')->once()->with('credit_card', 'pi_hold', 76.0);
+        $gateway = $this->mock(PaymentGateway::class, function (MockInterface $m) {
+            $m->shouldNotReceive('captureDeposit');
             $m->shouldNotReceive('chargeSavedCard');
         });
 
@@ -312,24 +312,38 @@ class LevantamentosDevolucoesApiTest extends TestCase
             (int) $maintenance->equipment_id, $maintenance->quantity, $maintenance->type, $maintenance->status, (int) $maintenance->staff_id,
         ]);
         $this->assertStringContainsString('Microfone sem sinal', $maintenance->description);
+
+        // Nada é capturado já: o cliente tem 48 h para contestar (danos de 40 € ≤ 50 % da caução: sem Admin).
+        $settlement = DepositSettlement::query()->where('reservations_id', $reservation->id)->sole();
+        $this->assertSame(['proposed', 76.0], [$settlement->status, $settlement->amountDue()]);
+        $this->assertTrue($settlement->contest_deadline->between(now()->addHours(47), now()->addHours(49)));
+        $this->assertNull(Payment::query()->where('reservations_id', $reservation->id)->where('type', 'deposit')->value('captured_at'));
+
+        // Fim do prazo sem contestação: captura 76 € da cativação e liberta o resto.
+        $gateway->shouldReceive('captureDeposit')->once()->with('credit_card', 'pi_hold', 76.0);
+        $this->travel(49)->hours();
+        $this->assertSame(1, app(AcertoCaucaoService::class)->settleDue());
+
+        $this->assertSame(['settled', 76.0, 24.0, 0.0], [
+            $settlement->fresh()->status, (float) $settlement->fresh()->charged, (float) $settlement->fresh()->returned, (float) $settlement->fresh()->outstanding,
+        ]);
         $this->assertNotNull(Payment::query()->where('reservations_id', $reservation->id)->where('type', 'deposit')->value('captured_at'));
     }
 
-    public function test_charges_above_the_deposit_are_charged_on_the_saved_card(): void
+    public function test_damage_above_the_deposit_needs_the_admin_and_the_excess_is_never_charged_to_the_card(): void
     {
+        $admin = User::factory()->admin()->create();
         [$reservation] = $this->withClient();
         $this->cardDeposit($reservation, 100);
 
-        $this->mock(PaymentGateway::class, function (MockInterface $m) {
-            $m->shouldReceive('captureDeposit')->once()->with('credit_card', 'pi_hold', 100.0);
-            $m->shouldReceive('chargeSavedCard')->once()
-                ->withArgs(fn (SavedCardCharge $c) => $c->amount === 50.0 && $c->paymentMethodId === 'pm_1')
-                ->andReturn(new PaymentResult(PaymentResult::COMPLETED, 'pi_extra'));
+        $gateway = $this->mock(PaymentGateway::class, function (MockInterface $m) {
+            $m->shouldNotReceive('captureDeposit');
+            $m->shouldNotReceive('chargeSavedCard');
         });
 
         $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", [
             'items' => [
-                ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged', 'damage_type' => 'Dano físico', 'severity' => 'high'],
+                ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged', 'damage_type' => 'Dano físico', 'severity' => 'high', 'damage_notes' => 'Tampa partida.', 'damage_photo_url' => 'https://exemplo.pt/mesa.jpg'],
                 ['equipment_id' => $this->mics->id, 'quantity' => 2, 'condition_status' => 'good'],
             ],
             'damage_fee' => 150,
@@ -340,8 +354,20 @@ class LevantamentosDevolucoesApiTest extends TestCase
             ->assertJsonPath('devolution.deposit_returned', false)
             ->assertJsonPath('devolution.deposit_retained_amount', 100);
 
-        $this->assertDatabaseHas('payments', ['reservations_id' => $reservation->id, 'type' => 'deposit', 'amount' => 50, 'transaction_reference' => 'pi_extra']);
-        $this->assertDatabaseMissing('notifications', ['title' => 'Valor em dívida']);
+        // 150 € de danos > 50 % da caução: o Admin revê antes de o cliente ser avisado.
+        $settlement = DepositSettlement::query()->where('reservations_id', $reservation->id)->sole();
+        $this->assertSame('review', $settlement->status);
+        $this->assertNull($settlement->contest_deadline);
+
+        app(AcertoCaucaoService::class)->decide($settlement, $admin, 0, 150, null);
+        $this->assertSame('proposed', $settlement->fresh()->status);
+
+        $gateway->shouldReceive('captureDeposit')->once()->with('credit_card', 'pi_hold', 100.0);
+        $this->travel(49)->hours();
+        app(AcertoCaucaoService::class)->settleDue();
+
+        $this->assertSame([100.0, 50.0], [(float) $settlement->fresh()->charged, (float) $settlement->fresh()->outstanding]);
+        $this->assertDatabaseMissing('payments', ['reservations_id' => $reservation->id, 'amount' => 50]);
     }
 
     public function test_paid_deposit_is_partly_refunded_and_the_excess_is_left_outstanding_for_the_admin(): void
@@ -358,6 +384,11 @@ class LevantamentosDevolucoesApiTest extends TestCase
         });
 
         $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", ['items' => $this->allGood(), 'late_fee' => 30])->assertOk();
+        $this->assertDatabaseMissing('payments', ['reservations_id' => $reservation->id, 'type' => 'refund']);
+
+        $this->travel(49)->hours();
+        app(AcertoCaucaoService::class)->settleDue();
+        $this->travel(-49)->hours();
 
         $this->assertDatabaseHas('payments', ['reservations_id' => $reservation->id, 'type' => 'refund', 'amount' => 70, 'status' => 'completed']);
         $this->assertDatabaseMissing('notifications', ['users_id' => $admin->id, 'title' => 'Valor em dívida']);
@@ -368,11 +399,18 @@ class LevantamentosDevolucoesApiTest extends TestCase
 
         $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$other->id}/devolucao", [
             'items' => [
-                ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged', 'damage_type' => 'Peça em falta'],
+                ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged', 'damage_type' => 'Peça em falta', 'damage_notes' => 'Falta a fonte.', 'damage_photo_url' => 'https://exemplo.pt/mesa.jpg'],
                 ['equipment_id' => $this->mics->id, 'quantity' => 2, 'condition_status' => 'good'],
             ],
             'damage_fee' => 250,
         ])->assertOk()->assertJsonPath('devolution.deposit_retained_amount', 100);
+
+        // Contestado e mantido pelo Admin: a decisão fecha o acerto logo.
+        $settlement = DepositSettlement::query()->where('reservations_id', $other->id)->sole();
+        app(AcertoCaucaoService::class)->decide($settlement, $admin, 0, 250, null);
+        app(AcertoCaucaoService::class)->contest($settlement->fresh(), 'A mesa já vinha sem a fonte.');
+        app(AcertoCaucaoService::class)->decide($settlement->fresh(), $admin, 0, 250, 'A fonte constava na lista do levantamento.');
+        $this->assertSame(['settled', 150.0], [$settlement->fresh()->status, (float) $settlement->fresh()->outstanding]);
 
         $this->assertDatabaseMissing('payments', ['reservations_id' => $other->id, 'type' => 'refund']);
         $debt = Notification::query()->where('users_id', $admin->id)->where('title', 'Valor em dívida')->sole();
@@ -392,6 +430,14 @@ class LevantamentosDevolucoesApiTest extends TestCase
             ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged'],
             ['equipment_id' => $this->mics->id, 'quantity' => 2, 'condition_status' => 'good'],
         ]])->assertUnprocessable()->assertJsonValidationErrors('items.0.damage_type');
+
+        // danos cobrados sem avaria marcada, ou com avaria sem descrição nem fotografia
+        $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", ['items' => $this->allGood(), 'damage_fee' => 50])
+            ->assertUnprocessable()->assertJsonValidationErrors('damage_fee');
+        $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", ['damage_fee' => 50, 'items' => [
+            ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged', 'damage_type' => 'Dano físico'],
+            ['equipment_id' => $this->mics->id, 'quantity' => 2, 'condition_status' => 'good'],
+        ]])->assertUnprocessable()->assertJsonValidationErrors(['items.0.damage_notes', 'items.0.damage_photos']);
 
         // faltam unidades
         $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", ['items' => [

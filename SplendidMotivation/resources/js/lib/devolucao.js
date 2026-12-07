@@ -7,7 +7,7 @@ const positive = (n) => Math.max(0, Number(n) || 0);
 
 /**
  * Taxa de atraso + danos a cobrar, o que fica retido da caução, o que volta ao cliente e o excedente
- * (cobrado no cartão guardado ou, sem cartão, em dívida).
+ * (fica em dívida: nunca se cobra o cartão guardado).
  */
 export function settlement({ deposit, lateFee, applyLateFee, retain, damageFee }) {
     const late = applyLateFee ? round(positive(lateFee)) : 0;
@@ -65,4 +65,19 @@ export function toFormData(data, form = new FormData(), prefix = '') {
     });
 
     return form;
+}
+
+/**
+ * Danos cobrados têm de ficar comprovados (o cliente vê-os antes de a caução ser capturada): devolve a
+ * mensagem do que falta, ou null. O servidor valida o mesmo.
+ */
+export function damageProofProblem(items, states, damageFee) {
+    if (positive(damageFee) <= 0) return null;
+
+    const damaged = items.filter((item) => states[item.key]?.damaged);
+    if (damaged.length === 0) return 'Para cobrar danos, marca o item com avaria.';
+
+    const missing = damaged.some((item) => !states[item.key].notes?.trim() || (states[item.key].photos ?? []).length === 0);
+
+    return missing ? 'Cada avaria cobrada precisa de uma descrição e de pelo menos uma fotografia.' : null;
 }

@@ -26,7 +26,7 @@ beforeEach(() => {
 });
 
 describe('AccountMenu (menu da área pessoal)', () => {
-    it('marca a página atual, tem Terminar sessão e Métodos de pagamento inativo', () => {
+    it('marca a página atual e tem Métodos de pagamento e Terminar sessão', () => {
         render(<AccountMenu active="perfil" />);
         const nav = screen.getByRole('navigation', { name: 'Área pessoal' });
 
@@ -34,24 +34,26 @@ describe('AccountMenu (menu da área pessoal)', () => {
         expect(within(nav).getByRole('link', { name: 'Dados e faturação' })).toHaveAttribute('href', '/perfil#faturacao');
         expect(within(nav).getByRole('link', { name: 'Segurança' })).toHaveAttribute('href', '/perfil#seguranca');
         expect(within(nav).getByRole('link', { name: 'Terminar sessão' })).toHaveAttribute('href', '/logout');
-        expect(within(nav).queryByRole('link', { name: /Métodos de pagamento/ })).not.toBeInTheDocument();
-        expect(within(nav).getByText('Métodos de pagamento').closest('[aria-disabled]')).toHaveAttribute(
-            'aria-disabled',
-            'true',
-        );
+        expect(within(nav).getByRole('link', { name: 'Métodos de pagamento' })).toHaveAttribute('href', '/metodos-pagamento');
         expect(within(nav).getByText('Cliente particular')).toBeInTheDocument();
+    });
+
+    it('marca Métodos de pagamento como página atual', () => {
+        render(<AccountMenu active="pagamentos" />);
+
+        expect(screen.getByRole('link', { name: 'Métodos de pagamento' })).toHaveAttribute('aria-current', 'page');
     });
 });
 
 describe('UserMenu (menu do avatar)', () => {
-    it('tem os mesmos links e Métodos de pagamento inativo', async () => {
+    it('tem os mesmos links', async () => {
         render(<UserMenu user={user} logoutHref="/logout" />);
 
         await userEvent.click(screen.getByRole('button', { name: 'Menu de João Silva' }));
 
         expect(await screen.findByRole('menuitem', { name: 'O meu perfil' })).toHaveAttribute('href', '/perfil');
         expect(screen.getByRole('menuitem', { name: 'Histórico de reservas' })).toHaveAttribute('href', '/reservas');
-        expect(screen.getByRole('menuitem', { name: /Métodos de pagamento/ })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('menuitem', { name: 'Métodos de pagamento' })).toHaveAttribute('href', '/metodos-pagamento');
         expect(screen.getByRole('menuitem', { name: 'Terminar sessão' })).toHaveAttribute('href', '/logout');
     });
 });

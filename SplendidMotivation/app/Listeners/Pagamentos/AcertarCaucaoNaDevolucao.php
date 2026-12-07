@@ -7,9 +7,10 @@ use App\Services\Pagamentos\AcertoCaucaoService;
 use App\Support\Eventos\DomainEvent;
 
 /**
- * Pagamentos API: consumidor da fila `pagamentos.acerto` do RabbitMQ (`reservation.completed`): faz o
- * acerto final da caução com o valor decidido na devolução. Recebe cada evento uma só vez; se o gateway
- * falhar, o job volta a tentar.
+ * Pagamentos API: consumidor da fila `pagamentos.acerto` do RabbitMQ (`reservation.completed`): cria a
+ * proposta de acerto da caução com os valores da devolução (o cliente pode contestar antes da captura;
+ * sem nada a cobrar, a caução é libertada logo). Recebe cada evento uma só vez; se o gateway falhar, o
+ * job volta a tentar.
  */
 class AcertarCaucaoNaDevolucao implements EventHandler
 {
@@ -24,6 +25,10 @@ class AcertarCaucaoNaDevolucao implements EventHandler
             return;
         }
 
-        $this->acertos->settle($reservationId, $userId, (float) ($event->data['amount_due'] ?? 0));
+        $this->acertos->propose($reservationId, $userId, [
+            'devolution_id' => $event->int('devolution_id'),
+            'late_fee' => (float) ($event->data['late_fee'] ?? 0),
+            'damage_fee' => (float) ($event->data['damage_fee'] ?? 0),
+        ]);
     }
 }

@@ -25,7 +25,8 @@ class NotificacoesController extends Controller
     {
         return Inertia::render('Cliente/Notificacoes', [
             'notifications' => NotificationPresenter::forClient(
-                $this->notificacoes->listFor($request->user())
+                $notifications = $this->notificacoes->listFor($request->user()),
+                $this->links->forClient($notifications),
             ),
         ]);
     }
@@ -37,7 +38,7 @@ class NotificacoesController extends Controller
         return Inertia::render('Staff/Notificacoes', [
             'notifications' => NotificationPresenter::forStaff(
                 $notifications,
-                $this->links->forStaff((int) $request->user()->id, $notifications),
+                $this->links->forStaff((int) $request->user()->id, $notifications, $request->user()->role === 'admin'),
             ),
         ]);
     }

@@ -10,7 +10,7 @@ info:
     e consome `reservation.*`. O mapa e a rota são desenhados no frontend (Leaflet + OpenStreetMap), mas as moradas e as rotas
     vêm de `/mapas/*`: o browser nunca chama o Nominatim nem o OpenRouteService (a chave fica no servidor).
     As entregas são criadas no `POST /checkout` (API de Pagamentos); aqui é feita a sua gestão pelo Staff.
-  version: 1.6.0
+  version: 1.7.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -496,8 +496,9 @@ paths:
         e um registo em `devolution_items` por cada equipamento devolvido. O `staff_id` é obtido a partir do utilizador autenticado.
         Os itens com `send_to_maintenance = true` geram automaticamente uma manutenção corretiva na Equipamentos API e é publicado `equipment.damaged`.
         O acerto da caução é feito pela Pagamentos API (ver o diagrama Processar Acerto): a reserva passa a `completed`, é publicado
-        `reservation.completed` com os valores e o consumidor `pagamentos.acerto` liberta, captura ou cobra a caução
-        (publica `payment.deposit_settled`).
+        `reservation.completed` com os valores e o consumidor `pagamentos.acerto` cria a proposta de acerto. Sem valores a cobrar,
+        a caução é libertada logo; com valores, o cliente é avisado e tem um prazo para contestar antes de a caução ser capturada
+        (ver `/acertos` em pagamentosopenapi_1.yaml).
       security:
         - BearerAuth: []
       parameters:
@@ -515,7 +516,10 @@ paths:
           A soma das quantidades de cada equipamento tem de ser igual à reservada (as unidades perdidas registam-se como avaria).
           `late_fee` e `damage_fee` são decididos pelo Staff (a página sugere a taxa de atraso: dias de atraso × soma de preço diário × quantidade).
           `deposit_returned` e `deposit_retained_amount` são sempre calculados pelo servidor (retido = mín(taxa + danos, caução));
-          valores enviados nesses campos são ignorados. O excedente acima da caução é cobrado no cartão guardado ou fica em dívida.
+          valores enviados nesses campos são ignorados. O excedente acima da caução nunca é cobrado automaticamente: fica em dívida e
+          o cliente paga-o na página do acerto.
+          Com `damage_fee` > 0 tem de haver pelo menos um item `damaged`, e cada item `damaged` precisa de `damage_notes` e de pelo menos
+          uma fotografia (`damage_photos` ou `damage_photo_url`): os danos cobrados têm de ficar comprovados.
         content:
           application/json:
             schema:
@@ -541,7 +545,7 @@ paths:
         '404':
           description: Reserva ou aluguer não encontrado.
         '422':
-          description: Erro de validação nos dados de devolução.
+          description: Erro de validação nos dados de devolução (incluindo danos cobrados sem descrição ou sem fotografia).
 
   /staff/entregas:
     get:

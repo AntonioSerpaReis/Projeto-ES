@@ -95,7 +95,7 @@ class PagamentoApiTest extends TestCase
         );
 
         $response = $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'credit_card', 'card_token' => 'pm_card_visa',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'credit_card', 'card_token' => 'pm_card_visa',
         ])->assertOk();
 
         $response->assertJsonPath('message', 'Pagamento processado com sucesso.')
@@ -106,6 +106,7 @@ class PagamentoApiTest extends TestCase
 
         $this->assertDatabaseHas('payments', ['reservations_id' => $reservation->id, 'type' => 'payment', 'amount' => 738, 'status' => 'completed', 'transaction_reference' => 'pi_payment', 'card_brand' => 'visa', 'card_last4' => '4242']);
         $this->assertDatabaseHas('payments', ['reservations_id' => $reservation->id, 'type' => 'deposit', 'amount' => 100, 'status' => 'completed', 'transaction_reference' => 'pi_deposit', 'card_brand' => 'visa', 'card_last4' => '4242']);
+        $this->assertNotNull(Payment::query()->where('reservations_id', $reservation->id)->where('type', 'deposit')->value('terms_accepted_at'));
 
         // payment.confirmed → a Reservas API confirma a reserva (listener real).
         $this->assertSame('confirmed', $reservation->fresh()->status);
@@ -130,7 +131,7 @@ class PagamentoApiTest extends TestCase
         $this->gatewayReturns(PaymentResult::failed('O cartão não tem saldo suficiente.', 'pi_declined'));
 
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'credit_card', 'card_token' => 'tok_chargeDeclined',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'credit_card', 'card_token' => 'tok_chargeDeclined',
         ])->assertStatus(402)
             ->assertJsonPath('message', 'O cartão não tem saldo suficiente.')
             ->assertJsonPath('payments.0.status', 'failed');
@@ -149,7 +150,7 @@ class PagamentoApiTest extends TestCase
         $this->gatewayReturns(new PaymentResult(PaymentResult::COMPLETED, 'pi_ok', 'pi_dep'));
 
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'credit_card', 'card_token' => 'pm_card_visa',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'credit_card', 'card_token' => 'pm_card_visa',
         ])->assertOk();
 
         $this->assertSame('confirmed', $reservation->fresh()->status);
@@ -166,7 +167,7 @@ class PagamentoApiTest extends TestCase
         );
 
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'mbway', 'mbway_phone' => '912 345 678',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'mbway', 'mbway_phone' => '912 345 678',
         ])->assertOk()
             ->assertJsonPath('payments.0.status', 'pending')
             ->assertJsonPath('payments.0.transaction_reference', 'MBW-123');
@@ -187,7 +188,7 @@ class PagamentoApiTest extends TestCase
         );
 
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'reference',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'reference',
         ])->assertOk()
             ->assertJsonPath('multibanco.entity', '12345')
             ->assertJsonPath('multibanco.reference', '123 456 789')
@@ -197,7 +198,7 @@ class PagamentoApiTest extends TestCase
 
         // Com a referência gerada, um novo pedido é recusado (evita pagar duas vezes).
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'credit_card', 'card_token' => 'pm_card_visa',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'credit_card', 'card_token' => 'pm_card_visa',
         ])->assertUnprocessable()->assertJsonPath('message', 'Já foi gerada uma referência Multibanco para esta reserva.');
     }
 
@@ -212,7 +213,7 @@ class PagamentoApiTest extends TestCase
         $this->gatewayReturns(new PaymentResult(PaymentResult::PENDING, 'MBW-2', 'MBW-2'));
 
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'mbway', 'mbway_phone' => '+351912345678',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'mbway', 'mbway_phone' => '+351912345678',
         ])->assertOk();
 
         $this->assertSame('failed', $old->fresh()->status);
@@ -226,7 +227,7 @@ class PagamentoApiTest extends TestCase
         $this->gatewayNotCalled();
 
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'mbway', 'mbway_phone' => '+351912345678',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'mbway', 'mbway_phone' => '+351912345678',
         ])->assertUnprocessable()->assertJsonPath('message', 'Já há um pagamento em curso para esta reserva.');
     }
 
@@ -245,7 +246,7 @@ class PagamentoApiTest extends TestCase
             $reservation = $this->pendingReservation($user, $attributes);
 
             $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-                'reservations_id' => $reservation->id, 'payment_method' => 'credit_card', 'card_token' => 'pm_card_visa',
+                'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'credit_card', 'card_token' => 'pm_card_visa',
             ])->assertUnprocessable()->assertJsonPath('message', $message);
         }
 
@@ -260,7 +261,7 @@ class PagamentoApiTest extends TestCase
 
         foreach ([$reservation->id, 999999] as $id) {
             $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-                'reservations_id' => $id, 'payment_method' => 'reference',
+                'reservations_id' => $id, 'deposit_terms_accepted' => true, 'payment_method' => 'reference',
             ])->assertNotFound()->assertJsonPath('message', 'Reserva não encontrada.');
         }
     }
@@ -272,19 +273,24 @@ class PagamentoApiTest extends TestCase
         $this->gatewayNotCalled();
 
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [])
-            ->assertUnprocessable()->assertJsonValidationErrors(['reservations_id', 'payment_method']);
+            ->assertUnprocessable()->assertJsonValidationErrors(['reservations_id', 'payment_method', 'deposit_terms_accepted']);
+
+        // Sem autorizar a cobrança de danos e do atraso até ao valor da caução.
+        $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
+            'reservations_id' => $reservation->id, 'payment_method' => 'credit_card', 'card_token' => 'pm_card_visa', 'deposit_terms_accepted' => false,
+        ])->assertUnprocessable()->assertJsonValidationErrors('deposit_terms_accepted');
 
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'credit_card',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'credit_card',
         ])->assertUnprocessable()->assertJsonValidationErrors('card_token');
 
         // Nunca aceitar dados do cartão em claro.
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'credit_card', 'card_token' => '4242424242424242',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'credit_card', 'card_token' => '4242424242424242',
         ])->assertUnprocessable()->assertJsonValidationErrors('card_token');
 
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'mbway', 'mbway_phone' => '12',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'mbway', 'mbway_phone' => '12',
         ])->assertUnprocessable()->assertJsonValidationErrors('mbway_phone');
     }
 
@@ -295,7 +301,7 @@ class PagamentoApiTest extends TestCase
         $this->gatewayReturns(new PaymentGatewayException('Stripe: timeout'));
 
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', [
-            'reservations_id' => $reservation->id, 'payment_method' => 'credit_card', 'card_token' => 'pm_card_visa',
+            'reservations_id' => $reservation->id, 'deposit_terms_accepted' => true, 'payment_method' => 'credit_card', 'card_token' => 'pm_card_visa',
         ])->assertStatus(503);
 
         $this->assertSame(['failed'], Payment::query()->pluck('status')->unique()->values()->all());

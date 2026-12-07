@@ -38,6 +38,8 @@ class ProcessarPagamentoRequest extends FormRequest
             // Token do Stripe.js: PaymentMethod (pm_...) ou token antigo (tok_...). Nunca o número do cartão.
             'card_token' => ['nullable', 'required_if:payment_method,credit_card', 'string', 'max:255', 'regex:/^(pm|tok)_[A-Za-z0-9_]+$/'],
             'mbway_phone' => ['nullable', 'required_if:payment_method,mbway', 'string', 'max:20', (new Phone)->international()],
+            // "Autorizo a cobrança de danos comprovados e do atraso até ao valor da caução."
+            'deposit_terms_accepted' => ['accepted'],
         ];
     }
 
@@ -51,6 +53,14 @@ class ProcessarPagamentoRequest extends FormRequest
             'payment_method' => 'meio de pagamento',
             'card_token' => 'token do cartão',
             'mbway_phone' => 'telemóvel MB WAY',
+            'deposit_terms_accepted' => 'autorização da caução',
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'deposit_terms_accepted.accepted' => __('Tens de autorizar a cobrança de danos comprovados e do atraso até ao valor da caução.'),
         ];
     }
 }

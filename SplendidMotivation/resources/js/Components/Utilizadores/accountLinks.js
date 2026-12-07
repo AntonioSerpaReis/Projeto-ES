@@ -23,7 +23,7 @@ export const accountLinks = [
     { key: 'perfil', label: 'O meu perfil', href: '/perfil', icon: UserIcon },
     { key: 'reservas', label: 'Histórico de reservas', href: '/reservas', icon: CalendarIcon },
     { key: 'faturacao', label: 'Dados e faturação', href: '/perfil#faturacao', icon: ReceiptIcon },
-    { key: 'pagamentos', label: 'Métodos de pagamento', href: null, icon: CreditCardIcon },
+    { key: 'pagamentos', label: 'Métodos de pagamento', href: '/metodos-pagamento', icon: CreditCardIcon },
     { key: 'notificacoes', label: 'Notificações', href: '/notificacoes', icon: BellLineIcon },
 ];
 
@@ -42,6 +42,7 @@ export const adminLinks = [
     { key: 'inventario', label: 'Inventário', href: '/admin/inventario', icon: BoxIcon },
     { key: 'manutencao', label: 'Manutenção', href: '/admin/manutencao', icon: WrenchIcon },
     { key: 'relatorios', label: 'Relatórios', href: '/admin/relatorios', icon: ChartIcon },
+    { key: 'acertos', label: 'Acertos de caução', href: '/admin/acertos', icon: ReceiptIcon },
     { key: 'utilizadores', label: 'Utilizadores', href: '/admin/utilizadores', icon: UsersIcon },
     { key: 'levantamentos', label: 'Levantamentos e devoluções', href: '/ops/levantamentos', icon: ClipboardIcon },
     { key: 'entregas', label: 'Entregas', href: '/ops/entregas', icon: TruckIcon },

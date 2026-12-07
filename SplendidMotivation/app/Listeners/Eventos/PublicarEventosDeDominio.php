@@ -6,10 +6,14 @@ use App\Events\Equipamentos\MaintenanceCompleted;
 use App\Events\Logistica\DeliveryCompleted;
 use App\Events\Logistica\DeliveryProblemReported;
 use App\Events\Logistica\EquipmentDamaged;
+use App\Events\Pagamentos\DebtPaid;
 use App\Events\Pagamentos\DepositHoldLost;
 use App\Events\Pagamentos\DepositSettled;
 use App\Events\Pagamentos\PaymentConfirmed;
 use App\Events\Pagamentos\PaymentFailed;
+use App\Events\Pagamentos\SettlementDecided;
+use App\Events\Pagamentos\SettlementDisputed;
+use App\Events\Pagamentos\SettlementProposed;
 use App\Events\Reservas\ReservationCancelled;
 use App\Events\Reservas\ReservationCompleted;
 use App\Events\Reservas\ReservationConfirmed;
@@ -18,6 +22,7 @@ use App\Events\Reservas\ReservationExpired;
 use App\Events\Reservas\ReservationPickedUp;
 use App\Events\Utilizadores\UserRegistered;
 use App\Jobs\Eventos\PublicarEvento;
+use App\Models\DepositSettlement;
 use App\Support\Eventos\DomainEvent;
 
 /**
@@ -102,6 +107,27 @@ class PublicarEventosDeDominio
         ]);
     }
 
+    public function handleSettlementProposed(SettlementProposed $event): void
+    {
+        $this->publish('payment.settlement_proposed', $this->settlement($event->settlement));
+    }
+
+    public function handleSettlementDisputed(SettlementDisputed $event): void
+    {
+        // Sem o motivo escrito pelo cliente (fica só na Pagamentos API).
+        $this->publish('payment.settlement_disputed', $this->settlement($event->settlement));
+    }
+
+    public function handleSettlementDecided(SettlementDecided $event): void
+    {
+        $this->publish('payment.settlement_decided', $this->settlement($event->settlement));
+    }
+
+    public function handleDebtPaid(DebtPaid $event): void
+    {
+        $this->publish('payment.debt_paid', $this->settlement($event->settlement));
+    }
+
     public function handlePaymentConfirmed(PaymentConfirmed $event): void
     {
         $this->publish('payment.confirmed', [
@@ -154,6 +180,20 @@ class PublicarEventosDeDominio
             'user_id' => $event->user->id,
             'role' => (string) $event->user->role,
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function settlement(DepositSettlement $s): array
+    {
+        return $this->reservation((int) $s->reservations_id, $s->user_id) + [
+            'status' => (string) $s->status,
+            'deposit' => (float) $s->deposit,
+            'late_fee' => (float) $s->late_fee,
+            'damage_fee' => (float) $s->damage_fee,
+            'amount_due' => $s->amountDue(),
+            'outstanding' => (float) $s->outstanding,
+            'contest_deadline' => $s->contest_deadline?->toIso8601String(),
+        ];
     }
 
     /** @return array{reservation_id: int, user_id: int} */

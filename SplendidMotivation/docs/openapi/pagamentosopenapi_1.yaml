@@ -8,7 +8,7 @@ info:
     - pagamento, caução e faturas → **Pagamentos API** (`payments`, `bills`), que fala com o Gateway de pagamentos (Stripe / Eupago) e recebe a confirmação por webhook assinado.
     A Pagamentos API publica `payment.*`; a Reservas API consome `payment.*` e confirma a reserva, publicando `reservation.*`.
     O `POST /checkout` é o único endpoint que cria reservas (a partir do carrinho).
-  version: 1.2.0
+  version: 1.4.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -342,9 +342,16 @@ paths:
                   maxLength: 20
                   description: Obrigatório para `mbway`.
                   example: "+351912345678"
+                deposit_terms_accepted:
+                  type: boolean
+                  description: |
+                    Caixa "Autorizo a cobrança de danos comprovados e do atraso até ao valor da caução". Tem de ser `true`;
+                    o servidor grava a data do consentimento na caução (`payments.terms_accepted_at`).
+                  example: true
               required:
                 - reservations_id
                 - payment_method
+                - deposit_terms_accepted
       responses:
         '200':
           description: Pagamento processado (ou referência Multibanco gerada, com estado `pending`).
@@ -442,6 +449,313 @@ paths:
         '404':
           description: Reserva não encontrada.
 
+  # ==========================================
+  # MÉTODOS DE PAGAMENTO (cartões guardados)
+  # ==========================================
+  /pagamentos/cartoes:
+    get:
+      summary: Listar os Cartões Guardados
+      description: |
+        Cartões associados ao cliente no Stripe. Um cartão fica guardado quando se paga uma reserva com cartão
+        e serve para cativar ou renovar a caução e cobrar danos acima da caução sem o cliente presente.
+        Um cliente que nunca pagou com cartão recebe uma lista vazia. Só a marca, os últimos 4 dígitos e a
+        validade saem do Stripe; o número completo nunca passa pelo servidor (PCI-DSS).
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Cartões do utilizador autenticado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SavedCard'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
+        '503':
+          description: O Stripe não respondeu; tente mais tarde.
+
+  /pagamentos/cartoes/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ID do cartão no Stripe (`pm_...`)
+        schema:
+          type: string
+          example: pm_1QAbCdEfGhIjKlMn
+    delete:
+      summary: Remover um Cartão Guardado
+      description: |
+        Desassocia o cartão do cliente no Stripe. Recusado (409) enquanto o cartão garantir a caução ou o
+        pagamento de uma reserva por terminar (`pending`, `confirmed` ou `in_progress`).
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Cartão removido.
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
+        '404':
+          description: Cartão não encontrado entre os cartões do utilizador.
+        '409':
+          description: O cartão está em uso numa reserva por terminar.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Este cartão garante a caução de uma reserva em curso. Poderá removê-lo depois da devolução."
+        '503':
+          description: O Stripe não respondeu; tente mais tarde.
+
+  # ==========================================
+  # ACERTO DA CAUÇÃO (depois da devolução)
+  # ==========================================
+  /acertos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/SettlementReservationId'
+    get:
+      summary: Ver o Acerto da Caução
+      description: |
+        Proposta de acerto criada quando o Staff regista a devolução (`reservation.completed`): taxa de atraso, danos com
+        fotografias e quanto sai da caução. Estados:
+        - `review`: danos acima do limite (`ACERTO_APROVACAO_PERCENT` da caução), à espera da aprovação do Admin;
+        - `proposed`: o cliente pode contestar até `contest_deadline` (`ACERTO_PRAZO_HORAS`, 48 h por omissão);
+        - `disputed`: contestado; nada é cobrado até o Admin decidir;
+        - `settled`: caução capturada (no máximo o valor cativado) e o resto libertado ou reembolsado.
+        O que passa a caução nunca é cobrado automaticamente: fica em `outstanding` e o cliente paga-o em `POST /acertos/{id}/pagamento`.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Acerto da reserva.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DepositSettlement'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: A reserva pertence a outro utilizador, ou o papel não é `user`.
+        '404':
+          description: Reserva sem acerto (ainda não foi devolvida).
+
+  /acertos/{id}/contestacao:
+    parameters:
+      - $ref: '#/components/parameters/SettlementReservationId'
+    post:
+      summary: Contestar o Acerto
+      description: Só no estado `proposed` e antes de `contest_deadline`. A cobrança fica parada e o Admin é avisado (`payment.settlement_disputed`).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 1000
+                  example: "O risco no painel já existia quando levantei o equipamento."
+              required: [reason]
+      responses:
+        '200':
+          description: Contestação registada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Contestação registada. A cobrança fica suspensa até a equipa rever."
+                  data:
+                    $ref: '#/components/schemas/DepositSettlement'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: A reserva pertence a outro utilizador, ou o papel não é `user`.
+        '404':
+          description: Reserva sem acerto.
+        '409':
+          description: O acerto já não se pode contestar (prazo terminado, já contestado ou já fechado).
+        '422':
+          description: Motivo em falta ou curto demais.
+
+  /acertos/{id}/pagamento:
+    parameters:
+      - $ref: '#/components/parameters/SettlementReservationId'
+    post:
+      summary: Pagar o Valor em Dívida
+      description: |
+        Paga o que ficou por pagar depois do acerto (`outstanding`), com o meio que o cliente escolher. O cartão vai pelo
+        token do Stripe.js (nunca chega ao servidor); MB WAY e Multibanco ficam `pending` até ao webhook da Eupago.
+        Regista em `payments` uma linha `type = damage`.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                payment_method:
+                  type: string
+                  enum: [mbway, reference, credit_card]
+                card_token:
+                  type: [string, "null"]
+                  description: Obrigatório para `credit_card`.
+                  example: pm_1QAbCdEfGhIjKlMn
+                mbway_phone:
+                  type: [string, "null"]
+                  maxLength: 20
+                  description: Obrigatório para `mbway`.
+              required: [payment_method]
+      responses:
+        '200':
+          description: Pagamento feito (ou pedido MB WAY / referência Multibanco gerados, `pending`).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+                  multibanco:
+                    type: [object, "null"]
+                    properties:
+                      entity:
+                        type: string
+                      reference:
+                        type: string
+                      amount:
+                        type: number
+                        format: double
+                  data:
+                    $ref: '#/components/schemas/DepositSettlement'
+        '401':
+          description: Não autenticado.
+        '402':
+          description: Pagamento recusado pelo gateway.
+        '403':
+          description: A reserva pertence a outro utilizador, ou o papel não é `user`.
+        '404':
+          description: Reserva sem acerto.
+        '409':
+          description: Nada a pagar (sem dívida, já paga ou com um pagamento em curso).
+        '422':
+          description: Erro de validação.
+        '503':
+          description: Gateway indisponível.
+
+  /admin/acertos:
+    get:
+      summary: Listar Acertos (Admin)
+      description: Acertos por rever, contestados, a decorrer e fechados, os mais urgentes primeiro.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [review, proposed, disputed, settled]
+      responses:
+        '200':
+          description: Lista de acertos.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DepositSettlement'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Só o Admin.
+        '422':
+          description: Estado inválido.
+
+  /admin/acertos/{id}/decisao:
+    parameters:
+      - $ref: '#/components/parameters/SettlementReservationId'
+    post:
+      summary: Decidir um Acerto (Admin)
+      description: |
+        No estado `review`: aprova (pode baixar os valores, nunca subir) e começa o prazo do cliente para contestar.
+        No estado `disputed`: decisão final (mantém, baixa ou anula com 0) e a caução é acertada logo.
+        Publica `payment.settlement_decided`.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                late_fee:
+                  type: number
+                  format: double
+                  minimum: 0
+                  description: Não pode passar a taxa proposta pelo Staff.
+                damage_fee:
+                  type: number
+                  format: double
+                  minimum: 0
+                  description: Não pode passar o valor de danos proposto pelo Staff.
+                note:
+                  type: [string, "null"]
+                  maxLength: 1000
+                  description: Explicação enviada ao cliente.
+              required: [late_fee, damage_fee]
+      responses:
+        '200':
+          description: Decisão registada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DepositSettlement'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Só o Admin.
+        '404':
+          description: Reserva sem acerto.
+        '409':
+          description: O acerto não está à espera de decisão.
+        '422':
+          description: Valores acima dos propostos ou inválidos.
+        '503':
+          description: Gateway indisponível (a decisão fica por aplicar; tente de novo).
+
   /pagamentos/webhooks/stripe:
     post:
       summary: Webhook do Stripe
@@ -529,7 +843,164 @@ components:
       scheme: bearer
       bearerFormat: JWT
 
+  parameters:
+    SettlementReservationId:
+      name: id
+      in: path
+      required: true
+      description: ID da reserva (`reservations.id`); cada reserva tem no máximo um acerto
+      schema:
+        type: integer
+        format: int64
+
   schemas:
+    DepositSettlement:
+      type: object
+      properties:
+        reservation_id:
+          type: integer
+          format: int64
+          example: 418
+        order_reference:
+          type: string
+          example: "#0418"
+        status:
+          type: string
+          enum: [review, proposed, disputed, settled]
+        payment_method:
+          type: [string, "null"]
+          enum: [mbway, reference, credit_card, null]
+        payment_method_label:
+          type: string
+          example: "Visa •••• 4242"
+        deposit:
+          type: number
+          format: double
+          description: Caução da reserva (cativada no cartão ou paga)
+          example: 150
+        late_fee:
+          type: number
+          format: double
+          example: 60
+        damage_fee:
+          type: number
+          format: double
+          example: 120
+        amount_due:
+          type: number
+          format: double
+          description: late_fee + damage_fee
+          example: 180
+        from_deposit:
+          type: number
+          format: double
+          description: Parte que sai da caução, mín(amount_due, deposit)
+          example: 150
+        excess:
+          type: number
+          format: double
+          description: Parte acima da caução (nunca cobrada automaticamente)
+          example: 30
+        proposed_late_fee:
+          type: number
+          format: double
+          description: Taxa de atraso registada pelo Staff (antes de uma decisão do Admin)
+        proposed_damage_fee:
+          type: number
+          format: double
+          description: Danos registados pelo Staff (antes de uma decisão do Admin)
+        contest_deadline:
+          type: [string, "null"]
+          format: date-time
+        can_contest:
+          type: boolean
+        dispute_reason:
+          type: [string, "null"]
+        disputed_at:
+          type: [string, "null"]
+          format: date-time
+        decision_note:
+          type: [string, "null"]
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        charged:
+          type: number
+          format: double
+          description: Capturado da caução (ou retido, em MB WAY/Multibanco), depois de fechado
+        returned:
+          type: number
+          format: double
+          description: Libertado ou reembolsado ao cliente, depois de fechado
+        outstanding:
+          type: number
+          format: double
+          description: Em dívida (a pagar pelo cliente)
+        outstanding_paid:
+          type: boolean
+        settled_at:
+          type: [string, "null"]
+          format: date-time
+        damages:
+          type: array
+          description: Avarias registadas na devolução (Logística), com as fotografias
+          items:
+            type: object
+            properties:
+              equipment_name:
+                type: string
+                example: "Painel LED 3×2 m"
+              quantity:
+                type: integer
+                example: 1
+              damage_type:
+                type: [string, "null"]
+                example: "Ecrã partido"
+              notes:
+                type: [string, "null"]
+              severity:
+                type: [string, "null"]
+                enum: [low, medium, high, null]
+              photos:
+                type: array
+                items:
+                  type: string
+                  format: uri
+        created_at:
+          type: string
+          format: date-time
+        client_name:
+          type: [string, "null"]
+          description: Nome do cliente. Só em `GET /admin/acertos` e na decisão do Admin.
+          example: "Ana Ribeiro"
+    SavedCard:
+      type: object
+      properties:
+        id:
+          type: string
+          description: ID do cartão no Stripe (`pm_...`)
+          example: pm_1QAbCdEfGhIjKlMn
+        brand:
+          type: [string, "null"]
+          description: Marca (visa, mastercard, amex, …)
+          example: visa
+        last4:
+          type: [string, "null"]
+          minLength: 4
+          maxLength: 4
+          example: "4242"
+        exp_month:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 12
+          example: 12
+        exp_year:
+          type: [integer, "null"]
+          example: 2028
+        in_use:
+          type: boolean
+          description: true se garante a caução ou o pagamento de uma reserva por terminar (não se pode remover)
+          example: false
     WebhookReceived:
       type: object
       properties:
@@ -760,7 +1231,7 @@ components:
           example: 424
         type:
           type: string
-          enum: [payment, deposit, refund]
+          enum: [payment, deposit, refund, damage]
           example: payment
         amount:
           type: number

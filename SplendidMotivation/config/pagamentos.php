@@ -61,4 +61,11 @@ return [
         'timeout' => (int) env('EUPAGO_TIMEOUT', 15),
     ],
 
+    // Acerto da caução depois da devolução: o cliente tem `contest_hours` para contestar antes da
+    // captura; danos acima de `approval_percent` % da caução passam antes pelo Admin.
+    'acerto' => [
+        'contest_hours' => (int) env('ACERTO_PRAZO_HORAS', 48),
+        'approval_percent' => (float) env('ACERTO_APROVACAO_PERCENT', 50),
+    ],
+
 ];
