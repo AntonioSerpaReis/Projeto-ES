@@ -17,3 +17,8 @@ require __DIR__.'/web/utilizadores.php';
 require __DIR__.'/web/cliente.php';
 require __DIR__.'/web/staff.php';
 require __DIR__.'/web/admin.php';
+
+// Testes E2E (Playwright): só com E2E_MODE=true em local/testing.
+if (config('e2e.enabled')) {
+    require __DIR__.'/web/e2e.php';
+}
