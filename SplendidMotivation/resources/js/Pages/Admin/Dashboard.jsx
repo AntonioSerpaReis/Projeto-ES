@@ -1,6 +1,5 @@
 import ReportFilters from '@/Components/Relatorios/ReportFilters';
 import BarChart from '@/Components/ui/BarChart';
-import Button from '@/Components/ui/Button';
 import PageHeader from '@/Components/ui/PageHeader';
 import RankedBars from '@/Components/ui/RankedBars';
 import StatCard from '@/Components/ui/StatCard';
@@ -63,7 +62,6 @@ export default function Dashboard({ report: r, filters, periods, equipment, toda
             <PageHeader
                 title="Dashboard"
                 subtitle={`Atividade do site · ${r.period.label}${scope}`}
-                actions={<Button href={`${route('admin.inventario')}?novo=1`}>+ Novo equipamento</Button>}
             />
 
             <div className="mb-6">
