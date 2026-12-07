@@ -329,7 +329,7 @@ class LevantamentosDevolucoesApiTest extends TestCase
 
         $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", [
             'items' => [
-                ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged', 'damage_type' => 'Dano físico', 'severity' => 'high'],
+                ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged', 'damage_type' => 'Dano físico', 'severity' => 'high', 'damage_notes' => 'Tampa partida.', 'damage_photo_url' => 'https://exemplo.pt/mesa.jpg'],
                 ['equipment_id' => $this->mics->id, 'quantity' => 2, 'condition_status' => 'good'],
             ],
             'damage_fee' => 150,
@@ -368,7 +368,7 @@ class LevantamentosDevolucoesApiTest extends TestCase
 
         $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$other->id}/devolucao", [
             'items' => [
-                ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged', 'damage_type' => 'Peça em falta'],
+                ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged', 'damage_type' => 'Peça em falta', 'damage_notes' => 'Falta a fonte.', 'damage_photo_url' => 'https://exemplo.pt/mesa.jpg'],
                 ['equipment_id' => $this->mics->id, 'quantity' => 2, 'condition_status' => 'good'],
             ],
             'damage_fee' => 250,
@@ -392,6 +392,14 @@ class LevantamentosDevolucoesApiTest extends TestCase
             ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged'],
             ['equipment_id' => $this->mics->id, 'quantity' => 2, 'condition_status' => 'good'],
         ]])->assertUnprocessable()->assertJsonValidationErrors('items.0.damage_type');
+
+        // danos cobrados sem avaria marcada, ou com avaria sem descrição nem fotografia
+        $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", ['items' => $this->allGood(), 'damage_fee' => 50])
+            ->assertUnprocessable()->assertJsonValidationErrors('damage_fee');
+        $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", ['damage_fee' => 50, 'items' => [
+            ['equipment_id' => $this->mixer->id, 'quantity' => 1, 'condition_status' => 'damaged', 'damage_type' => 'Dano físico'],
+            ['equipment_id' => $this->mics->id, 'quantity' => 2, 'condition_status' => 'good'],
+        ]])->assertUnprocessable()->assertJsonValidationErrors(['items.0.damage_notes', 'items.0.damage_photos']);
 
         // faltam unidades
         $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", ['items' => [
