@@ -16,6 +16,8 @@ class Payment extends Model
         'amount',
         'status',
         'payment_method',
+        'card_brand',
+        'card_last4',
         'transaction_reference',
         'gateway_customer_id',
         'gateway_payment_method_id',
