@@ -43,7 +43,7 @@ class ExportacoesTest extends TestCase
         $this->assertStringStartsWith("\u{FEFF}", $csv);
         $this->assertStringContainsString('Faturado;246,00;', $csv);
         $this->assertStringContainsString('2026-12;246,00', $csv);
-        $this->assertStringContainsString(';Pagamento;Cartão;completed;246,00', $csv);
+        $this->assertStringContainsString(';Pagamento;Cartão;Concluído;246,00', $csv);
     }
 
     public function test_pdf_export(): void

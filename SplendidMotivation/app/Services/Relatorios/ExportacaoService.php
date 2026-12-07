@@ -49,7 +49,12 @@ class ExportacaoService
                 $m['order_reference'],
                 $m['type_label'],
                 $m['method_label'],
-                $m['status'],
+                match ($m['status']) {
+                    'pending' => 'Pendente',
+                    'completed' => 'Concluído',
+                    'refunded' => 'Devolvido',
+                    default => 'Falhado',
+                },
                 self::n($m['amount']),
             ], $report['recent_movements']),
         ];
