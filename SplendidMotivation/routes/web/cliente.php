@@ -3,6 +3,7 @@
 use App\Http\Controllers\Web\Notificacoes\NotificacoesController;
 use App\Http\Controllers\Web\Orcamento\OrcamentoController;
 use App\Http\Controllers\Web\Pagamentos\FaturaController;
+use App\Http\Controllers\Web\Pagamentos\MetodosPagamentoController;
 use App\Http\Controllers\Web\Reservas\CarrinhoController;
 use App\Http\Controllers\Web\Reservas\CheckoutController;
 use App\Http\Controllers\Web\Reservas\HistoricoController;
@@ -22,6 +23,8 @@ Route::middleware(['auth', 'role:user'])->group(function () {
     Route::get('/reservas/{reservation}/fatura', FaturaController::class)
         ->whereNumber('reservation')
         ->name('reservas.fatura');
+
+    Route::get('/metodos-pagamento', MetodosPagamentoController::class)->name('metodos-pagamento');
 
     Route::get('/notificacoes', [NotificacoesController::class, 'client'])->name('notificacoes');
     Route::get('/orcamento', OrcamentoController::class)->name('orcamento');
