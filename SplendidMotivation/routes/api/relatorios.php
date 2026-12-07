@@ -8,4 +8,5 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:api,web', 'role:admin'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('api.dashboard');
     Route::get('/relatorios-financeiros', [RelatoriosFinanceirosController::class, 'index'])->name('api.relatorios.index');
+    Route::get('/relatorios-financeiros/export/csv', [RelatoriosFinanceirosController::class, 'csv'])->name('api.relatorios.csv');
 });
