@@ -15,8 +15,9 @@ use App\Support\Pagamentos\SavedCard;
 /**
  * Métodos de pagamento do cliente: os cartões guardados no Stripe quando pagou uma reserva.
  *
- * Um cartão que garante a caução ou o pagamento de uma reserva por terminar não se pode remover: o
- * CaucaoService usa-o para cativar ou renovar a caução e para cobrar danos acima da caução.
+ * Um cartão que garante a caução de uma reserva por terminar, ou com o acerto da caução por fechar, não se
+ * pode remover: o CaucaoService usa-o para cativar ou renovar a caução até ao acerto. Nunca é usado para
+ * cobrar acima da caução.
  */
 class CartaoService
 {
@@ -76,7 +77,8 @@ class CartaoService
     }
 
     /**
-     * Dos cartões dados, os que aparecem num pagamento ou caução de uma reserva por terminar.
+     * Dos cartões dados, os que aparecem num pagamento ou caução de uma reserva por terminar ou com o
+     * acerto da caução por fechar.
      *
      * @param  list<string>  $paymentMethodIds
      * @return list<string>
@@ -92,9 +94,11 @@ class CartaoService
             ->get(['reservations_id', 'gateway_payment_method_id']);
 
         $statuses = $this->reservas->statusesByIds($rows->pluck('reservations_id')->all());
+        $settling = AcertoCaucaoService::openReservationIds();
 
         return $rows
-            ->filter(fn (Payment $row) => in_array($statuses[$row->reservations_id] ?? null, self::OPEN, true))
+            ->filter(fn (Payment $row) => in_array($statuses[$row->reservations_id] ?? null, self::OPEN, true)
+                || in_array((int) $row->reservations_id, $settling, true))
             ->pluck('gateway_payment_method_id')
             ->unique()
             ->values()

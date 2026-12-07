@@ -4,6 +4,7 @@ namespace Tests\Feature\Pagamentos;
 
 use App\Contracts\SavedCards;
 use App\Exceptions\Pagamentos\PaymentGatewayException;
+use App\Models\DepositSettlement;
 use App\Models\Payment;
 use App\Models\PaymentCustomer;
 use App\Models\Reservation;
@@ -126,6 +127,23 @@ class CartoesApiTest extends TestCase
 
             Payment::query()->delete();
         }
+    }
+
+    public function test_card_stays_in_use_until_the_settlement_is_closed(): void
+    {
+        $user = $this->clientWithCustomer();
+        $this->paidWith($user, 'pm_visa', 'completed');
+        DepositSettlement::query()->create([
+            'reservations_id' => Payment::query()->value('reservations_id'), 'user_id' => $user->id, 'status' => 'proposed',
+            'payment_method' => 'credit_card', 'deposit' => 100, 'late_fee' => 20, 'contest_deadline' => now()->addDay(),
+        ]);
+        $this->mock(SavedCards::class, function (MockInterface $m) {
+            $m->shouldReceive('list')->andReturn(self::cards());
+            $m->shouldNotReceive('detach');
+        });
+
+        $this->actingAs($user)->getJson('/api/v1/pagamentos/cartoes')->assertJsonPath('data.0.in_use', true);
+        $this->actingAs($user)->deleteJson('/api/v1/pagamentos/cartoes/pm_visa')->assertStatus(409);
     }
 
     public function test_card_of_another_client_returns_404(): void
