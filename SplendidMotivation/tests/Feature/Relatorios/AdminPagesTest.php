@@ -18,10 +18,10 @@ class AdminPagesTest extends TestCase
     public static function pages(): array
     {
         return [
-            'dashboard' => ['/admin', 'Admin/Dashboard', 'stats'],
+            'dashboard' => ['/admin', 'Admin/Dashboard', 'report.monthly_reservations'],
             'inventário' => ['/admin/inventario', 'Admin/Inventario', 'equipment'],
             'manutenção' => ['/admin/manutencao', 'Admin/Manutencao', 'items'],
-            'relatórios' => ['/admin/relatorios', 'Admin/Relatorios', 'monthly'],
+            'relatórios' => ['/admin/relatorios', 'Admin/Relatorios', 'report.monthly_revenue'],
             'utilizadores' => ['/admin/utilizadores', 'Admin/Utilizadores', 'users.items'],
         ];
     }
