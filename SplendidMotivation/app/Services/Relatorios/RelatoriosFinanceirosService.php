@@ -174,7 +174,6 @@ class RelatoriosFinanceirosService
 
         return $rows->map(fn (array $m) => $m + [
             'order_reference' => ReservaService::reference($m['reservations_id']),
-            'method_label' => PagamentoStatsService::methodLabel($m['payment_method']),
             // reembolso de uma reserva concluída = caução devolvida no acerto
             'type_label' => $m['type'] === 'refund' && ($statuses[$m['reservations_id']] ?? null) === 'completed'
                 ? __('Caução devolvida')
