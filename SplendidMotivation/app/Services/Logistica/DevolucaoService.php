@@ -25,11 +25,12 @@ use Illuminate\Validation\ValidationException;
  * Regista `devolutions` e uma linha de `devolution_items` por equipamento (ou por parte avariada), com as
  * fotografias da avaria na medialibrary. Os itens enviados para manutenção abrem uma manutenção corretiva
  * (Equipamentos) e cada avaria publica `equipment.damaged`. A reserva passa a `completed` (Reservas), que
- * publica `reservation.completed` com o acerto: a Pagamentos API liberta, captura ou cobra a caução.
+ * publica `reservation.completed` com os valores: a Pagamentos API cria a proposta de acerto (o cliente
+ * pode contestar antes de a caução ser capturada).
  *
  * Valores (sempre calculados aqui, nunca confiados ao browser):
  * - a cobrar = taxa de atraso + danos;
- * - retido da caução = min(a cobrar, caução); o excedente cobra-se no cartão guardado, se houver.
+ * - retido da caução = min(a cobrar, caução); o excedente fica em dívida (nunca se cobra o cartão guardado).
  */
 class DevolucaoService
 {
