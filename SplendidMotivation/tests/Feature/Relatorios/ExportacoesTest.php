@@ -46,9 +46,20 @@ class ExportacoesTest extends TestCase
         $this->assertStringContainsString(';Pagamento;Cartão;completed;246,00', $csv);
     }
 
+    public function test_pdf_export(): void
+    {
+        $response = $this->actingAs($this->admin)->get('/api/v1/relatorios-financeiros/export/pdf?period=1_month')->assertOk();
+
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $this->assertSame('attachment; filename="relatorio_financeiro_2026-12-01_2026-12-06.pdf"', $response->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+    }
+
     public function test_exports_are_admin_only_and_validate_filters(): void
     {
         $this->getJson('/api/v1/relatorios-financeiros/export/csv')->assertUnauthorized();
+        $this->getJson('/api/v1/relatorios-financeiros/export/pdf')->assertUnauthorized();
+        $this->actingAs(User::factory()->create())->getJson('/api/v1/relatorios-financeiros/export/pdf')->assertForbidden();
         $this->actingAs(User::factory()->staff()->create())->getJson('/api/v1/relatorios-financeiros/export/csv')->assertForbidden();
         $this->actingAs($this->admin)->getJson('/api/v1/relatorios-financeiros/export/csv?period=custom')->assertUnprocessable();
     }
