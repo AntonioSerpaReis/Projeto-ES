@@ -54,7 +54,7 @@ class ReservaStaffController extends Controller
                 'customer' => $names[(int) $order->user_id] ?? '—',
                 'start_date' => collect($items)->min('start_date'),
                 'end_date' => collect($items)->max('end_date'),
-                'payment_method' => OrderPresenter::paymentMethodLabel($this->pagamentos->paymentMethod($order->id)),
+                'payment_method' => $this->pagamentos->paymentMethodLabel($order->id),
                 'invoice_number' => $bill?->invoice_number,
                 'items' => $items,
                 'totals' => [
