@@ -24,7 +24,6 @@ use App\Support\Eventos\SyncEventPublisher;
 use Aws\Sns\SnsClient;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
-use Laravel\Cashier\Cashier;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -104,10 +103,6 @@ class AppServiceProvider extends ServiceProvider
                 config('services.sms.sender_id') ?: null,
             )
             : new LogSmsSender);
-
-        // Os webhooks do Stripe entram só por /api/v1/pagamentos/webhooks/stripe, com a assinatura sempre
-        // verificada. A rota /stripe/webhook do Cashier aceita pedidos sem assinatura quando falta o segredo.
-        Cashier::ignoreRoutes();
     }
 
     /**

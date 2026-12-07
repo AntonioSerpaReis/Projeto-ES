@@ -26,7 +26,7 @@ return [
     'invoice_prefix' => env('INVOICE_PREFIX', 'FT'),
 
     'stripe' => [
-        // pk_test_... (frontend, Stripe.js) e sk_test_... (servidor). Os nomes são os do Laravel Cashier.
+        // pk_test_... (frontend, Stripe.js) e sk_test_... (servidor). Os webhooks entram só por /api/v1/pagamentos/webhooks/stripe, com a assinatura sempre verificada.
         'key' => env('STRIPE_KEY'),
         'secret' => env('STRIPE_SECRET'),
         // whsec_...: sem ele os webhooks do Stripe são sempre recusados.
