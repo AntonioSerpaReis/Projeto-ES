@@ -34,6 +34,7 @@ function sectionsFor(role, unread) {
         items: [
             { key: 'dashboard', label: 'Dashboard', href: '/admin', icon: DashboardIcon },
             { key: 'inventario', label: 'Inventário', href: '/admin/inventario', icon: BoxIcon },
+            { key: 'disponibilidade', label: 'Disponibilidade', href: '/admin/disponibilidade', icon: CalendarIcon },
             { key: 'manutencao', label: 'Manutenção', href: '/admin/manutencao', icon: WrenchIcon },
             { key: 'utilizadores', label: 'Utilizadores', href: '/admin/utilizadores', icon: UsersIcon },
             { key: 'relatorios', label: 'Relatórios financeiros', href: '/admin/relatorios', icon: ChartIcon },

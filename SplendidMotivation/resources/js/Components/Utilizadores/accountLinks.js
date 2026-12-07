@@ -40,6 +40,7 @@ export const adminLinks = [
     { key: 'perfil', label: 'O meu perfil', href: '/perfil', icon: UserIcon },
     { key: 'dashboard', label: 'Dashboard', href: '/admin', icon: DashboardIcon },
     { key: 'inventario', label: 'Inventário', href: '/admin/inventario', icon: BoxIcon },
+    { key: 'disponibilidade', label: 'Disponibilidade', href: '/admin/disponibilidade', icon: CalendarIcon },
     { key: 'manutencao', label: 'Manutenção', href: '/admin/manutencao', icon: WrenchIcon },
     { key: 'relatorios', label: 'Relatórios', href: '/admin/relatorios', icon: ChartIcon },
     { key: 'acertos', label: 'Acertos de caução', href: '/admin/acertos', icon: ReceiptIcon },
