@@ -49,7 +49,7 @@ class FaturaController extends Controller
                 'invoice_number' => $bill->invoice_number,
                 'issued_at' => $bill->issued_at->toDateString(),
                 'status' => $bill->status,
-                'payment_method' => OrderPresenter::paymentMethodLabel($this->pagamentos->paymentMethod($order->id)),
+                'payment_method' => $this->pagamentos->paymentMethodLabel($order->id),
                 'customer' => [
                     'name' => $user->billing_name ?: $user->name,
                     'nif' => $user->nif,
