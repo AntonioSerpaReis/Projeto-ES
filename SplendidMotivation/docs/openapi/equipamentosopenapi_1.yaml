@@ -20,6 +20,7 @@ paths:
     get:
       summary: Listar Equipamentos do Catálogo
       description: Retorna os equipamentos ativos (`is_active = 1`) de categorias visíveis, com filtros por categoria, preço máximo por dia, período de datas, disponibilidade, pesquisa e ordenação.
+      security: []  # público (visitantes)
       parameters:
         - name: category
           in: query
@@ -155,6 +156,7 @@ paths:
     get:
       summary: Obter Detalhes de um Equipamento
       description: Retorna os dados de um equipamento, incluindo a categoria e as especificações técnicas (`specs`).
+      security: []  # público (visitantes)
       parameters:
         - name: start_date
           in: query
@@ -297,6 +299,7 @@ paths:
     get:
       summary: Listar Categorias
       description: Retorna as categorias. Visitantes e clientes só veem as categorias com `is_visible = 1`; o administrador vê todas.
+      security: []  # público (visitantes)
       responses:
         '200':
           description: Lista de categorias obtida com sucesso.
