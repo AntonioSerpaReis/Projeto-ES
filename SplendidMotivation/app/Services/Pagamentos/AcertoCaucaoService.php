@@ -250,6 +250,16 @@ class AcertoCaucaoService
             ->get();
     }
 
+    /** @return array<string, int> [estado => n.º de acertos] */
+    public function countsByStatus(): array
+    {
+        $counts = DepositSettlement::query()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+
+        return collect([DepositSettlement::REVIEW, DepositSettlement::PROPOSED, DepositSettlement::DISPUTED, DepositSettlement::SETTLED])
+            ->mapWithKeys(fn (string $status) => [$status => (int) ($counts[$status] ?? 0)])
+            ->all();
+    }
+
     /**
      * Estado do acerto de cada reserva (para o Histórico mostrar o link "Ver acerto").
      *
