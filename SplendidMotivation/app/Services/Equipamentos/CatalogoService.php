@@ -118,8 +118,28 @@ class CatalogoService
 
         $used = $this->reserved->reservedByDay($equipment->id, $from, $to);
 
+        foreach ($this->maintenanceByDay($equipment->id, $from, $to) as $day => $qty) {
+            $used[$day] = ($used[$day] ?? 0) + $qty;
+        }
+
+        $booked = array_keys(array_filter($used, fn (int $qty) => $qty >= $equipment->stock_total));
+        sort($booked);
+
+        return $booked;
+    }
+
+    /**
+     * Unidades em manutenção por dia entre $from e $to (inclusive): manutenções agendadas ou em curso, do
+     * início até à conclusão ou à previsão (sem previsão, até $to).
+     *
+     * @return array<string, int> [AAAA-MM-DD => quantidade]
+     */
+    public function maintenanceByDay(int $equipmentId, string $from, string $to): array
+    {
+        $days = [];
+
         $maintenances = Maintenance::query()
-            ->where('equipment_id', $equipment->id)
+            ->where('equipment_id', $equipmentId)
             ->whereIn('status', self::MAINTENANCE_BLOCKING_STATUSES)
             ->where('started_at', '<=', "{$to} 23:59:59")
             ->get(['quantity', 'started_at', 'expected_end_at', 'completed_at']);
@@ -133,14 +153,11 @@ class CatalogoService
 
             foreach (CarbonPeriod::create($start, $end) as $day) {
                 $key = $day->toDateString();
-                $used[$key] = ($used[$key] ?? 0) + $m->quantity;
+                $days[$key] = ($days[$key] ?? 0) + $m->quantity;
             }
         }
 
-        $booked = array_keys(array_filter($used, fn (int $qty) => $qty >= $equipment->stock_total));
-        sort($booked);
-
-        return $booked;
+        return $days;
     }
 
     /**
