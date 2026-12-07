@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Equipamentos\CalendarioController;
 use App\Http\Controllers\Api\V1\Equipamentos\CatalogoController;
 use App\Http\Controllers\Api\V1\Equipamentos\CategoriaController;
 use Illuminate\Support\Facades\Route;
@@ -18,4 +19,7 @@ Route::middleware(['auth:api,web', 'role:admin'])->group(function () {
     Route::post('/categorias', [CategoriaController::class, 'store'])->name('api.categorias.store');
     Route::put('/categorias/{id}', [CategoriaController::class, 'update'])->whereNumber('id')->name('api.categorias.update');
     Route::delete('/categorias/{id}', [CategoriaController::class, 'destroy'])->whereNumber('id')->name('api.categorias.destroy');
+
+    // Calendário de disponibilidade de um equipamento (Admin · Disponibilidade)
+    Route::get('/admin/equipamentos/{id}/calendario', CalendarioController::class)->whereNumber('id')->name('api.admin.equipamentos.calendario');
 });
