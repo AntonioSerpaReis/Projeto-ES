@@ -42,7 +42,7 @@ class ComprovativoService
             'reference' => ReservaService::reference($reservation->id),
             'invoice_number' => (string) $bill->invoice_number,
             'issued_at' => $bill->issued_at->copy()->setTimezone((string) config('app.display_timezone'))->format('d/m/Y H:i'),
-            'payment_method' => OrderPresenter::paymentMethodLabel($this->pagamentos->paymentMethod($reservation->id)),
+            'payment_method' => $this->pagamentos->paymentMethodLabel($reservation->id),
             'items' => $this->presenter->reservationItems($reservation->items),
             'totals' => [
                 'subtotal' => (float) $bill->subtotal,
