@@ -42,6 +42,7 @@ export const adminLinks = [
     { key: 'inventario', label: 'Inventário', href: '/admin/inventario', icon: BoxIcon },
     { key: 'manutencao', label: 'Manutenção', href: '/admin/manutencao', icon: WrenchIcon },
     { key: 'relatorios', label: 'Relatórios', href: '/admin/relatorios', icon: ChartIcon },
+    { key: 'acertos', label: 'Acertos de caução', href: '/admin/acertos', icon: ReceiptIcon },
     { key: 'utilizadores', label: 'Utilizadores', href: '/admin/utilizadores', icon: UsersIcon },
     { key: 'levantamentos', label: 'Levantamentos e devoluções', href: '/ops/levantamentos', icon: ClipboardIcon },
     { key: 'entregas', label: 'Entregas', href: '/ops/entregas', icon: TruckIcon },

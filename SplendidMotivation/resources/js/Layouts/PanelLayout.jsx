@@ -10,6 +10,7 @@ import {
     DashboardIcon,
     HomeIcon,
     LogOutIcon,
+    ReceiptIcon,
     TruckIcon,
     UserIcon,
     UsersIcon,
@@ -36,6 +37,7 @@ function sectionsFor(role, unread) {
             { key: 'manutencao', label: 'Manutenção', href: '/admin/manutencao', icon: WrenchIcon },
             { key: 'utilizadores', label: 'Utilizadores', href: '/admin/utilizadores', icon: UsersIcon },
             { key: 'relatorios', label: 'Relatórios financeiros', href: '/admin/relatorios', icon: ChartIcon },
+            { key: 'acertos', label: 'Acertos de caução', href: '/admin/acertos', icon: ReceiptIcon },
         ],
     };
     const operacoes = {
