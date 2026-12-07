@@ -8,7 +8,7 @@ info:
     - pagamento, caução e faturas → **Pagamentos API** (`payments`, `bills`), que fala com o Gateway de pagamentos (Stripe / Eupago) e recebe a confirmação por webhook assinado.
     A Pagamentos API publica `payment.*`; a Reservas API consome `payment.*` e confirma a reserva, publicando `reservation.*`.
     O `POST /checkout` é o único endpoint que cria reservas (a partir do carrinho).
-  version: 1.2.0
+  version: 1.3.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -442,6 +442,76 @@ paths:
         '404':
           description: Reserva não encontrada.
 
+  # ==========================================
+  # MÉTODOS DE PAGAMENTO (cartões guardados)
+  # ==========================================
+  /pagamentos/cartoes:
+    get:
+      summary: Listar os Cartões Guardados
+      description: |
+        Cartões associados ao cliente no Stripe. Um cartão fica guardado quando se paga uma reserva com cartão
+        e serve para cativar ou renovar a caução e cobrar danos acima da caução sem o cliente presente.
+        Um cliente que nunca pagou com cartão recebe uma lista vazia. Só a marca, os últimos 4 dígitos e a
+        validade saem do Stripe; o número completo nunca passa pelo servidor (PCI-DSS).
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Cartões do utilizador autenticado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SavedCard'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
+        '503':
+          description: O Stripe não respondeu; tente mais tarde.
+
+  /pagamentos/cartoes/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ID do cartão no Stripe (`pm_...`)
+        schema:
+          type: string
+          example: pm_1QAbCdEfGhIjKlMn
+    delete:
+      summary: Remover um Cartão Guardado
+      description: |
+        Desassocia o cartão do cliente no Stripe. Recusado (409) enquanto o cartão garantir a caução ou o
+        pagamento de uma reserva por terminar (`pending`, `confirmed` ou `in_progress`).
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Cartão removido.
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Só clientes (papel `user`); Staff e Admin não têm acesso.
+        '404':
+          description: Cartão não encontrado entre os cartões do utilizador.
+        '409':
+          description: O cartão está em uso numa reserva por terminar.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Este cartão garante a caução de uma reserva em curso. Poderá removê-lo depois da devolução."
+        '503':
+          description: O Stripe não respondeu; tente mais tarde.
+
   /pagamentos/webhooks/stripe:
     post:
       summary: Webhook do Stripe
@@ -530,6 +600,34 @@ components:
       bearerFormat: JWT
 
   schemas:
+    SavedCard:
+      type: object
+      properties:
+        id:
+          type: string
+          description: ID do cartão no Stripe (`pm_...`)
+          example: pm_1QAbCdEfGhIjKlMn
+        brand:
+          type: [string, "null"]
+          description: Marca (visa, mastercard, amex, …)
+          example: visa
+        last4:
+          type: [string, "null"]
+          minLength: 4
+          maxLength: 4
+          example: "4242"
+        exp_month:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 12
+          example: 12
+        exp_year:
+          type: [integer, "null"]
+          example: 2028
+        in_use:
+          type: boolean
+          description: true se garante a caução ou o pagamento de uma reserva por terminar (não se pode remover)
+          example: false
     WebhookReceived:
       type: object
       properties:
