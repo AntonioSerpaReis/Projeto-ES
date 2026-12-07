@@ -5,7 +5,7 @@ import PageHeader from '@/Components/ui/PageHeader';
 import StaffLayout from '@/Layouts/StaffLayout';
 import api, { errorMessage } from '@/lib/api';
 import { paddedDate } from '@/lib/dates';
-import { devolutionLines, settlement, toFormData } from '@/lib/devolucao';
+import { damageProofProblem, devolutionLines, settlement, toFormData } from '@/lib/devolucao';
 import { euroCents } from '@/lib/money';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
@@ -40,6 +40,7 @@ export default function RegistarDevolucao({ devolution: d }) {
     const update = (key, patch) => setStates((s) => ({ ...s, [key]: { ...s[key], ...patch } }));
     const damages = d.items.filter((i) => states[i.key].damaged).length;
     const money = settlement({ deposit: d.deposit, lateFee, applyLateFee: applyFee, retain: depositAction === 'retain', damageFee });
+    const proofProblem = damageProofProblem(d.items, states, money.damage);
 
     async function submit(e) {
         e.preventDefault();
@@ -289,10 +290,14 @@ export default function RegistarDevolucao({ devolution: d }) {
                                 </label>
                                 {money.excess > 0 && (
                                     <p className="text-xs+ text-text-muted">
-                                        {euroCents(money.excess)} acima da caução:{' '}
-                                        {d.card ? 'cobrados no cartão guardado do cliente.' : 'ficam em dívida e o administrador é avisado.'}
+                                        {euroCents(money.excess)} acima da caução: ficam em dívida e o cliente paga-os na página do acerto
+                                        (nunca são cobrados no cartão).
                                     </p>
                                 )}
+                                <p className="text-xs+ text-text-muted">
+                                    Cada avaria cobrada precisa de descrição e fotografia. O cliente recebe o detalhe e pode contestar
+                                    antes de a caução ser capturada.
+                                </p>
                             </div>
                         )}
                     </Card>
@@ -316,12 +321,13 @@ export default function RegistarDevolucao({ devolution: d }) {
                         <span className="text-[15px] font-semibold text-text">Caução a devolver</span>
                         <span className="text-[26px] font-bold text-text">{euroCents(money.refund)}</span>
                     </div>
+                    {proofProblem && <p className="text-sm text-text-muted">{proofProblem}</p>}
                     {error && (
                         <p role="alert" className="text-sm text-text">
                             {error}
                         </p>
                     )}
-                    <Button type="submit" className="w-full" disabled={sending}>
+                    <Button type="submit" className="w-full" disabled={sending || proofProblem !== null}>
                         {sending ? 'A registar…' : 'Confirmar devolução'}
                     </Button>
                     <Button variant="outline" href={route('ops.devolucoes')} className="w-full">

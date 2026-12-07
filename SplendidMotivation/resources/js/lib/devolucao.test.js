@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { devolutionLines, settlement, toFormData } from './devolucao';
+import { damageProofProblem, devolutionLines, settlement, toFormData } from './devolucao';
 
 describe('settlement', () => {
     it('sem atraso nem danos devolve a caução toda', () => {
@@ -65,5 +65,21 @@ describe('toFormData', () => {
         expect(form.has('items[0][damage_notes]')).toBe(false);
         expect(form.get('items[0][damage_photos][0]')).toBeInstanceOf(File);
         expect(form.get('late_fee')).toBe('36');
+    });
+});
+
+describe('damageProofProblem', () => {
+    const items = [{ key: 'a' }, { key: 'b' }];
+    const photo = new Blob(['x'], { type: 'image/jpeg' });
+
+    it('sem danos cobrados não exige nada', () => {
+        expect(damageProofProblem(items, { a: { damaged: false }, b: { damaged: false } }, 0)).toBeNull();
+    });
+
+    it('danos cobrados exigem um item com avaria, com descrição e fotografia', () => {
+        expect(damageProofProblem(items, { a: { damaged: false }, b: { damaged: false } }, 40)).toBe('Para cobrar danos, marca o item com avaria.');
+        expect(damageProofProblem(items, { a: { damaged: true, notes: 'Partido', photos: [] }, b: { damaged: false } }, 40)).toMatch(/fotografia/);
+        expect(damageProofProblem(items, { a: { damaged: true, notes: ' ', photos: [photo] }, b: { damaged: false } }, 40)).toMatch(/descrição/);
+        expect(damageProofProblem(items, { a: { damaged: true, notes: 'Partido', photos: [photo] }, b: { damaged: false } }, 40)).toBeNull();
     });
 });
