@@ -204,7 +204,9 @@ paths:
   /reservas/{id}/fatura:
     get:
       summary: Descarregar Fatura da Reserva
-      description: Retorna a fatura (`bills`, Pagamentos API; PDF guardado no Object Storage) associada a uma reserva paga, em PDF ou JSON conforme o cabeçalho `Accept`.
+      description: |
+        Retorna a fatura (`bills`, Pagamentos API) associada a uma reserva paga, em PDF ou JSON conforme o cabeçalho `Accept`.
+        O PDF é gerado na hora (também para a fatura anulada de uma reserva cancelada). Para um link direto use `/reservas/{id}/fatura/pdf`.
       security:
         - BearerAuth: []
       parameters:
@@ -220,6 +222,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Bill'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (a reserva pertence a outro utilizador).
+        '404':
+          description: Fatura ou reserva não encontrada.
+
+  /reservas/{id}/fatura/pdf:
+    get:
+      summary: Descarregar a Fatura em PDF
+      description: 'Igual a `GET /reservas/{id}/fatura` com `Accept: application/pdf`, para links diretos (botão "Descarregar PDF").'
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReservationId'
+      responses:
+        '200':
+          description: PDF da fatura.
+          headers:
+            Content-Disposition:
+              description: Indica o download do ficheiro e o respetivo nome
+              schema:
+                type: string
+                example: 'attachment; filename="fatura_FT-2026-000418.pdf"'
+          content:
+            application/pdf:
+              schema:
+                type: string
+                contentMediaType: application/pdf
         '401':
           description: Não autenticado.
         '403':
