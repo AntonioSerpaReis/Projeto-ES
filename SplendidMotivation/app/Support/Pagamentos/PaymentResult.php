@@ -24,6 +24,8 @@ final readonly class PaymentResult
     /**
      * @param  array{entity: string, reference: string, amount: float}|null  $multibanco
      * @param  string|null  $depositStatus  estado da caução quando difere do pagamento (cartão: deferred)
+     * @param  string|null  $cardBrand  marca do cartão (visa, mastercard, …), sem dados sensíveis
+     * @param  string|null  $cardLast4  últimos 4 dígitos do cartão
      */
     public function __construct(
         public string $status,
@@ -34,6 +36,8 @@ final readonly class PaymentResult
         public ?string $depositStatus = null,
         public ?string $gatewayCustomerId = null,
         public ?string $paymentMethodId = null,
+        public ?string $cardBrand = null,
+        public ?string $cardLast4 = null,
     ) {}
 
     public static function failed(string $message, ?string $paymentReference = null): self
