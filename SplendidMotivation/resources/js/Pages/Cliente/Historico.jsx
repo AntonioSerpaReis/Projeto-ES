@@ -210,6 +210,15 @@ export default function Historico({ reservations = [], stats }) {
                                             Contactar suporte
                                         </Button>
                                     )}
+                                    {r.settlement && (
+                                        <Button
+                                            variant={r.settlement.debt ? 'primary' : 'outline'}
+                                            href={route('reservas.acerto', r.id)}
+                                            className="px-4 py-2.5 text-sm"
+                                        >
+                                            {r.settlement.debt ? 'Pagar valor em dívida' : 'Ver acerto da caução'}
+                                        </Button>
+                                    )}
                                     {r.status === 'completed' && (
                                         <Button href={route('catalogo')} className="px-4 py-2.5 text-sm">
                                             Repetir reserva
