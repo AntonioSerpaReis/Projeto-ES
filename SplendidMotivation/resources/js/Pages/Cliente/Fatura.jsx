@@ -6,8 +6,8 @@ import { euroCents } from '@/lib/money';
 import { Head, Link } from '@inertiajs/react';
 
 /**
- * Fatura (ecrã 15, Figma 44:1103). "Imprimir" usa a impressão do browser;
- * o PDF oficial chega com a Fase 5 (faturas PDF).
+ * Fatura (ecrã 15, Figma 44:1103). "Imprimir" usa a impressão do browser; "Descarregar PDF" descarrega o
+ * PDF da API (GET /api/v1/reservas/{id}/fatura/pdf), como o Exportar PDF dos Relatórios.
  */
 const pad = (iso) => shortDate(iso).replace(/^(\d) /, '0$1 ');
 
@@ -45,7 +45,7 @@ export default function Fatura({ order }) {
                         <Button variant="outline" onClick={() => window.print()}>
                             Imprimir
                         </Button>
-                        <Button disabled title="O PDF fica disponível em breve">
+                        <Button external href={`/api/v1/reservas/${order.id}/fatura/pdf`}>
                             Descarregar PDF
                         </Button>
                     </div>
