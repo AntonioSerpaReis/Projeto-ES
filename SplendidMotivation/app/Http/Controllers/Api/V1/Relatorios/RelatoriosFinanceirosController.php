@@ -31,4 +31,14 @@ class RelatoriosFinanceirosController extends Controller
             'Content-Disposition' => 'attachment; filename="'.ExportacaoService::filename($report, 'csv').'"',
         ]);
     }
+
+    public function pdf(RelatorioRequest $request): Response
+    {
+        $report = $this->relatorios->build($request->periodo('8_months'), $request->equipmentId());
+
+        return response($this->exportacao->pdf($report), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.ExportacaoService::filename($report, 'pdf').'"',
+        ]);
+    }
 }

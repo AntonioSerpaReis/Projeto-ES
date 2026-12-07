@@ -9,4 +9,5 @@ Route::middleware(['auth:api,web', 'role:admin'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('api.dashboard');
     Route::get('/relatorios-financeiros', [RelatoriosFinanceirosController::class, 'index'])->name('api.relatorios.index');
     Route::get('/relatorios-financeiros/export/csv', [RelatoriosFinanceirosController::class, 'csv'])->name('api.relatorios.csv');
+    Route::get('/relatorios-financeiros/export/pdf', [RelatoriosFinanceirosController::class, 'pdf'])->name('api.relatorios.pdf');
 });

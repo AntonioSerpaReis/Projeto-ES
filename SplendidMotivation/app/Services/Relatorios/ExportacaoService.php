@@ -2,10 +2,11 @@
 
 namespace App\Services\Relatorios;
 
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Carbon;
 
 /**
- * Exportações do relatório financeiro (CSV para o Excel; PDF em RelatorioPdfService).
+ * Exportações do relatório financeiro: CSV para o Excel e PDF (dompdf, A4).
  */
 class ExportacaoService
 {
@@ -67,5 +68,15 @@ class ExportacaoService
     private static function n(float|int $value): string
     {
         return number_format((float) $value, 2, ',', '');
+    }
+
+    /**
+     * PDF (A4 vertical) a partir de resources/views/pdf/relatorio-financeiro.blade.php.
+     *
+     * @param  array<string, mixed>  $report  RelatoriosFinanceirosService::build()
+     */
+    public function pdf(array $report): string
+    {
+        return Pdf::loadView('pdf.relatorio-financeiro', ['r' => $report])->setPaper('a4')->output();
     }
 }
