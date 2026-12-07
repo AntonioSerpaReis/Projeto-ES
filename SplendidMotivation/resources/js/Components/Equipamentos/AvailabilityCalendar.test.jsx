@@ -1,0 +1,54 @@
+import { render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { inclusiveEnd, nextSelection, rangeIsFree } from '@/lib/calendar';
+import AvailabilityCalendar from './AvailabilityCalendar';
+
+const day = (container, iso) => container.querySelector(`[data-date="${iso}"]`);
+
+describe('AvailabilityCalendar (FullCalendar)', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-12-07T12:00:00Z'));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('mostra o mês em pt-PT, a semana a começar à segunda e os dias reservados', () => {
+        const { container } = render(<AvailabilityCalendar booked={['2026-12-19']} start="2026-12-12" end="2026-12-13" onSelect={() => {}} />);
+
+        expect(screen.getByRole('heading', { name: 'Dezembro 2026' })).toBeInTheDocument();
+        expect(screen.getAllByRole('columnheader')[0]).toHaveTextContent('segunda-feira');
+        expect(day(container, '2026-12-19')).toHaveClass('line-through');
+        expect(screen.getByLabelText('19, reservado')).toBeInTheDocument();
+        expect(day(container, '2026-12-12')).toHaveClass('bg-primary');
+        expect(day(container, '2026-12-14')).not.toHaveClass('bg-primary');
+    });
+
+    it('não deixa escolher dias passados', () => {
+        const { container } = render(<AvailabilityCalendar booked={[]} start="" end="" onSelect={() => {}} />);
+
+        expect(day(container, '2026-12-03')).toHaveClass('opacity-50');
+    });
+});
+
+describe('nextSelection (cliques no calendário)', () => {
+    const base = { booked: ['2026-12-19'], today: '2026-12-07' };
+
+    it('1.º clique escolhe o início, 2.º o fim', () => {
+        expect(nextSelection({ ...base, start: '', end: '' }, '2026-12-14')).toEqual(['2026-12-14', '']);
+        expect(nextSelection({ ...base, start: '2026-12-14', end: '' }, '2026-12-16')).toEqual(['2026-12-14', '2026-12-16']);
+        expect(nextSelection({ ...base, start: '2026-12-14', end: '2026-12-16' }, '2026-12-20')).toEqual(['2026-12-20', '']);
+        expect(nextSelection({ ...base, start: '2026-12-14', end: '' }, '2026-12-10')).toEqual(['2026-12-10', '']);
+    });
+
+    it('não atravessa dias reservados nem aceita dias reservados ou passados', () => {
+        expect(nextSelection({ ...base, start: '2026-12-14', end: '' }, '2026-12-21')).toEqual(['2026-12-21', '']);
+        expect(nextSelection({ ...base, start: '', end: '' }, '2026-12-19')).toBeNull();
+        expect(nextSelection({ ...base, start: '', end: '' }, '2026-12-03')).toBeNull();
+    });
+
+    it('converte o fim exclusivo do FullCalendar', () => {
+        expect(inclusiveEnd('2026-12-16')).toBe('2026-12-15');
+        expect(inclusiveEnd('2027-01-01')).toBe('2026-12-31');
+        expect(rangeIsFree(['2026-12-19'], '2026-12-14', '2026-12-18')).toBe(true);
+    });
+});

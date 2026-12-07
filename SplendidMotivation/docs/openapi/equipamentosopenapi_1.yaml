@@ -6,7 +6,7 @@ info:
     Exposta pela Web EAPI (API Gateway + RBAC) e servida pela **Equipamentos API** (System API: catálogo, stock, fotos e manutenção).
     As fotos ficam no Armazenamento de ficheiros (Object Storage).
     Tabelas: `equipment` e `categories`.
-  version: 1.1.0
+  version: 1.2.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -20,6 +20,7 @@ paths:
     get:
       summary: Listar Equipamentos do Catálogo
       description: Retorna os equipamentos ativos (`is_active = 1`) de categorias visíveis, com filtros por categoria, preço máximo por dia, período de datas, disponibilidade, pesquisa e ordenação.
+      security: []  # público (visitantes)
       parameters:
         - name: category
           in: query
@@ -155,6 +156,7 @@ paths:
     get:
       summary: Obter Detalhes de um Equipamento
       description: Retorna os dados de um equipamento, incluindo a categoria e as especificações técnicas (`specs`).
+      security: []  # público (visitantes)
       parameters:
         - name: start_date
           in: query
@@ -240,12 +242,64 @@ paths:
           description: Equipamento não encontrado.
 
   # ==========================================
+  # CALENDÁRIO DE DISPONIBILIDADE (Admin)
+  # ==========================================
+  /admin/equipamentos/{id}/calendario:
+    get:
+      summary: Calendário de Disponibilidade de um Equipamento (Admin)
+      description: |
+        Ocupação de um equipamento, dia a dia, entre `from` e `to` (inclusive; no máximo 93 dias): stock, unidades reservadas,
+        em manutenção e livres, com a mesma regra do anti double-booking (o último dia de uma reserva conta como ocupado; reservas
+        `pending` só contam enquanto o bloqueio do checkout não expirar; manutenções agendadas ou em curso tiram unidades até à
+        conclusão ou à previsão). Devolve também as reservas e as manutenções do período, para o calendário do Admin.
+        As reservas vêm da Reservas API e os nomes dos clientes da Utilizadores API.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            example: "2026-12-01"
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            example: "2026-12-31"
+      responses:
+        '200':
+          description: Ocupação e eventos do período.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EquipmentCalendar'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Só o Admin.
+        '404':
+          description: Equipamento não encontrado.
+        '422':
+          description: Datas em falta, inválidas, `to` antes de `from` ou período maior do que 93 dias.
+
+  # ==========================================
   # CATEGORIAS
   # ==========================================
   /categorias:
     get:
       summary: Listar Categorias
       description: Retorna as categorias. Visitantes e clientes só veem as categorias com `is_visible = 1`; o administrador vê todas.
+      security: []  # público (visitantes)
       responses:
         '200':
           description: Lista de categorias obtida com sucesso.
@@ -386,6 +440,78 @@ components:
       bearerFormat: JWT
 
   schemas:
+    EquipmentCalendar:
+      type: object
+      properties:
+        equipment:
+          type: object
+          properties:
+            id:
+              type: integer
+              format: int64
+            name:
+              type: string
+              example: "Painel LED Wall 3×2 m"
+            stock_total:
+              type: integer
+              example: 4
+            is_active:
+              type: boolean
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        days:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+              stock:
+                type: integer
+                example: 4
+              reserved:
+                type: integer
+                example: 2
+              maintenance:
+                type: integer
+                example: 1
+              available:
+                type: integer
+                description: max(0, stock − reserved − maintenance)
+                example: 1
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                enum: [reservation, maintenance]
+              id:
+                type: integer
+                format: int64
+                description: ID da reserva ou da manutenção
+              title:
+                type: string
+                example: "#0418 · Ana Ribeiro"
+              status:
+                type: string
+                description: Estado da reserva (`pending`, `confirmed`, `in_progress`, `completed`) ou da manutenção (`scheduled`, `in_progress`, `completed`)
+              start:
+                type: string
+                format: date
+              end:
+                type: string
+                format: date
+                description: Último dia (inclusive)
+              quantity:
+                type: integer
+                example: 2
     Equipment:
       type: object
       description: Tabela `equipment`

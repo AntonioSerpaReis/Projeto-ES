@@ -86,6 +86,33 @@ class ReservedStockQueryService
     }
 
     /**
+     * Reservas de um equipamento que tocam o período (calendário do Admin): as que ocupam stock (ativas)
+     * e as já concluídas (histórico). Uma reserva com várias linhas do mesmo equipamento aparece uma vez.
+     *
+     * @return list<array{reservation_id: int, user_id: int, status: string, start: string, end: string, quantity: int}>
+     */
+    public function bookingsForEquipment(int $equipmentId, string $from, string $to): array
+    {
+        $items = ReservationItem::query()
+            ->with('reservation:id,user_id,status')
+            ->where('equipment_id', $equipmentId)
+            ->where('start_date', '<=', $to)
+            ->where('end_date', '>=', $from)
+            ->whereHas('reservation', fn ($q) => $q->where(fn ($q) => $this->scopeActive($q))->orWhere('status', 'completed'))
+            ->orderBy('start_date')
+            ->get(['reservation_id', 'start_date', 'end_date', 'quantity']);
+
+        return $items->groupBy('reservation_id')->map(fn ($rows) => [
+            'reservation_id' => (int) $rows->first()->reservation_id,
+            'user_id' => (int) $rows->first()->reservation->user_id,
+            'status' => (string) $rows->first()->reservation->status,
+            'start' => $rows->min(fn ($r) => $r->start_date->toDateString()),
+            'end' => $rows->max(fn ($r) => $r->end_date->toDateString()),
+            'quantity' => (int) $rows->sum('quantity'),
+        ])->values()->all();
+    }
+
+    /**
      * Reservas ativas que ainda não terminaram, por equipamento (aviso antes de desativar).
      *
      * @param  array<int, int>  $equipmentIds
