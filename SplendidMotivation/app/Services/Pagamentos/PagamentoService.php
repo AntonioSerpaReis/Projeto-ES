@@ -49,6 +49,7 @@ class PagamentoService
         private readonly ReservaService $reservas,
         private readonly FaturaService $faturas,
         private readonly PagamentoQueryService $queries,
+        private readonly DividaService $dividas,
     ) {}
 
     /**
@@ -285,6 +286,13 @@ class PagamentoService
         $reservationId = (int) $rows->first()->reservations_id;
         $method = (string) $rows->first()->payment_method;
 
+        // Pagamento do que ficou em dívida depois do acerto da caução: não mexe na reserva nem na fatura.
+        if ($rows->every(fn (Payment $row) => $row->type === 'damage')) {
+            $this->applyDebt($notification, $rows, $reservationId);
+
+            return;
+        }
+
         if ($notification->type === WebhookNotification::FAILED || $notification->type === WebhookNotification::CANCELED) {
             $this->applyFailure($notification, $rows, $reservationId, $method);
 
@@ -340,6 +348,35 @@ class PagamentoService
     }
 
     /**
+     * @param  Collection<int, Payment>  $rows  linhas `type = damage`
+     */
+    private function applyDebt(WebhookNotification $notification, Collection $rows, int $reservationId): void
+    {
+        $pending = $rows->whereIn('status', ['pending', 'failed']);
+
+        if ($notification->type === WebhookNotification::FAILED || $notification->type === WebhookNotification::CANCELED) {
+            $pending->where('status', 'pending')->each(fn (Payment $row) => $row->update(['status' => 'failed']));
+
+            return;
+        }
+
+        if ($notification->type !== WebhookNotification::SUCCEEDED
+            || ($notification->amount !== null && $notification->amount + 0.01 < round((float) $rows->sum('amount'), 2))) {
+            return;
+        }
+
+        $pending->each(function (Payment $row) use ($notification) {
+            $row->status = 'completed';
+            if ($notification->provider === 'eupago' && $notification->transactionReference !== null) {
+                $row->transaction_reference = $notification->transactionReference;
+            }
+            $row->save();
+        });
+
+        $this->dividas->markPaid($reservationId);
+    }
+
+    /**
      * @param  Collection<int, Payment>  $rows
      */
     private function applyFailure(WebhookNotification $notification, Collection $rows, int $reservationId, string $method): void
@@ -373,7 +410,7 @@ class PagamentoService
      */
     private function rowsFor(WebhookNotification $notification): Collection
     {
-        $query = Payment::query()->whereIn('type', ['payment', 'deposit'])->lockForUpdate();
+        $query = Payment::query()->whereIn('type', ['payment', 'deposit', 'damage'])->lockForUpdate();
 
         if ($notification->provider === 'stripe') {
             return $notification->transactionReference === null
