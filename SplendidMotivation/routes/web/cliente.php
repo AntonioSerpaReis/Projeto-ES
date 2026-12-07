@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Web\Notificacoes\NotificacoesController;
 use App\Http\Controllers\Web\Orcamento\OrcamentoController;
+use App\Http\Controllers\Web\Pagamentos\AcertoController;
 use App\Http\Controllers\Web\Pagamentos\FaturaController;
 use App\Http\Controllers\Web\Pagamentos\MetodosPagamentoController;
 use App\Http\Controllers\Web\Reservas\CarrinhoController;
@@ -23,6 +24,10 @@ Route::middleware(['auth', 'role:user'])->group(function () {
     Route::get('/reservas/{reservation}/fatura', FaturaController::class)
         ->whereNumber('reservation')
         ->name('reservas.fatura');
+
+    Route::get('/reservas/{reservation}/acerto', AcertoController::class)
+        ->whereNumber('reservation')
+        ->name('reservas.acerto');
 
     Route::get('/metodos-pagamento', MetodosPagamentoController::class)->name('metodos-pagamento');
 
