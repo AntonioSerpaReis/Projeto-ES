@@ -141,7 +141,7 @@ class PaymentGatewaysTest extends TestCase
     {
         return match (true) {
             $path === '/v1/customers' => [['id' => 'cus_1', 'object' => 'customer'], 200],
-            str_ends_with($path, '/attach') => [['id' => 'pm_card_visa', 'object' => 'payment_method'], 200],
+            str_ends_with($path, '/attach') => [['id' => 'pm_card_visa', 'object' => 'payment_method', 'card' => ['brand' => 'visa', 'last4' => '4242']], 200],
             $path === '/v1/payment_methods' => [['id' => 'pm_from_tok', 'object' => 'payment_method'], 200],
             $path === '/v1/payment_intents' => [[
                 'id' => $params['capture_method'] === 'manual' ? 'pi_deposit' : 'pi_payment',
@@ -164,6 +164,7 @@ class PaymentGatewaysTest extends TestCase
         $this->assertSame(PaymentResult::COMPLETED, $result->status);
         $this->assertSame('pi_payment', $result->paymentReference);
         $this->assertSame('pi_deposit', $result->depositReference);
+        $this->assertSame(['visa', '4242'], [$result->cardBrand, $result->cardLast4]);
 
         $intents = array_values(array_filter($requests, fn ($r) => $r['path'] === '/v1/payment_intents'));
         $this->assertCount(2, $intents);
