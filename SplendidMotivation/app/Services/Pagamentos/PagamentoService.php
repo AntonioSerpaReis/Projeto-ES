@@ -78,7 +78,8 @@ class PagamentoService
             $rows = collect([$this->newPayment($reservation->id, 'payment', round($summary['total_amount'] - $deposit, 2), $method)]);
 
             if ($deposit > 0) {
-                $rows->push($this->newPayment($reservation->id, 'deposit', $deposit, $method));
+                // O cliente autorizou no checkout a cobrança de danos comprovados e do atraso até ao valor da caução.
+                $rows->push(tap($this->newPayment($reservation->id, 'deposit', $deposit, $method))->update(['terms_accepted_at' => now()]));
             }
 
             return [$rows, $method === 'credit_card' && $deposit > 0 ? self::depositAuthorizeOn($snapshot['start_date']) : null];

@@ -59,6 +59,7 @@ class CaucaoEReembolsosTest extends TestCase
     {
         $this->actingAs($user)->postJson('/api/v1/checkout/pagamento', array_filter([
             'reservations_id' => $reservation->id,
+            'deposit_terms_accepted' => true,
             'payment_method' => $method,
             'card_token' => $method === 'credit_card' ? 'pm_card_visa' : null,
             'mbway_phone' => $method === 'mbway' ? '+351912345678' : null,
