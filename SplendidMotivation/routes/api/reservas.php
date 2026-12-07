@@ -13,4 +13,5 @@ Route::middleware('auth:api,web')->group(function () {
 
     // Fatura: servida pela Pagamentos API
     Route::get('/reservas/{id}/fatura', [FaturaController::class, 'show'])->whereNumber('id')->name('api.reservas.fatura');
+    Route::get('/reservas/{id}/fatura/pdf', [FaturaController::class, 'pdf'])->whereNumber('id')->name('api.reservas.fatura.pdf');
 });

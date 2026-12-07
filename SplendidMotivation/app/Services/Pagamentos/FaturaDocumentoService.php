@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Reservas\CheckoutService;
 use App\Services\Reservas\ReservaService;
 use App\Support\Reservas\OrderPresenter;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
  * Conteúdo da fatura de uma reserva (página Fatura, ecrã 15, e PDF). A base tributável é o aluguer + a
@@ -57,5 +58,21 @@ class FaturaDocumentoService
                 'total' => round((float) $bill->total_amount + $deposit, 2),
             ],
         ];
+    }
+
+    /**
+     * PDF (A4) da fatura, gerado na hora a partir de resources/views/pdf/fatura.blade.php.
+     *
+     * @param  array<string, mixed>  $document  build()
+     */
+    public function pdf(array $document): string
+    {
+        return Pdf::loadView('pdf.fatura', ['f' => $document])->setPaper('a4')->output();
+    }
+
+    /** "FT 2026/000418" → fatura_FT-2026-000418.pdf */
+    public static function filename(array $document): string
+    {
+        return 'fatura_'.trim((string) preg_replace('/[^A-Za-z0-9]+/', '-', (string) $document['invoice_number']), '-').'.pdf';
     }
 }
