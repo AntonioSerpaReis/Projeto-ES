@@ -8,6 +8,7 @@ use App\Contracts\GeocodingProvider;
 use App\Contracts\LlmClient;
 use App\Contracts\PaymentGateway;
 use App\Contracts\RouteProvider;
+use App\Contracts\SavedCards;
 use App\Contracts\SmsSender;
 use App\Integrations\Auth0Management\Auth0ManagementClient;
 use App\Integrations\Aws\SnsSmsSender;
@@ -20,6 +21,7 @@ use App\Integrations\RabbitMq\RabbitMqConnector;
 use App\Integrations\RabbitMq\RabbitMqEventPublisher;
 use App\Integrations\Sms\LogSmsSender;
 use App\Integrations\Stripe\StripePaymentGateway;
+use App\Integrations\Stripe\StripeSavedCards;
 use App\Support\Eventos\SyncEventPublisher;
 use Aws\Sns\SnsClient;
 use Illuminate\Support\Facades\Vite;
@@ -56,6 +58,7 @@ class AppServiceProvider extends ServiceProvider
             clientSecret: config('pagamentos.eupago.client_secret'),
         ));
         $this->app->bind(PaymentGateway::class, PaymentGatewayRouter::class);
+        $this->app->bind(SavedCards::class, fn () => new StripeSavedCards(config('pagamentos.stripe.secret')));
 
         // Mapas e rotas de entrega (config/mapas.php): chaves só no servidor.
         $this->app->bind(GeocodingProvider::class, fn () => new NominatimGeocoder(
