@@ -969,6 +969,10 @@ components:
         created_at:
           type: string
           format: date-time
+        client_name:
+          type: [string, "null"]
+          description: Nome do cliente. Só em `GET /admin/acertos` e na decisão do Admin.
+          example: "Ana Ribeiro"
     SavedCard:
       type: object
       properties:

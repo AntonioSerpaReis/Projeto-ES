@@ -14,6 +14,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Acerto da caução depois da devolução (diagrama Processar Acerto), feito de forma justa para o cliente:
@@ -116,7 +117,8 @@ class AcertoCaucaoService
      * Decisão do Admin. Em `review`: aprova (pode baixar) e começa o prazo do cliente. Em `disputed`:
      * decisão final e a caução é acertada logo. Os valores nunca sobem.
      *
-     * @throws SettlementNotAllowedException o acerto não está à espera de decisão, ou valores acima dos propostos
+     * @throws SettlementNotAllowedException o acerto não está à espera de decisão (409)
+     * @throws ValidationException valores acima dos propostos (422)
      * @throws PaymentGatewayException gateway indisponível (a decisão não fica gravada; tentar de novo)
      */
     public function decide(DepositSettlement $settlement, User $admin, float $lateFee, float $damageFee, ?string $note): DepositSettlement
@@ -132,7 +134,9 @@ class AcertoCaucaoService
             $damageFee = round(max(0.0, $damageFee), 2);
 
             if ($lateFee > (float) $settlement->late_fee + 0.001 || $damageFee > (float) $settlement->damage_fee + 0.001) {
-                throw new SettlementNotAllowedException(__('Os valores só podem manter-se ou baixar.'));
+                throw ValidationException::withMessages([
+                    $damageFee > (float) $settlement->damage_fee + 0.001 ? 'damage_fee' : 'late_fee' => __('Os valores só podem manter-se ou baixar.'),
+                ]);
             }
 
             $wasReview = $settlement->status === DepositSettlement::REVIEW;
