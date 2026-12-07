@@ -9,6 +9,7 @@ use App\Jobs\Pagamentos\ManterCaucoesCartao;
 use App\Jobs\Pagamentos\ProcessarReembolsosPendentes;
 use App\Jobs\Reservas\ExpirePendingReservations;
 use App\Models\Bill;
+use App\Models\DepositSettlement;
 use App\Models\Equipment;
 use App\Models\Payment;
 use App\Models\PaymentCustomer;
@@ -181,7 +182,7 @@ class CaucaoEReembolsosTest extends TestCase
         $this->assertSame('pi_renewed', Payment::query()->where('reservations_id', $reservation->id)->where('type', 'deposit')->value('transaction_reference'));
     }
 
-    public function test_release_and_capture_with_excess_charged_to_the_saved_card(): void
+    public function test_release_and_capture_never_charge_more_than_the_hold(): void
     {
         $returned = $this->reservation('confirmed', startsInDays: 0);
         $this->paidByCard($returned);
@@ -191,16 +192,32 @@ class CaucaoEReembolsosTest extends TestCase
         $this->mock(PaymentGateway::class, function (MockInterface $m) {
             $m->shouldReceive('releaseDeposit')->once()->with('credit_card', 'pi_hold');
             $m->shouldReceive('captureDeposit')->once()->with('credit_card', 'pi_hold_2', 100.0);
-            $m->shouldReceive('chargeSavedCard')->once()
-                ->withArgs(fn (SavedCardCharge $c) => $c->capture && $c->amount === 50.0)
-                ->andReturn(new PaymentResult(PaymentResult::COMPLETED, 'pi_damages'));
+            $m->shouldNotReceive('chargeSavedCard'); // o cartão guardado nunca é cobrado sem o cliente
         });
 
         app(CaucaoService::class)->release($returned->id);
-        $this->assertSame(150.0, app(CaucaoService::class)->capture($damaged->id, 150.0));
+        $this->assertSame(100.0, app(CaucaoService::class)->capture($damaged->id, 150.0));
 
         $this->assertSame('refunded', Payment::query()->where('reservations_id', $returned->id)->where('type', 'deposit')->value('status'));
-        $this->assertDatabaseHas('payments', ['reservations_id' => $damaged->id, 'type' => 'deposit', 'amount' => 50, 'transaction_reference' => 'pi_damages', 'status' => 'completed', 'card_last4' => '4242']);
+        $this->assertDatabaseCount('payments', 4);
+    }
+
+    public function test_holds_are_renewed_while_the_settlement_is_open(): void
+    {
+        $reservation = $this->reservation('completed', startsInDays: -6);
+        $this->paidByCard($reservation, 'completed', ['authorized_at' => now()->subDays(5)]);
+        DepositSettlement::query()->create([
+            'reservations_id' => $reservation->id, 'user_id' => $reservation->user_id, 'status' => 'proposed',
+            'payment_method' => 'credit_card', 'deposit' => 100, 'late_fee' => 20, 'contest_deadline' => now()->addDay(),
+        ]);
+
+        $this->mock(PaymentGateway::class, function (MockInterface $m) {
+            $m->shouldReceive('chargeSavedCard')->once()->andReturn(new PaymentResult(PaymentResult::COMPLETED, 'pi_renewed'));
+            $m->shouldReceive('releaseDeposit')->once()->with('credit_card', 'pi_hold');
+        });
+
+        $this->assertSame(1, app(CaucaoService::class)->renewExpiring());
+        $this->assertSame('pi_renewed', Payment::query()->where('reservations_id', $reservation->id)->where('type', 'deposit')->value('transaction_reference'));
     }
 
     // ---------- Reembolsos ----------

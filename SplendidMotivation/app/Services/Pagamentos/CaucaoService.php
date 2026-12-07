@@ -21,10 +21,12 @@ use Illuminate\Support\Facades\Log;
  * - uma reserva que começa mais tarde guarda o cartão e a caução fica `pending` com `authorize_on`;
  *   authorizeDue() cativa-a nesse dia;
  * - uma cativação ativa há mais de `deposit_renew_after_hours` é renovada (nova cativação, depois
- *   liberta-se a antiga) enquanto a reserva estiver confirmada ou a decorrer.
+ *   liberta-se a antiga) enquanto a reserva estiver confirmada ou a decorrer, ou enquanto o acerto da
+ *   caução estiver por fechar (prazo para contestar ou revisão do Admin).
  *
  * Se o cartão recusar, a linha passa a `failed` e publica-se `payment.deposit_failed` (DepositHoldLost).
- * release()/capture() são para a devolução do equipamento (o Staff decide se há danos).
+ * release()/capture() são para o acerto depois da devolução (AcertoCaucaoService). capture() nunca
+ * cobra mais do que o valor cativado: o cartão guardado não é cobrado sem o cliente.
  */
 class CaucaoService
 {
@@ -83,10 +85,13 @@ class CaucaoService
             ->get();
 
         $statuses = $this->reservas->statusesByIds($expiring->pluck('reservations_id')->all());
+        $settling = AcertoCaucaoService::openReservationIds();
         $count = 0;
 
         foreach ($expiring as $row) {
-            if (! in_array($statuses[$row->reservations_id] ?? null, self::ACTIVE, true)) {
+            $active = in_array($statuses[$row->reservations_id] ?? null, self::ACTIVE, true);
+
+            if (! $active && ! in_array((int) $row->reservations_id, $settling, true)) {
                 continue;
             }
 
@@ -122,59 +127,27 @@ class CaucaoService
     }
 
     /**
-     * Danos: cobra `amount` da caução. O que passar da cativação cobra-se no cartão guardado; o que
-     * sobrar da cativação é libertado pelo gateway.
+     * Acerto com valores a cobrar: captura `amount` da caução cativada, no máximo o valor cativado (o que
+     * o cliente autorizou no checkout); o resto da cativação é libertado pelo gateway.
      *
-     * @return float valor efetivamente cobrado
+     * @return float valor efetivamente capturado
      *
      * @throws PaymentGatewayException
      */
     public function capture(int $reservationId, float $amount): float
     {
         return DB::transaction(function () use ($reservationId, $amount) {
-            $charged = 0.0;
             $row = $this->activeHolds($reservationId)->first();
 
-            if ($row !== null) {
-                $fromHold = min($amount, (float) $row->amount);
-                $this->gateway->captureDeposit('credit_card', (string) $row->transaction_reference, $fromHold);
-                $row->update(['captured_at' => now()]);
-                $charged = $fromHold;
+            if ($row === null || $amount <= 0) {
+                return 0.0;
             }
 
-            $excess = round($amount - $charged, 2);
-            $card = Payment::query()->where('reservations_id', $reservationId)->where('type', 'deposit')
-                ->whereNotNull('gateway_payment_method_id')->latest('id')->first();
+            $fromHold = round(min($amount, (float) $row->amount), 2);
+            $this->gateway->captureDeposit('credit_card', (string) $row->transaction_reference, $fromHold);
+            $row->update(['captured_at' => now()]);
 
-            if ($excess > 0 && $card !== null) {
-                $result = $this->gateway->chargeSavedCard(new SavedCardCharge(
-                    reservationId: $reservationId,
-                    description: __('Danos — reserva :ref', ['ref' => ReservaService::reference($reservationId)]),
-                    amount: $excess,
-                    customerId: (string) $card->gateway_customer_id,
-                    paymentMethodId: (string) $card->gateway_payment_method_id,
-                    idempotencyKey: 'danos-'.$reservationId.'-'.number_format($amount, 2, '.', ''),
-                    capture: true,
-                    type: 'damage',
-                ));
-
-                if ($result->status === PaymentResult::COMPLETED) {
-                    Payment::query()->create([
-                        'reservations_id' => $reservationId,
-                        'type' => 'deposit',
-                        'amount' => $excess,
-                        'status' => 'completed',
-                        'payment_method' => 'credit_card',
-                        'transaction_reference' => $result->paymentReference,
-                        'card_brand' => $card->card_brand,
-                        'card_last4' => $card->card_last4,
-                        'captured_at' => now(),
-                    ]);
-                    $charged += $excess;
-                }
-            }
-
-            return round($charged, 2);
+            return $fromHold;
         });
     }
 
