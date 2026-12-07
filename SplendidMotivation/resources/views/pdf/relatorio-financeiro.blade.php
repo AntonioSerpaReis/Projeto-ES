@@ -33,7 +33,7 @@
 <body>
     <h1>Relatório financeiro</h1>
     <div class="muted">
-        Splendid Motivation · {{ $r['period']['label'] }} ({{ \Illuminate\Support\Carbon::parse($r['period']['from'])->format('d/m/Y') }} a {{ \Illuminate\Support\Carbon::parse($r['period']['to'])->format('d/m/Y') }})
+        Splendid Motivation · {{ $r['period']['label'] }}@if ($r['period']['key'] !== 'custom') ({{ \Illuminate\Support\Carbon::parse($r['period']['from'])->format('d/m/Y') }} a {{ \Illuminate\Support\Carbon::parse($r['period']['to'])->format('d/m/Y') }})@endif
         · Equipamento: {{ $r['equipment']['name'] ?? 'todos' }}
     </div>
 
