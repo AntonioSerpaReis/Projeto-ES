@@ -72,6 +72,7 @@ class DevolucaoService
             'late_fee_per_day' => $this->dailyTotal($reservation),
             'deposit' => $this->depositAmount($reservation->id),
             'payment_method' => $this->pagamentos->paymentMethod($reservation->id),
+            'payment_method_label' => $this->pagamentos->paymentMethodLabel($reservation->id),
         ];
     }
 
