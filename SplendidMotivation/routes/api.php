@@ -12,3 +12,4 @@ require __DIR__.'/api/pagamentos.php';
 require __DIR__.'/api/orcamento.php';
 require __DIR__.'/api/logistica.php';
 require __DIR__.'/api/notificacoes.php';
+require __DIR__.'/api/relatorios.php';
