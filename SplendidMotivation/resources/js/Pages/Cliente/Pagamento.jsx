@@ -1,14 +1,15 @@
+import PaymentMethods, { createCardToken, stripeFor } from '@/Components/Pagamentos/PaymentMethods';
 import CheckoutSteps from '@/Components/Reservas/CheckoutSteps';
 import OrderSummary from '@/Components/Reservas/OrderSummary';
 import Button from '@/Components/ui/Button';
+import Checkbox from '@/Components/ui/Checkbox';
 import { LockIcon } from '@/Components/ui/Icons';
 import AppLayout from '@/Layouts/AppLayout';
 import api, { errorMessage } from '@/lib/api';
 import { checkoutPayload, clearCheckout, loadCheckout } from '@/lib/checkout';
 import { euroCents } from '@/lib/money';
 import { Head, router } from '@inertiajs/react';
-import { CardCvcElement, CardExpiryElement, CardNumberElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js';
-import { loadStripe } from '@stripe/stripe-js';
+import { Elements, useElements, useStripe } from '@stripe/react-stripe-js';
 import { useMemo, useState } from 'react';
 
 /**
@@ -16,77 +17,10 @@ import { useMemo, useState } from 'react';
  * "Pagar" cria a reserva com os dados do checkout (POST /api/v1/checkout, bloqueio de 15 min) e
  * paga-a (POST /api/v1/checkout/pagamento). Se o cartão for recusado, a reserva fica e o cliente
  * tenta de novo só o pagamento.
- * PCI-DSS: os campos do cartão são iframes do Stripe (Stripe Elements); o servidor só recebe o
- * id do PaymentMethod (`pm_...`).
+ * PCI-DSS: os campos do cartão são iframes do Stripe (Stripe Elements, PaymentMethods); o servidor só
+ * recebe o id do PaymentMethod (`pm_...`).
+ * Antes de pagar, o cliente autoriza a cobrança de danos comprovados e do atraso até ao valor da caução.
  */
-const fieldClasses =
-    'w-full rounded border border-border bg-surface-2 px-4 py-[14px] text-base text-text placeholder:text-text-muted';
-
-const methods = [
-    { key: 'credit_card', title: 'Cartão de crédito / débito', subtitle: 'Visa, Mastercard' },
-    { key: 'mbway', title: 'MB WAY', subtitle: 'Aprovação na app do telemóvel' },
-    { key: 'reference', title: 'Multibanco', subtitle: 'Referência gerada após confirmar' },
-];
-
-/** Estilo dos campos do Stripe (os iframes não herdam o CSS da página): tokens do Figma. */
-const stripeStyle = {
-    style: {
-        base: {
-            color: '#ffffff',
-            fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
-            fontSize: '16px',
-            '::placeholder': { color: '#a3a3a3' },
-        },
-        invalid: { color: '#f87171' },
-    },
-};
-
-const stripes = {};
-function stripeFor(key) {
-    if (!key) return null;
-    stripes[key] ??= loadStripe(key);
-
-    return stripes[key];
-}
-
-function StripeField({ label, children }) {
-    return (
-        <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-text-muted">{label}</span>
-            <div className={fieldClasses}>{children}</div>
-        </div>
-    );
-}
-
-function CardFields({ name, onName }) {
-    return (
-        <fieldset className="flex flex-col gap-4">
-            <legend className="sr-only">Dados do cartão</legend>
-            <StripeField label="Número do cartão">
-                <CardNumberElement options={{ ...stripeStyle, placeholder: '1234 5678 9012 3456', disableLink: true }} />
-            </StripeField>
-            <label className="flex flex-col gap-2">
-                <span className="text-sm font-medium text-text-muted">Nome no cartão</span>
-                <input
-                    className={fieldClasses}
-                    placeholder="JOÃO SILVA"
-                    autoComplete="cc-name"
-                    value={name}
-                    onChange={(e) => onName(e.target.value)}
-                />
-            </label>
-            <div className="grid grid-cols-2 gap-4">
-                <StripeField label="Validade">
-                    <CardExpiryElement options={{ ...stripeStyle, placeholder: 'MM / AA' }} />
-                </StripeField>
-                <StripeField label="CVV">
-                    <CardCvcElement options={{ ...stripeStyle, placeholder: '•••' }} />
-                </StripeField>
-            </div>
-        </fieldset>
-    );
-}
-
 function MultibancoReference({ data, reservationId }) {
     return (
         <section aria-labelledby="mb-titulo" className="flex flex-col gap-4 rounded-frame border border-border bg-surface p-5 sm:p-7">
@@ -126,6 +60,7 @@ function PaymentForm({ cart, deliveryMethod, initialReservationId, phone, cardAv
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const [multibanco, setMultibanco] = useState(null);
+    const [termsAccepted, setTermsAccepted] = useState(false);
 
     const missingCheckout = reservationId === null && (!saved || saved.delivery_method !== deliveryMethod);
 
@@ -146,20 +81,12 @@ function PaymentForm({ cart, deliveryMethod, initialReservationId, phone, cardAv
         try {
             let cardToken = null;
             if (method === 'credit_card') {
-                if (!stripe || !elements) {
-                    setError('O formulário de pagamento ainda está a carregar. Tenta de novo dentro de momentos.');
+                const card = await createCardToken(stripe, elements, cardName);
+                if (card.error) {
+                    setError(card.error);
                     return;
                 }
-                const result = await stripe.createPaymentMethod({
-                    type: 'card',
-                    card: elements.getElement(CardNumberElement),
-                    billing_details: { name: cardName || undefined },
-                });
-                if (result.error) {
-                    setError(result.error.message);
-                    return;
-                }
-                cardToken = result.paymentMethod.id;
+                cardToken = card.token;
             }
 
             const id = reservationId ?? (await createReservation());
@@ -167,6 +94,7 @@ function PaymentForm({ cart, deliveryMethod, initialReservationId, phone, cardAv
             const { data } = await api.post('/checkout/pagamento', {
                 reservations_id: id,
                 payment_method: method,
+                deposit_terms_accepted: termsAccepted,
                 ...(cardToken ? { card_token: cardToken } : {}),
                 ...(method === 'mbway' ? { mbway_phone: mbwayPhone } : {}),
             });
@@ -191,61 +119,15 @@ function PaymentForm({ cart, deliveryMethod, initialReservationId, phone, cardAv
     return (
         <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
             <div className="flex min-w-0 flex-1 flex-col gap-6">
-                <section aria-labelledby="metodo-titulo" className="flex flex-col gap-5 rounded-frame border border-border bg-surface p-5 sm:p-7">
-                    <h2 id="metodo-titulo" className="text-[20px] font-semibold text-text">
-                        Método de pagamento
-                    </h2>
-                    <div role="radiogroup" aria-labelledby="metodo-titulo" className="flex flex-col gap-4">
-                        {methods.map((m) => {
-                            const checked = method === m.key;
-                            const disabled = m.key === 'credit_card' && !cardAvailable;
-
-                            return (
-                                <div
-                                    key={m.key}
-                                    className={`rounded-card border ${checked ? 'border-text' : 'border-border'} ${disabled ? 'opacity-50' : ''}`}
-                                >
-                                    <label className={`flex items-start gap-4 p-5 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
-                                        <input
-                                            type="radio"
-                                            name="method"
-                                            checked={checked}
-                                            disabled={disabled}
-                                            onChange={() => setMethod(m.key)}
-                                            className="mt-0.5 size-[18px] border-text-muted bg-transparent text-primary focus:ring-text focus:ring-offset-bg"
-                                        />
-                                        <span className="flex flex-col gap-1">
-                                            <span className="text-[15px] font-semibold text-text">{m.title}</span>
-                                            <span className="text-sm text-text-muted">
-                                                {disabled ? 'Indisponível de momento' : m.subtitle}
-                                            </span>
-                                        </span>
-                                    </label>
-                                    {checked && m.key === 'credit_card' && (
-                                        <div className="px-5 pb-5">
-                                            <CardFields name={cardName} onName={setCardName} />
-                                        </div>
-                                    )}
-                                    {checked && m.key === 'mbway' && (
-                                        <div className="px-5 pb-5">
-                                            <label className="flex flex-col gap-2">
-                                                <span className="text-sm font-medium text-text-muted">Telemóvel MB WAY</span>
-                                                <input
-                                                    type="tel"
-                                                    className={fieldClasses}
-                                                    placeholder="+351 912 345 678"
-                                                    autoComplete="tel"
-                                                    value={mbwayPhone}
-                                                    onChange={(e) => setMbwayPhone(e.target.value)}
-                                                />
-                                            </label>
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
+                <PaymentMethods
+                    method={method}
+                    onMethod={setMethod}
+                    cardAvailable={cardAvailable}
+                    cardName={cardName}
+                    onCardName={setCardName}
+                    mbwayPhone={mbwayPhone}
+                    onMbwayPhone={setMbwayPhone}
+                />
 
                 <p className="flex items-center gap-3 rounded-card border border-border px-5 py-4 text-xs+ text-text-muted">
                     <LockIcon className="size-4 shrink-0" />
@@ -261,9 +143,16 @@ function PaymentForm({ cart, deliveryMethod, initialReservationId, phone, cardAv
                             Os dados do pedido não foram encontrados. Volta aos dados e continua de novo.
                         </p>
                     ) : (
-                        <Button className="w-full" disabled={busy} onClick={pay}>
-                            {busy ? 'A processar…' : `Pagar ${euroCents(cart.totals.total)}`}
-                        </Button>
+                        <>
+                            <Checkbox
+                                label="Autorizo a cobrança de danos comprovados e do atraso até ao valor da caução. Antes de qualquer cobrança recebo o detalhe com fotografias e posso contestar."
+                                checked={termsAccepted}
+                                onChange={(e) => setTermsAccepted(e.target.checked)}
+                            />
+                            <Button className="w-full" disabled={busy || !termsAccepted} onClick={pay}>
+                                {busy ? 'A processar…' : `Pagar ${euroCents(cart.totals.total)}`}
+                            </Button>
+                        </>
                     )}
                     {error && (
                         <p role="alert" className="text-sm text-red-400">

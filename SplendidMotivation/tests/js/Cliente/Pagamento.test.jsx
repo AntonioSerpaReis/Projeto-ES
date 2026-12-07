@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { loadStripe } = vi.hoisted(() => ({ loadStripe: vi.fn(() => new Promise(() => {})) }));
@@ -22,6 +23,9 @@ vi.mock('@inertiajs/react', () => ({
     Link: ({ href, children }) => <a href={href}>{children}</a>,
 }));
 
+const api = vi.hoisted(() => ({ post: vi.fn() }));
+vi.mock('@/lib/api', async (importOriginal) => ({ ...(await importOriginal()), default: api }));
+
 import Pagamento from '@/Pages/Cliente/Pagamento';
 
 const cart = { items: [], totals: { total: 838 } };
@@ -41,6 +45,25 @@ describe('Pagamento', () => {
         expect(screen.getByRole('radio', { name: /MB WAY/ })).toBeChecked();
         expect(screen.getByText('Indisponível de momento')).toBeInTheDocument();
         expect(loadStripe).not.toHaveBeenCalled();
+    });
+
+    it('só paga depois de autorizar a cobrança até ao valor da caução', async () => {
+        api.post.mockResolvedValue({ data: { multibanco: null } });
+        render(<Pagamento cart={cart} delivery_method="pickup" reservation_id={5} stripe_key={null} phone="+351912345678" />);
+
+        const pay = screen.getByRole('button', { name: /Pagar/ });
+        expect(pay).toBeDisabled();
+
+        await userEvent.click(screen.getByRole('checkbox', { name: /Autorizo a cobrança de danos comprovados/ }));
+        expect(pay).toBeEnabled();
+        await userEvent.click(pay);
+
+        expect(api.post).toHaveBeenCalledWith('/checkout/pagamento', {
+            reservations_id: 5,
+            payment_method: 'mbway',
+            deposit_terms_accepted: true,
+            mbway_phone: '+351912345678',
+        });
     });
 
     it('with STRIPE_KEY the card is the default method', () => {
