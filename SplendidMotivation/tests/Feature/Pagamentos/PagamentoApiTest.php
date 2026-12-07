@@ -85,7 +85,7 @@ class PagamentoApiTest extends TestCase
         $reservation = $this->pendingReservation($user);
 
         $this->gatewayReturns(
-            new PaymentResult(PaymentResult::COMPLETED, 'pi_payment', 'pi_deposit'),
+            new PaymentResult(PaymentResult::COMPLETED, 'pi_payment', 'pi_deposit', cardBrand: 'visa', cardLast4: '4242'),
             fn (PaymentCharge $c) => $c->method === 'credit_card'
                 && $c->amount === 738.0 && $c->deposit === 100.0
                 && $c->cardToken === 'pm_card_visa'
@@ -103,8 +103,8 @@ class PagamentoApiTest extends TestCase
             ->assertJsonCount(2, 'payments')
             ->assertJsonPath('multibanco', null);
 
-        $this->assertDatabaseHas('payments', ['reservations_id' => $reservation->id, 'type' => 'payment', 'amount' => 738, 'status' => 'completed', 'transaction_reference' => 'pi_payment']);
-        $this->assertDatabaseHas('payments', ['reservations_id' => $reservation->id, 'type' => 'deposit', 'amount' => 100, 'status' => 'completed', 'transaction_reference' => 'pi_deposit']);
+        $this->assertDatabaseHas('payments', ['reservations_id' => $reservation->id, 'type' => 'payment', 'amount' => 738, 'status' => 'completed', 'transaction_reference' => 'pi_payment', 'card_brand' => 'visa', 'card_last4' => '4242']);
+        $this->assertDatabaseHas('payments', ['reservations_id' => $reservation->id, 'type' => 'deposit', 'amount' => 100, 'status' => 'completed', 'transaction_reference' => 'pi_deposit', 'card_brand' => 'visa', 'card_last4' => '4242']);
 
         // payment.confirmed → a Reservas API confirma a reserva (listener real).
         $this->assertSame('confirmed', $reservation->fresh()->status);
