@@ -23,7 +23,7 @@ export const accountLinks = [
     { key: 'perfil', label: 'O meu perfil', href: '/perfil', icon: UserIcon },
     { key: 'reservas', label: 'Histórico de reservas', href: '/reservas', icon: CalendarIcon },
     { key: 'faturacao', label: 'Dados e faturação', href: '/perfil#faturacao', icon: ReceiptIcon },
-    { key: 'pagamentos', label: 'Métodos de pagamento', href: null, icon: CreditCardIcon },
+    { key: 'pagamentos', label: 'Métodos de pagamento', href: '/metodos-pagamento', icon: CreditCardIcon },
     { key: 'notificacoes', label: 'Notificações', href: '/notificacoes', icon: BellLineIcon },
 ];
 
