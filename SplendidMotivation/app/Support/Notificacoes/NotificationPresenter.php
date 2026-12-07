@@ -14,11 +14,12 @@ class NotificationPresenter
 {
     /**
      * @param  Collection<int, Notification>  $notifications
+     * @param  array<int, array{label: string, href: string}>  $links  ex.: "Ver acerto" nos avisos da caução
      * @return array<int, array<string, mixed>>
      */
-    public static function forClient(Collection $notifications): array
+    public static function forClient(Collection $notifications, array $links = []): array
     {
-        return $notifications->map(fn (Notification $n) => self::base($n))->values()->all();
+        return $notifications->map(fn (Notification $n) => self::base($n) + ['action' => $links[$n->id] ?? null])->values()->all();
     }
 
     /**

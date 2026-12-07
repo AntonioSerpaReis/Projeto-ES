@@ -5,6 +5,7 @@ namespace App\Services\Notificacoes;
 use App\Models\Delivery;
 use App\Models\Notification;
 use App\Services\Logistica\StaffActivityQueryService;
+use App\Services\Pagamentos\AcertoCaucaoService;
 use Illuminate\Support\Collection;
 
 /**
@@ -16,13 +17,38 @@ use Illuminate\Support\Collection;
  */
 class NotificationLinkService
 {
-    public function __construct(private readonly StaffActivityQueryService $logistica) {}
+    public function __construct(
+        private readonly StaffActivityQueryService $logistica,
+        private readonly AcertoCaucaoService $acertos,
+    ) {}
+
+    /**
+     * Botão das notificações do cliente (ecrã 10): os avisos da caução de uma reserva com acerto levam à
+     * página do acerto (detalhe, contestar, pagar a dívida).
+     *
+     * @param  Collection<int, Notification>  $notifications
+     * @return array<int, array{label: string, href: string}>
+     */
+    public function forClient(Collection $notifications): array
+    {
+        $deposit = $notifications->where('type', 'deposit')->whereNotNull('reservations_id');
+        $settled = $this->acertos->summariesByReservation($deposit->pluck('reservations_id')->map(fn ($id) => (int) $id)->all());
+
+        $links = [];
+        foreach ($deposit as $n) {
+            if (isset($settled[(int) $n->reservations_id])) {
+                $links[$n->id] = ['label' => 'Ver acerto', 'href' => route('reservas.acerto', (int) $n->reservations_id, false)];
+            }
+        }
+
+        return $links;
+    }
 
     /**
      * @param  Collection<int, Notification>  $notifications
      * @return array<int, array{label: string, href: string}> [id da notificação => botão]
      */
-    public function forStaff(int $userId, Collection $notifications): array
+    public function forStaff(int $userId, Collection $notifications, bool $admin = false): array
     {
         $assigned = $this->logistica->assignedStopIds(
             $userId,
@@ -31,7 +57,10 @@ class NotificationLinkService
 
         $links = [];
         foreach ($notifications as $n) {
-            $links[$n->id] = $this->linkFor($n, $assigned);
+            // Admin: avisos do acerto da caução (danos para aprovar, contestações, dívidas) → Acertos de caução.
+            $links[$n->id] = $admin && $n->type === 'deposit'
+                ? ['label' => 'Ver acertos', 'href' => route('admin.acertos', [], false)]
+                : $this->linkFor($n, $assigned);
         }
 
         return $links;

@@ -6,7 +6,7 @@ import {
     TagIcon,
     TruckIcon,
 } from '@/Components/ui/Icons';
-import { markAllNotificationsRead, markNotificationRead } from '@/lib/notifications';
+import { markAllNotificationsRead, markNotificationRead, openNotification } from '@/lib/notifications';
 import { prependNotification, useUserChannel } from '@/lib/realtime';
 import { useState } from 'react';
 
@@ -96,7 +96,7 @@ export default function NotificationsPanel({ notifications = [] }) {
                             <li key={n.id} className="border-b border-border last:border-b-0">
                                 <button
                                     type="button"
-                                    onClick={() => markRead(n.id)}
+                                    onClick={() => (n.action ? openNotification(n, setItems) : markRead(n.id))}
                                     className={`flex w-full gap-3.5 px-5 py-5 text-left transition hover:bg-surface-2 ${n.read ? '' : 'bg-surface'}`}
                                 >
                                     <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border">
@@ -108,6 +108,7 @@ export default function NotificationsPanel({ notifications = [] }) {
                                         </span>
                                         <span className="text-sm leading-5 text-text-muted">{n.body}</span>
                                         <span className="text-xs+ text-text-muted">{n.when}</span>
+                                        {n.action && <span className="text-sm font-semibold text-text underline-offset-4">{n.action.label} ›</span>}
                                     </span>
                                     {!n.read && (
                                         <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary">

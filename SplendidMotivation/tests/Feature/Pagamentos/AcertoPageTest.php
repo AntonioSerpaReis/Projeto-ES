@@ -3,6 +3,7 @@
 namespace Tests\Feature\Pagamentos;
 
 use App\Models\DepositSettlement;
+use App\Models\Notification;
 use App\Models\Reservation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -51,6 +52,20 @@ class AcertoPageTest extends TestCase
         $this->actingAs(User::factory()->create())->get("/reservas/{$reservation->id}/acerto")->assertForbidden();
         $this->actingAs(User::factory()->admin()->create())->get("/reservas/{$reservation->id}/acerto")->assertForbidden();
         $this->actingAs($client)->get('/reservas/999999/acerto')->assertNotFound();
+    }
+
+    public function test_deposit_notifications_link_to_the_settlement(): void
+    {
+        $client = User::factory()->create();
+        $reservation = $this->settlement($client);
+        Notification::factory()->create(['users_id' => $client->id, 'reservations_id' => $reservation->id, 'type' => 'deposit']);
+        $admin = User::factory()->admin()->create();
+        Notification::factory()->create(['users_id' => $admin->id, 'reservations_id' => $reservation->id, 'type' => 'deposit']);
+
+        $this->actingAs($client)->get('/notificacoes')
+            ->assertInertia(fn (Assert $page) => $page->where('notifications.0.action', ['label' => 'Ver acerto', 'href' => "/reservas/{$reservation->id}/acerto"]));
+        $this->actingAs($admin)->get('/ops/notificacoes')
+            ->assertInertia(fn (Assert $page) => $page->where('notifications.0.action', ['label' => 'Ver acertos', 'href' => '/admin/acertos']));
     }
 
     public function test_history_links_to_the_settlement_and_flags_the_debt(): void
