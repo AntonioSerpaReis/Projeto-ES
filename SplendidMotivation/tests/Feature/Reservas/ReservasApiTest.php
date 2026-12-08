@@ -253,7 +253,7 @@ class ReservasApiTest extends TestCase
 
     public function test_pickup_details_pending_and_picked_up(): void
     {
-        config(['reservas.pickup_location' => 'Armazém Principal - Rua Exemplo 12, 9500 Ponta Delgada']);
+        config(['reservas.pickup_location' => 'Armazém Principal - Rua Engenheiro Costa Matos, Zona Industrial dos Valdos, Relva, 9500 Ponta Delgada']);
         $user = User::factory()->create();
         $reservation = $this->reservationFor($user, ['pickup_datetime' => '2026-12-12 10:00:00']);
         $number = str_pad((string) $reservation->id, 4, '0', STR_PAD_LEFT);
@@ -262,7 +262,7 @@ class ReservasApiTest extends TestCase
             ->assertOk()
             ->assertExactJsonStructure(['reservation_id', 'pickup_location', 'pickup_datetime', 'status', 'picked_up_at', 'qr_code_reference'])
             ->assertJsonPath('reservation_id', $reservation->id)
-            ->assertJsonPath('pickup_location', 'Armazém Principal - Rua Exemplo 12, 9500 Ponta Delgada')
+            ->assertJsonPath('pickup_location', 'Armazém Principal - Rua Engenheiro Costa Matos, Zona Industrial dos Valdos, Relva, 9500 Ponta Delgada')
             ->assertJsonPath('status', 'pending_pickup')
             ->assertJsonPath('picked_up_at', null)
             ->assertJsonPath('qr_code_reference', "PICKUP-QR-{$number}");

@@ -11,7 +11,6 @@ const columns = [
         items: [
             { label: 'Início', href: '/' },
             { label: 'Catálogo de equipamentos', href: '/catalogo' },
-            { label: 'Perguntas frequentes', href: '/#faq' },
         ],
     },
     {
@@ -20,7 +19,7 @@ const columns = [
         items: [
             { label: 'geral@splendimotivation.pt', href: 'mailto:geral@splendimotivation.pt', external: true },
             { label: '+351 296 000 000', href: 'tel:+351296000000', external: true },
-            { label: 'Rua Exemplo 12, 9500 Ponta Delgada, Açores' },
+            { label: 'Rua Engenheiro Costa Matos, Zona Industrial dos Valdos, Relva, 9500 Ponta Delgada, Açores' },
             { label: 'Seg–Sex · 9h00–18h00' },
         ],
     },
