@@ -2,12 +2,14 @@ import Avatar, { roleLabels } from '@/Components/ui/Avatar';
 import FlashMessage from '@/Components/ui/FlashMessage';
 import Footer from '@/Components/ui/Footer';
 import {
+    ActivityIcon,
     BellLineIcon,
     BoxIcon,
     CalendarIcon,
     ChartIcon,
     ClipboardIcon,
     DashboardIcon,
+    ExternalLinkIcon,
     HomeIcon,
     LogOutIcon,
     ReceiptIcon,
@@ -27,7 +29,7 @@ import { Link, usePage } from '@inertiajs/react';
  * O menu mostra só o que o papel pode abrir (as rotas também têm o middleware role).
  * Abaixo de lg a barra lateral passa a um menu no topo.
  */
-function sectionsFor(role, unread) {
+function sectionsFor(role, unread, kibanaUrl) {
     const site = { title: 'SITE', items: [{ key: 'site', label: 'Ir para o site', href: '/', icon: HomeIcon }] };
     const gestao = {
         title: 'GESTÃO',
@@ -39,6 +41,7 @@ function sectionsFor(role, unread) {
             { key: 'utilizadores', label: 'Utilizadores', href: '/admin/utilizadores', icon: UsersIcon },
             { key: 'relatorios', label: 'Relatórios financeiros', href: '/admin/relatorios', icon: ChartIcon },
             { key: 'acertos', label: 'Acertos de caução', href: '/admin/acertos', icon: ReceiptIcon },
+            { key: 'kibana', label: 'Logs e monitorização', href: kibanaUrl, icon: ActivityIcon, external: true }        
         ],
     };
     const operacoes = {
@@ -62,7 +65,7 @@ function sectionsFor(role, unread) {
 }
 
 function Sidebar({ active, unread }) {
-    const { auth } = usePage().props;
+    const { auth, kibana_dashboard_url: kibanaUrl = null } = usePage().props;
     const user = auth.user;
 
     return (
@@ -70,23 +73,41 @@ function Sidebar({ active, unread }) {
             <Logo href="/" className="hidden lg:flex" />
 
             <nav aria-label="Área de gestão" className="flex flex-col gap-7">
-                {sectionsFor(user.role, unread).map((section) => (
+                {sectionsFor(user.role, unread, kibanaUrl).map((section) => (
                     <div key={section.title} className="flex flex-col gap-1.5">
                         <p className="mb-1 text-xs font-semibold tracking-label text-text-muted">{section.title}</p>
                         {section.items.map((item) => {
                             const isActive = item.key === active;
                             const Icon = item.icon;
+                            const classes = `flex items-center gap-3 rounded border px-3.5 py-[11px] text-[15px] transition ${
+                                isActive
+                                    ? 'border-border bg-surface-2 font-semibold text-text'
+                                    : 'border-transparent font-medium text-text-muted hover:text-text'
+                            }`;
+
+                            if (item.external) {
+                                return (
+                                    <a
+                                        key={item.key}
+                                        href={item.href}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className={classes}
+                                    >
+                                        <Icon className="size-[18px] text-text-muted" />
+                                        <span className="flex-1">{item.label}</span>
+                                        <ExternalLinkIcon className="size-3.5 text-text-muted" />
+                                        <span className="sr-only">(abre num novo separador)</span>
+                                    </a>
+                                );
+                            }
 
                             return (
                                 <Link
                                     key={item.key}
                                     href={item.href}
                                     aria-current={isActive ? 'page' : undefined}
-                                    className={`flex items-center gap-3 rounded border px-3.5 py-[11px] text-[15px] transition ${
-                                        isActive
-                                            ? 'border-border bg-surface-2 font-semibold text-text'
-                                            : 'border-transparent font-medium text-text-muted hover:text-text'
-                                    }`}
+                                    className={classes}
                                 >
                                     <Icon className={`size-[18px] ${isActive ? 'text-primary' : 'text-text-muted'}`} />
                                     <span className="flex-1">{item.label}</span>

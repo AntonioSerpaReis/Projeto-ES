@@ -123,6 +123,34 @@ return [
             'handler' => NullHandler::class,
         ],
 
+        'structured_file' => [
+            'driver' => 'monolog',
+            'level' => env('LOG_LEVEL', 'info'),
+            'handler' => StreamHandler::class,
+            'handler_with' => [
+                'stream' => storage_path('logs/app.log'),
+            ],
+            'formatter' => \App\Logging\ElasticJsonFormatter::class,
+            'processors' => [PsrLogMessageProcessor::class],
+        ],
+
+        'structured_stdout' => [
+            'driver' => 'monolog',
+            'level' => env('LOG_LEVEL', 'info'),
+            'handler' => StreamHandler::class,
+            'handler_with' => [
+                'stream' => 'php://stdout',
+            ],
+            'formatter' => \App\Logging\ElasticJsonFormatter::class,
+            'processors' => [PsrLogMessageProcessor::class],
+        ],
+
+        'structured_json' => [
+            'driver' => 'stack',
+            'channels' => ['structured_file', 'structured_stdout'],
+            'ignore_exceptions' => false,
+        ],
+        
         'emergency' => [
             'path' => storage_path('logs/laravel.log'),
         ],

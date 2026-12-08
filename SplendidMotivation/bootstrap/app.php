@@ -30,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // A porta do pod não está exposta fora do cluster, por isso só o Ingress os envia.
         $middleware->trustProxies(at: '*');
 
+        $middleware->append(LogHttpRequests::class);
+
         $middleware->web(append: [
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
