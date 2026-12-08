@@ -33,3 +33,9 @@ export async function openFirstEquipment(page) {
     await expect(page).toHaveURL(/\/catalogo\/[^/?]+$/);
     await expect(page.getByRole('heading', { name: 'RESERVAR ESTE EQUIPAMENTO' }).or(page.getByRole('heading', { name: 'Disponibilidade' })).first()).toBeVisible();
 }
+
+/** PNG de 1×1 px para os uploads de fotografias (ex.: avarias na devolução). */
+export const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+);
