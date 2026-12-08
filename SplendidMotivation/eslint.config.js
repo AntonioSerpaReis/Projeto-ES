@@ -43,11 +43,12 @@ export default [
         },
     },
     {
+        // Os E2E também correm código no browser (page.evaluate).
         files: ['*.config.js', 'tests/e2e/**/*.js'],
         languageOptions: {
             ecmaVersion: 'latest',
             sourceType: 'module',
-            globals: { ...globals.node },
+            globals: { ...globals.node, ...globals.browser },
         },
     },
 ];
