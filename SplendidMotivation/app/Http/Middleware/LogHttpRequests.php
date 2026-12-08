@@ -11,6 +11,10 @@ class LogHttpRequests
 {
     public function handle(Request $request, Closure $next): Response
     {
+        if (config('e2e.enabled')) {
+            return $next($request);
+        }
+
         $start = hrtime(true);
         $response = $next($request);
         $durationMs = round((hrtime(true) - $start) / 1_000_000, 2);
