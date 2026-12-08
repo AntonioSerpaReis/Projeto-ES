@@ -146,9 +146,11 @@ return [
             'processors' => [PsrLogMessageProcessor::class],
         ],
 
+        // Em local vai para o ficheiro (lido pelo Filebeat → Kibana) e para o stdout. No Kubernetes só para o
+        // stdout (LOG_STRUCTURED_CHANNELS=structured_stdout): o ficheiro no contentor crescia sem rotação.
         'structured_json' => [
             'driver' => 'stack',
-            'channels' => ['structured_file', 'structured_stdout'],
+            'channels' => array_values(array_filter(array_map('trim', explode(',', (string) env('LOG_STRUCTURED_CHANNELS', 'structured_file,structured_stdout'))))),
             'ignore_exceptions' => false,
         ],
 

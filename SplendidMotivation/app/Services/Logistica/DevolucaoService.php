@@ -29,6 +29,8 @@ use Illuminate\Validation\ValidationException;
  * pode contestar antes de a caução ser capturada).
  *
  * Valores (sempre calculados aqui, nunca confiados ao browser):
+ * - taxa de atraso sugerida = dias de atraso × soma do preço diário × quantidade. O Staff pode baixá-la
+ *   ou prescindir dela; acima disso o acerto passa pelo Admin antes de chegar ao cliente;
  * - a cobrar = taxa de atraso + danos;
  * - retido da caução = min(a cobrar, caução); o excedente fica em dívida (nunca se cobra o cartão guardado).
  */
@@ -111,11 +113,12 @@ class DevolucaoService
 
         $lateFee = round(max(0.0, (float) ($data['late_fee'] ?? 0)), 2);
         $damageFee = round(max(0.0, (float) ($data['damage_fee'] ?? 0)), 2);
+        $suggestedLateFee = $this->suggestedLateFee($reservation, $returnedAt);
         $deposit = $this->depositAmount($reservation->id);
         $amountDue = round($lateFee + $damageFee, 2);
         $retained = round(min($amountDue, $deposit), 2);
 
-        return DB::transaction(function () use ($staff, $reservation, $rental, $data, $returnedAt, $lateFee, $damageFee, $deposit, $amountDue, $retained) {
+        return DB::transaction(function () use ($staff, $reservation, $rental, $data, $returnedAt, $lateFee, $damageFee, $suggestedLateFee, $deposit, $amountDue, $retained) {
             $devolution = Devolution::query()->create([
                 'staff_id' => $staff->id,
                 'rental_id' => $rental->id,
@@ -135,6 +138,7 @@ class DevolucaoService
             if (! $this->reservas->markCompleted($reservation->id, [
                 'devolution_id' => $devolution->id,
                 'late_fee' => $lateFee,
+                'late_fee_suggested' => $suggestedLateFee,
                 'damage_fee' => $damageFee,
                 'deposit_retained_amount' => $retained,
                 'amount_due' => $amountDue,

@@ -59,4 +59,14 @@ describe('Admin · Acertos', () => {
         expect(api.post).toHaveBeenCalledWith('/admin/acertos/48/decisao', { late_fee: 30, damage_fee: 0, note: 'O risco já existia.' });
         expect(router.reload).toHaveBeenCalled();
     });
+
+    it('mostra a taxa de atraso calculada pelo sistema quando a do Staff passa dela', async () => {
+        const review = { ...disputed, status: 'review', dispute_reason: null, late_fee: 300, suggested_late_fee: 36 };
+        render(<Acertos settlements={[review]} counts={{ review: 1, proposed: 0, disputed: 0, settled: 0 }} filters={{ status: '' }} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Rever' }));
+        const dialog = await screen.findByRole('dialog');
+
+        expect(within(dialog).getByText(/acima da calculada pelo sistema: €36,00/)).toBeInTheDocument();
+    });
 });

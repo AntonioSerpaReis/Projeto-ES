@@ -66,6 +66,7 @@ class PublicarEventosDeDominio
         $this->publish('reservation.completed', $this->reservation($event->reservation->id, $event->reservation->user_id) + [
             'devolution_id' => $event->settlement['devolution_id'],
             'late_fee' => $event->settlement['late_fee'],
+            'late_fee_suggested' => $event->settlement['late_fee_suggested'] ?? null,
             'damage_fee' => $event->settlement['damage_fee'],
             'deposit_retained_amount' => $event->settlement['deposit_retained_amount'],
             'amount_due' => $event->settlement['amount_due'],

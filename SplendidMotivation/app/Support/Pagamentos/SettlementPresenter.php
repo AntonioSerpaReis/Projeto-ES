@@ -42,6 +42,7 @@ class SettlementPresenter
             'excess' => round(max(0.0, $amountDue - $deposit), 2),
             'proposed_late_fee' => (float) $s->proposed_late_fee,
             'proposed_damage_fee' => (float) $s->proposed_damage_fee,
+            'suggested_late_fee' => $s->suggested_late_fee === null ? null : (float) $s->suggested_late_fee,
             'contest_deadline' => $s->contest_deadline?->toIso8601String(),
             'can_contest' => $s->canContest(),
             'dispute_reason' => $s->dispute_reason,

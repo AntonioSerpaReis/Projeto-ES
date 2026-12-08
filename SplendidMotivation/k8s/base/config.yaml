@@ -15,6 +15,8 @@ data:
   APP_DISPLAY_TIMEZONE: Atlantic/Azores
   LOG_CHANNEL: stderr
   LOG_LEVEL: info
+  # Registo de cada pedido (LogHttpRequests) só no stdout: sem ficheiro a crescer dentro do contentor.
+  LOG_STRUCTURED_CHANNELS: structured_stdout
   DB_CONNECTION: mysql
   DB_HOST: mysql
   DB_PORT: "3306"
@@ -29,7 +31,7 @@ data:
   RABBITMQ_VHOST: splendid
   RABBITMQ_EXCHANGE: splendid.events
   # WebSocket: a app publica no Reverb do cluster; o browser liga-se ao mesmo host do site
-  # (REVERB_PUBLIC_* vazios) e o Ingress encaminha /app e /apps para o serviço reverb.
+  # (REVERB_PUBLIC_* vazios) e o Ingress encaminha só /app (WebSocket) para o serviço reverb.
   BROADCAST_CONNECTION: reverb
   REVERB_APP_ID: splendid
   REVERB_HOST: reverb
