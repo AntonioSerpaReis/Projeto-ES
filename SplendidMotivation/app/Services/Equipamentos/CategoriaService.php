@@ -2,7 +2,7 @@
 
 namespace App\Services\Equipamentos;
 
-use App\Exceptions\CategoryHasEquipmentException;
+use App\Exceptions\Equipamentos\CategoryHasEquipmentException;
 use App\Models\Category;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;

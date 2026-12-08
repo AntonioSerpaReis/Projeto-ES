@@ -3,7 +3,7 @@
 namespace Tests\Feature\Utilizadores;
 
 use App\Contracts\Auth0Management;
-use App\Exceptions\Auth0ManagementException;
+use App\Exceptions\Utilizadores\Auth0ManagementException;
 use App\Models\CartItem;
 use App\Models\Notification;
 use App\Models\Rental;

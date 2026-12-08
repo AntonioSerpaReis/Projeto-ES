@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Equipamentos;
 
-use App\Exceptions\CategoryHasEquipmentException;
+use App\Exceptions\Equipamentos\CategoryHasEquipmentException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Equipamentos\StoreCategoryRequest;
 use App\Http\Requests\Equipamentos\UpdateCategoryRequest;

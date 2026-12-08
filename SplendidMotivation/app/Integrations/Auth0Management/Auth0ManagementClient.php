@@ -3,7 +3,7 @@
 namespace App\Integrations\Auth0Management;
 
 use App\Contracts\Auth0Management;
-use App\Exceptions\Auth0ManagementException;
+use App\Exceptions\Utilizadores\Auth0ManagementException;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
