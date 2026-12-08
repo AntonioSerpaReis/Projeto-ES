@@ -20,6 +20,10 @@ class LogHttpRequests
 
     public function handle(Request $request, Closure $next): Response
     {
+        if (config('e2e.enabled')) {
+            return $next($request);
+        }
+
         $start = hrtime(true);
         $response = $next($request);
 
