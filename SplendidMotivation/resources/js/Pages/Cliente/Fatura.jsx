@@ -86,7 +86,7 @@ export default function Fatura({ order }) {
                     <div className="grid gap-6 text-sm+ sm:grid-cols-2">
                         <div className="flex flex-col gap-1">
                             <p className="mb-1 text-xs font-semibold tracking-label text-text-muted">EMITENTE</p>
-                            <p className="font-semibold text-text">Splendi Motivation</p>
+                            <p className="font-semibold text-text">Splendid Motivation</p>
                             <p className="text-text-muted">NIF 500 000 000</p>
                             <p className="text-text-muted">Rua Engenheiro Costa Matos, Zona Industrial dos Valdos, Relva, 9500 Ponta Delgada</p>
                             <p className="text-text-muted">geral@splendimotivation.pt · +351 296 000 000</p>

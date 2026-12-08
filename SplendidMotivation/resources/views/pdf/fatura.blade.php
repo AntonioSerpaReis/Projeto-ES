@@ -64,7 +64,7 @@
         <tr>
             <td>
                 <div class="label">EMITENTE</div>
-                <strong>Splendi Motivation</strong><br>
+                <strong>Splendid Motivation</strong><br>
                 <span class="muted">NIF 500 000 000<br>Rua Engenheiro Costa Matos, Zona Industrial dos Valdos<br>Relva, 9500 Ponta Delgada<br>geral@splendimotivation.pt · +351 296 000 000</span>
             </td>
             <td>
