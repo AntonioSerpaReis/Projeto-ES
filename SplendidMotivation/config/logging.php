@@ -130,6 +130,7 @@ return [
             'handler' => StreamHandler::class,
             'handler_with' => [
                 'stream' => storage_path('logs/app.log'),
+                'useLocking' => true,
             ],
             'formatter' => ElasticJsonFormatter::class,
             'processors' => [PsrLogMessageProcessor::class],
@@ -148,7 +149,9 @@ return [
 
         'structured_json' => [
             'driver' => 'stack',
-            'channels' => ['structured_file', 'structured_stdout'],
+            'channels' => PHP_SAPI === 'cli-server'
+                ? ['structured_file']
+                : ['structured_file', 'structured_stdout'],
             'ignore_exceptions' => false,
         ],
 
