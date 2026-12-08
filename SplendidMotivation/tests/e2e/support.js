@@ -39,3 +39,54 @@ export const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     'base64',
 );
+
+/**
+ * Cria e paga (MB WAY, gateway falso) uma reserva com levantamento pela API /api/v1, a partir do browser
+ * (sessão e XSRF do utilizador autenticado). Para os testes que precisam de uma reserva confirmada mas
+ * não testam o checkout. Devolve o id da reserva.
+ */
+export async function reserveAndPay(page, { start, end, quantity = 1 }) {
+    return page.evaluate(
+        async ({ start, end, quantity }) => {
+            const xsrf = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '');
+            const call = async (method, url, body) => {
+                const response = await fetch(`/api/v1${url}`, {
+                    method,
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-XSRF-TOKEN': xsrf,
+                    },
+                    body: body ? JSON.stringify(body) : undefined,
+                });
+                const data = await response.json().catch(() => null);
+                if (!response.ok) throw new Error(`${method} ${url}: ${response.status} ${JSON.stringify(data)}`);
+
+                return data;
+            };
+
+            const { items } = await call('GET', '/catalogo?per_page=1');
+            await call('POST', '/carrinho', { equipment_id: items[0].id, quantity, start_date: start, end_date: end });
+            const me = await call('GET', '/perfil');
+            const { reservation } = await call('POST', '/checkout', {
+                contact_details: { name: me.name, email: me.email, phone: me.phone, nif: me.nif },
+                delivery_method: 'pickup',
+                payment_method: 'mbway',
+                terms_accepted: true,
+                deposit_authorized: true,
+                pickup_datetime: `${start}T11:00:00Z`, // 10:00 nos Açores (inverno)
+            });
+            await call('POST', '/checkout/pagamento', {
+                reservations_id: reservation.id,
+                payment_method: 'mbway',
+                deposit_terms_accepted: true,
+                mbway_phone: me.phone,
+            });
+
+            return reservation.id;
+        },
+        { start, end, quantity },
+    );
+}
