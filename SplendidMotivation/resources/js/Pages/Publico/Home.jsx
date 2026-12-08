@@ -73,12 +73,16 @@ export default function Home({ categories = [], featured = [] }) {
                         </Button>
                     </div>
                 </div>
-                <div
-                    aria-hidden="true"
-                    className="flex h-[320px] w-full items-center justify-center rounded-[24px] border border-border bg-gradient-to-r from-[#333] to-[#0a0a0a] sm:h-[500px] lg:w-[560px] lg:shrink-0"
-                >
-                    <span className="text-sm text-text-muted">Imagem principal</span>
-                </div>
+                {/* Fotografia do Pexels (pexels.com/photo/1105666, licença Pexels), convertida a preto e branco. */}
+                <img
+                    src="/images/hero-festival.webp"
+                    srcSet="/images/hero-festival-sm.webp 560w, /images/hero-festival.webp 1120w"
+                    sizes="(min-width: 1024px) 560px, 100vw"
+                    width="1120"
+                    height="1000"
+                    alt="Público de mãos no ar em frente a um palco iluminado num festival"
+                    className="h-[320px] w-full rounded-[24px] border border-border object-cover sm:h-[500px] lg:w-[560px] lg:shrink-0"
+                />
             </section>
 
             {/* Estatísticas */}
