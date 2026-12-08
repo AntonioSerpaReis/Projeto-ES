@@ -1,0 +1,35 @@
+# Filebeat no cluster: lê só o stdout dos contentores `app` (uma linha JSON por pedido, escrita pelo
+# LogHttpRequests) e envia-o para o mesmo índice e com os mesmos campos do ambiente local
+# (infra/elastic/filebeat.yml), para o dashboard servir aos dois. O stderr (exceções do Laravel e
+# logs do FrankenPHP) fica de fora: vê-se com `kubectl logs`.
+filebeat.inputs:
+  - type: filestream
+    id: splendid-app-pods
+    paths:
+      - /var/log/containers/app-*_splendid_app-*.log
+    prospector.scanner.symlinks: true
+    parsers:
+      - container:
+          stream: stdout
+      - ndjson:
+          target: ""
+          overwrite_keys: true
+          add_error_key: true
+    processors:
+      # Só os registos de pedidos HTTP (os que têm status_code) entram no dashboard.
+      - drop_event:
+          when:
+            not:
+              has_fields: ["status_code"]
+
+# O template (com a retenção) é instalado pelo Job logs-setup; o Filebeat só escreve.
+setup.ilm.enabled: false
+setup.template.enabled: false
+setup.template.name: "splendid-logs"
+setup.template.pattern: "splendid-logs-*"
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  index: "splendid-logs-%{+yyyy.MM.dd}"
+
+logging.level: warning

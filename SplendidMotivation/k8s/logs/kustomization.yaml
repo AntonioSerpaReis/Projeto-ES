@@ -1,0 +1,27 @@
+# Logs com gráficos na cloud: Elasticsearch + Kibana + Filebeat dentro do cluster (só no overlay aws).
+# O Filebeat lê o stdout dos pods `app` (uma linha JSON por pedido, LogHttpRequests) e o Kibana mostra
+# o mesmo dashboard do ambiente local (infra/elastic/kibana-dashboard.ndjson).
+#
+# Nada é público: não há Ingress. Abre-se por um túnel SSH (ver k8s/README.md, "Logs com gráficos").
+# Os ficheiros de infra/elastic estão fora desta pasta: o build usa --load-restrictor=LoadRestrictionsNone.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: splendid
+
+resources:
+  - elasticsearch.yaml
+  - kibana.yaml
+  - filebeat.yaml
+  - setup-job.yaml
+  - network-policy.yaml
+
+configMapGenerator:
+  - name: filebeat-config
+    files:
+      - filebeat.yml
+  - name: logs-setup
+    files:
+      - setup.py
+      - ../../infra/elastic/index-template.json
+      - ../../infra/elastic/kibana-dashboard.ndjson
