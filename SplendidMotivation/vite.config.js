@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import laravel from 'laravel-vite-plugin';
 import react from '@vitejs/plugin-react';
 
@@ -44,4 +44,12 @@ export default defineConfig({
               },
           }
         : undefined,
+    // Testes de componentes React (Vitest + Testing Library). Os E2E ficam em tests/e2e (Playwright).
+    test: {
+        environment: 'jsdom',
+        globals: true,
+        setupFiles: ['./tests/js/setup.js'],
+        include: ['resources/js/**/*.test.{js,jsx}', 'tests/js/**/*.test.{js,jsx}'],
+        css: false,
+    },
 });

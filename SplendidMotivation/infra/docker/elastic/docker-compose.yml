@@ -1,3 +1,6 @@
+# Elasticsearch, Kibana e Filebeat (opcional). Arrancar a partir da pasta da app:
+#   docker compose -f infra/docker/elastic/docker-compose.yml up -d
+# Os caminhos são relativos a esta pasta.
 services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
@@ -48,9 +51,9 @@ services:
     environment:
       - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:-changeme-dev-only}
     volumes:
-      - ./storage/logs:/usr/share/filebeat/logs:ro
-      - ./infra/docker/elastic/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
-      - ./infra/docker/elastic/index-template.json:/usr/share/filebeat/index-template.json:ro
+      - ../../../storage/logs:/usr/share/filebeat/logs:ro
+      - ./filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - ./index-template.json:/usr/share/filebeat/index-template.json:ro
 
 volumes:
   elastic_data:
