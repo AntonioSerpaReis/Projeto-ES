@@ -102,9 +102,10 @@ jobs:
     # Sobrepõem-se ao .env (copiado do .env.example).
     env:
       APP_ENV: local
-      APP_URL: http://localhost:8001
+      APP_URL: http://127.0.0.1:8001
       E2E_MODE: 'true'
-      E2E_BASE_URL: http://localhost:8001
+      # 127.0.0.1 e não localhost: no runner do GitHub o Chromium tenta primeiro o IPv6 (::1), onde o php -S não escuta.
+      E2E_BASE_URL: http://127.0.0.1:8001
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
       DB_DATABASE: splendid_e2e
@@ -160,8 +161,8 @@ jobs:
           LOG=storage/logs/e2e-server.log
           (cd public && PHP_CLI_SERVER_WORKERS=4 exec php -S 0.0.0.0:8001 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) > "$LOG" 2>&1 &
           SERVER=$!
-          for i in $(seq 1 30); do curl -fsS http://localhost:8001/up > /dev/null && break; sleep 1; done
-          if ! curl -fsS http://localhost:8001/up > /dev/null; then tail -n 200 "$LOG"; exit 1; fi
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8001/up > /dev/null && break; sleep 1; done
+          if ! curl -fsS http://127.0.0.1:8001/up > /dev/null; then tail -n 200 "$LOG"; exit 1; fi
           status=0
           npx playwright test --project=desktop || status=$?
           if [ "$status" -ne 0 ]; then
