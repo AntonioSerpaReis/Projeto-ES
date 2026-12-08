@@ -316,7 +316,9 @@ export default function EquipamentoDetalhe({ equipment, related = [] }) {
                     </Card>
                     <Card title="Disponibilidade">
                         <AvailabilityCalendar
-                            booked={equipment.booked_dates}
+                            freeByDay={equipment.free_by_day}
+                            stock={equipment.stock_total}
+                            quantity={quantity}
                             start={start}
                             end={end}
                             onSelect={(s, e) => {

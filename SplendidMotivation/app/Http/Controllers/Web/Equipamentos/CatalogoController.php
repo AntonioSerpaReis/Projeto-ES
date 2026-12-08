@@ -53,7 +53,8 @@ class CatalogoController extends Controller
                 ...(new EquipmentResource($item))->resolve($request),
                 'photos' => $this->catalogo->photoUrls($item),
                 'rentals_count' => $this->catalogo->completedRentals($item),
-                'booked_dates' => $this->catalogo->fullyBookedDates($item),
+                // Unidades livres nos dias com reservas ou manutenções (calendário de disponibilidade).
+                'free_by_day' => (object) $this->catalogo->freeUnitsByDay($item),
             ],
             'related' => EquipmentResource::collection($this->catalogo->related($item))->resolve($request),
         ]);

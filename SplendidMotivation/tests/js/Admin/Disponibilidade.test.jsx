@@ -49,8 +49,8 @@ describe('Admin · Disponibilidade', () => {
 
         await waitFor(() => expect(api.get).toHaveBeenCalledWith('/admin/equipamentos/10/calendario', { params: { from: '2026-11-30', to: '2027-01-03' } }));
         expect(await screen.findByText('0/6 livres')).toBeInTheDocument();
-        expect(screen.getByText('3/6 livres')).toBeInTheDocument();
-        expect(container.querySelector('[data-date="2026-12-12"]')).toHaveClass('bg-surface-2');
+        expect(screen.getByText('3/6 livres')).toHaveClass('text-amber-200');
+        expect(container.querySelector('[data-date="2026-12-12"]')).toHaveClass('bg-red-500/15');
         expect(screen.getAllByText('#0048 · Ana · 2 un.').length).toBeGreaterThan(0);
         expect(screen.getAllByText('Manutenção · Ecrã · 1 un.').length).toBeGreaterThan(0);
         expect(api.get).toHaveBeenCalledTimes(1);

@@ -50,6 +50,22 @@ export function exclusiveEnd(inclusiveIso) {
     return d.toISOString().slice(0, 10);
 }
 
+/** Dias (ordenados) com menos unidades livres do que a quantidade pedida. */
+export function blockedDays(freeByDay, quantity = 1) {
+    return Object.keys(freeByDay)
+        .filter((iso) => freeByDay[iso] < quantity)
+        .sort();
+}
+
+/** Texto do estado de um dia para o leitor de ecrã e a dica: "9 de 10 unidades livres", "esgotado"... */
+export function dayStatus(free, stock, quantity = 1) {
+    if (free <= 0) return 'esgotado';
+    const units = `${free} de ${stock} ${stock === 1 ? 'unidade livre' : 'unidades livres'}`;
+    if (free < quantity) return `${units}, não chega para ${quantity}`;
+
+    return free < stock ? units : 'disponível';
+}
+
 /** Nenhum dia reservado entre `from` e `to` (inclusive). */
 export function rangeIsFree(booked, from, to) {
     return booked.every((d) => d < from || d > to);

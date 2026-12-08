@@ -19,6 +19,13 @@ const selectClasses =
 const reservationStatus = { pending: 'Pendente', confirmed: 'Confirmada', in_progress: 'Em curso', completed: 'Concluída' };
 const maintenanceStatus = { scheduled: 'Agendada', in_progress: 'Em curso', completed: 'Concluída' };
 
+/** Cor das unidades livres do dia: verde (todas), âmbar (parte ocupada), vermelho (nenhuma). */
+function freeClass(d) {
+    if (d.available === 0) return 'text-red-300';
+
+    return d.available < d.stock ? 'text-amber-200' : 'text-emerald-300';
+}
+
 /** Classes de cada evento: reservas a branco (pendentes com borda), manutenções tracejadas, concluídos esbatidos. */
 function eventClasses(e) {
     const base = 'mx-[2px] mb-[2px] truncate rounded-[6px] border px-1.5 py-0.5 text-2xs font-semibold cursor-pointer';
@@ -43,7 +50,10 @@ function Legend() {
             {item('border-border bg-surface-2', 'Reserva concluída')}
             {item('border-dashed border-text-muted bg-bg', 'Manutenção')}
             <span className="flex items-center gap-2">
-                <span className="h-3 w-5 rounded-[3px] bg-surface-2" /> Sem unidades livres
+                <span className="h-3 w-5 rounded-[3px] bg-amber-300" /> Parcialmente ocupado
+            </span>
+            <span className="flex items-center gap-2">
+                <span className="h-3 w-5 rounded-[3px] bg-red-400" /> Sem unidades livres
             </span>
         </div>
     );
@@ -187,7 +197,9 @@ export default function Disponibilidade({ categories, equipment, filters }) {
                             const base = 'min-h-[104px] ring-1 ring-inset ring-border';
                             if (info.isOther) return `${base} opacity-50`;
 
-                            return d && d.available === 0 ? `${base} bg-surface-2` : base;
+                            if (!d || d.available >= d.stock) return base;
+
+                            return d.available === 0 ? `${base} bg-red-500/15` : `${base} bg-amber-400/10`;
                         }}
                         dayCellTopClass="w-full px-2 pt-1.5"
                         dayCellTopInnerClass="flex w-full items-start gap-2"
@@ -198,7 +210,7 @@ export default function Disponibilidade({ categories, equipment, filters }) {
                                 <>
                                     <span className="text-sm font-semibold text-text">{info.dayNumberText}</span>
                                     {d && (
-                                        <span className={`ml-auto text-2xs font-semibold ${d.available === 0 ? 'text-text' : 'text-text-muted'}`}>
+                                        <span className={`ml-auto text-2xs font-semibold ${freeClass(d)}`}>
                                             {d.available}/{d.stock} livres
                                         </span>
                                     )}

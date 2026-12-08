@@ -35,7 +35,7 @@ const equipment = {
     rentals_count: 0,
     photos: [],
     specs: null,
-    booked_dates: [],
+    free_by_day: {},
     category: { name: 'Iluminação', slug: 'iluminacao' },
 };
 
