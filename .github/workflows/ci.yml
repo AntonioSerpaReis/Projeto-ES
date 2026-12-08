@@ -150,17 +150,26 @@ jobs:
       - run: cp .env.example .env && php artisan key:generate
       - run: php artisan migrate:fresh --seed --seeder='Database\Seeders\E2eSeeder' --force
 
-      - name: Arrancar a app (porta 8001)
-        run: |
-          cd public
-          PHP_CLI_SERVER_WORKERS=4 nohup php -S 0.0.0.0:8001 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php > /tmp/server.log 2>&1 &
-          for i in $(seq 1 30); do curl -fsS http://localhost:8001/up > /dev/null && break; sleep 1; done
-          curl -fsS http://localhost:8001/up > /dev/null || { cat /tmp/server.log; exit 1; }
-
       - name: Browsers do Playwright
         run: npx playwright install --with-deps chromium
 
-      - run: npx playwright test --project=desktop
+      # A app e os testes no mesmo passo: um servidor deixado em segundo plano num passo pode já não
+      # estar a responder no seguinte. Se algo falhar, mostra o log do servidor (e vai no artefacto).
+      - name: Testes E2E (app na porta 8001)
+        run: |
+          LOG=storage/logs/e2e-server.log
+          (cd public && PHP_CLI_SERVER_WORKERS=4 exec php -S 0.0.0.0:8001 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) > "$LOG" 2>&1 &
+          SERVER=$!
+          for i in $(seq 1 30); do curl -fsS http://localhost:8001/up > /dev/null && break; sleep 1; done
+          if ! curl -fsS http://localhost:8001/up > /dev/null; then tail -n 200 "$LOG"; exit 1; fi
+          status=0
+          npx playwright test --project=desktop || status=$?
+          if [ "$status" -ne 0 ]; then
+            if kill -0 "$SERVER" 2>/dev/null; then echo "O servidor PHP ainda está a correr."; else echo "O servidor PHP terminou a meio dos testes."; fi
+            echo "::group::Log do servidor (últimas 200 linhas)"; tail -n 200 "$LOG"; echo "::endgroup::"
+          fi
+          kill "$SERVER" 2>/dev/null || true
+          exit "$status"
 
       - name: Relatório do Playwright
         if: failure()
