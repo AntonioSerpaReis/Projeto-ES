@@ -19,6 +19,6 @@ class ElasticJsonFormatter extends JsonFormatter
             'msg' => $record->message,
         ], $record->context);
 
-        return $this->toJson($this->normalize($payload), true) . "\n";
+        return $this->toJson($this->normalize($payload), true)."\n";
     }
 }

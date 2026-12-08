@@ -16,7 +16,8 @@ vi.mock('@inertiajs/react', async () => {
                 </a>
             );
         }),
-        usePage: () => ({ props: { auth: { user }, flash: {} }, url: '/ops/levantamentos' }),
+        usePage: () => ({props: { auth: { user }, kibana_dashboard_url: kibanaUrl, flash: {} }, 
+            url: '/ops/levantamentos',}),
     };
 });
 

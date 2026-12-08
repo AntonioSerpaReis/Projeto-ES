@@ -41,7 +41,9 @@ function sectionsFor(role, unread, kibanaUrl) {
             { key: 'utilizadores', label: 'Utilizadores', href: '/admin/utilizadores', icon: UsersIcon },
             { key: 'relatorios', label: 'Relatórios financeiros', href: '/admin/relatorios', icon: ChartIcon },
             { key: 'acertos', label: 'Acertos de caução', href: '/admin/acertos', icon: ReceiptIcon },
-            { key: 'kibana', label: 'Logs e monitorização', href: kibanaUrl, icon: ActivityIcon, external: true }        
+            ...(kibanaUrl
+                ? [{ key: 'kibana', label: 'Logs e monitorização', href: kibanaUrl, icon: ActivityIcon, external: true }]
+                : []),
         ],
     };
     const operacoes = {

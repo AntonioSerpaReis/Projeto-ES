@@ -1,5 +1,6 @@
 <?php
 
+use App\Logging\ElasticJsonFormatter;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -130,7 +131,7 @@ return [
             'handler_with' => [
                 'stream' => storage_path('logs/app.log'),
             ],
-            'formatter' => \App\Logging\ElasticJsonFormatter::class,
+            'formatter' => ElasticJsonFormatter::class,
             'processors' => [PsrLogMessageProcessor::class],
         ],
 
@@ -141,7 +142,7 @@ return [
             'handler_with' => [
                 'stream' => 'php://stdout',
             ],
-            'formatter' => \App\Logging\ElasticJsonFormatter::class,
+            'formatter' => ElasticJsonFormatter::class,
             'processors' => [PsrLogMessageProcessor::class],
         ],
 
@@ -150,7 +151,7 @@ return [
             'channels' => ['structured_file', 'structured_stdout'],
             'ignore_exceptions' => false,
         ],
-        
+
         'emergency' => [
             'path' => storage_path('logs/laravel.log'),
         ],

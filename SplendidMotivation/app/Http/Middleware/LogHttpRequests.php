@@ -16,7 +16,7 @@ class LogHttpRequests
         $durationMs = round((hrtime(true) - $start) / 1_000_000, 2);
 
         $status = $response->getStatusCode();
-        $path = '/' . ltrim($request->path(), '/');
+        $path = '/'.ltrim($request->path(), '/');
         $errorType = match (true) {
             $status === 400 => 'BadRequestError',
             $status === 401 => 'UnauthorizedError',
