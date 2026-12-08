@@ -1,10 +1,10 @@
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react';
 import { Link, usePage } from '@inertiajs/react';
-import Button from './Button';
-import CountBadge from './CountBadge';
-import { BellIcon, CartIcon } from './Icons';
-import Logo from './Logo';
-import UserMenu from './UserMenu';
+import Button from '@/Components/ui/forms/Button';
+import CountBadge from '@/Components/ui/data/CountBadge';
+import { BellIcon, CartIcon } from '@/Components/ui/Icons';
+import Logo from '@/Components/ui/layout/Logo';
+import UserMenu from '@/Components/ui/layout/UserMenu';
 
 /**
  * Navbar (Figma 1:29 visitante e 8:451 autenticado).

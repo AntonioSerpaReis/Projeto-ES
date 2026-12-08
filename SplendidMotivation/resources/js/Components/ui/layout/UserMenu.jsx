@@ -1,8 +1,8 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { Link } from '@inertiajs/react';
 import { linksForRole } from '@/Components/Utilizadores/accountLinks';
-import Avatar, { roleLabels } from './Avatar';
-import { HelpIcon, LogOutIcon } from './Icons';
+import Avatar, { roleLabels } from '@/Components/ui/data/Avatar';
+import { HelpIcon, LogOutIcon } from '@/Components/ui/Icons';
 
 /**
  * Avatar com dropdown (Figma 8:470 Avatar/Menu + 8:475 UserMenu; ecrã 9 · Menu do Utilizador).

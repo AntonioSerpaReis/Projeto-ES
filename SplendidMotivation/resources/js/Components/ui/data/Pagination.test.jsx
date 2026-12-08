@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import Pagination from './Pagination';
+import Pagination from '@/Components/ui/data/Pagination';
 
 describe('Pagination', () => {
     it('mostra 1 2 3 … 8 e marca a página atual', () => {

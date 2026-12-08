@@ -1,5 +1,5 @@
 import CheckoutSteps from '@/Components/Reservas/CheckoutSteps';
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { CheckIcon, ClockIcon } from '@/Components/ui/Icons';
 import AppLayout from '@/Layouts/AppLayout';
 import { dayMonth, shortDate } from '@/lib/dates';

@@ -1,7 +1,7 @@
 import MovementsTable, { smallButton as small } from '@/Components/Logistica/MovementsTable';
-import Button from '@/Components/ui/Button';
-import PageHeader from '@/Components/ui/PageHeader';
-import StatCard from '@/Components/ui/StatCard';
+import Button from '@/Components/ui/forms/Button';
+import PageHeader from '@/Components/ui/layout/PageHeader';
+import StatCard from '@/Components/ui/data/StatCard';
 import StaffLayout from '@/Layouts/StaffLayout';
 import { Head } from '@inertiajs/react';
 

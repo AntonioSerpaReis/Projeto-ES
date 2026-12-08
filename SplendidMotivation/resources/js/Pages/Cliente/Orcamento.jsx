@@ -1,4 +1,4 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { InfoIcon, SendIcon, SparklesIcon } from '@/Components/ui/Icons';
 import AppLayout from '@/Layouts/AppLayout';
 import api, { errorMessage } from '@/lib/api';

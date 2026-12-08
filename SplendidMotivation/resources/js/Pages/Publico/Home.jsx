@@ -1,5 +1,5 @@
-import Button from '@/Components/ui/Button';
-import EquipmentCard from '@/Components/ui/EquipmentCard';
+import Button from '@/Components/ui/forms/Button';
+import EquipmentCard from '@/Components/ui/data/EquipmentCard';
 import PublicLayout from '@/Layouts/PublicLayout';
 import { Head, Link, usePage } from '@inertiajs/react';
 

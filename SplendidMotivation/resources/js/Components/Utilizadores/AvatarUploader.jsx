@@ -1,5 +1,5 @@
-import Avatar from '@/Components/ui/Avatar';
-import Button from '@/Components/ui/Button';
+import Avatar from '@/Components/ui/data/Avatar';
+import Button from '@/Components/ui/forms/Button';
 import { router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 

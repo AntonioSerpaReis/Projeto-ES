@@ -1,9 +1,9 @@
 import AvailabilityCalendar from '@/Components/Equipamentos/AvailabilityCalendar';
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import Card from '@/Components/ui/Card';
-import EquipmentCard from '@/Components/ui/EquipmentCard';
+import EquipmentCard from '@/Components/ui/data/EquipmentCard';
 import { CheckIcon, SparklesIcon } from '@/Components/ui/Icons';
-import Stepper from '@/Components/ui/Stepper';
+import Stepper from '@/Components/ui/forms/Stepper';
 import PublicLayout from '@/Layouts/PublicLayout';
 import api, { errorMessage } from '@/lib/api';
 import { rentalDays, toIso } from '@/lib/dates';

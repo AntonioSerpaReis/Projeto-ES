@@ -1,8 +1,8 @@
 import PaymentMethods, { createCardToken, stripeFor } from '@/Components/Pagamentos/PaymentMethods';
 import CheckoutSteps from '@/Components/Reservas/CheckoutSteps';
 import OrderSummary from '@/Components/Reservas/OrderSummary';
-import Button from '@/Components/ui/Button';
-import Checkbox from '@/Components/ui/Checkbox';
+import Button from '@/Components/ui/forms/Button';
+import Checkbox from '@/Components/ui/forms/Checkbox';
 import { LockIcon } from '@/Components/ui/Icons';
 import AppLayout from '@/Layouts/AppLayout';
 import api, { errorMessage } from '@/lib/api';

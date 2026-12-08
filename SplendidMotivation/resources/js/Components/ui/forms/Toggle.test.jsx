@@ -2,9 +2,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import Avatar from './Avatar';
-import Card from './Card';
-import Toggle from './Toggle';
+import Avatar from '@/Components/ui/data/Avatar';
+import Card from '@/Components/ui/Card';
+import Toggle from '@/Components/ui/forms/Toggle';
 
 function Controlled({ initial = false, ...props }) {
     const [checked, setChecked] = useState(initial);

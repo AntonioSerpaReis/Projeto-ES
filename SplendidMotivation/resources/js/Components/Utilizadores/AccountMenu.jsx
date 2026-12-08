@@ -1,4 +1,4 @@
-import Avatar, { roleLabels } from '@/Components/ui/Avatar';
+import Avatar, { roleLabels } from '@/Components/ui/data/Avatar';
 import { Link, usePage } from '@inertiajs/react';
 import { LogOutIcon } from '@/Components/ui/Icons';
 import { linksForRole, securityLink } from './accountLinks';

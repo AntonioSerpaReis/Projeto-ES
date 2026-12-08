@@ -1,5 +1,5 @@
-import Button from '@/Components/ui/Button';
-import Logo from '@/Components/ui/Logo';
+import Button from '@/Components/ui/forms/Button';
+import Logo from '@/Components/ui/layout/Logo';
 import AppLayout from '@/Layouts/AppLayout';
 import { shortDate } from '@/lib/dates';
 import { euroCents } from '@/lib/money';

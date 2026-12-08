@@ -1,5 +1,5 @@
 import { InfoIcon } from '@/Components/ui/Icons';
-import PageHeader from '@/Components/ui/PageHeader';
+import PageHeader from '@/Components/ui/layout/PageHeader';
 import AdminLayout from '@/Layouts/AdminLayout';
 import api, { errorMessage } from '@/lib/api';
 import { baseCalendarOptions, exclusiveEnd, inclusiveEnd, isoDay } from '@/lib/equipamentos/calendar';

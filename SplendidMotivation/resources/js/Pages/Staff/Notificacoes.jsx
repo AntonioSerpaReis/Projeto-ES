@@ -1,6 +1,6 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { AlertIcon, CalendarIcon, CheckIcon, ClockIcon, CreditCardIcon, TruckIcon } from '@/Components/ui/Icons';
-import PageHeader from '@/Components/ui/PageHeader';
+import PageHeader from '@/Components/ui/layout/PageHeader';
 import StaffLayout from '@/Layouts/StaffLayout';
 import { markAllNotificationsRead, markNotificationRead, openNotification } from '@/lib/notificacoes/notifications';
 import { prependNotification, useUserChannel } from '@/lib/realtime';

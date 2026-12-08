@@ -1,7 +1,7 @@
 import CancelReservationModal from '@/Components/Reservas/CancelReservationModal';
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { SearchIcon } from '@/Components/ui/Icons';
-import StatusBadge from '@/Components/ui/StatusBadge';
+import StatusBadge from '@/Components/ui/data/StatusBadge';
 import AccountLayout from '@/Layouts/AccountLayout';
 import api, { errorMessage } from '@/lib/api';
 import { paddedDate, periodLabel } from '@/lib/dates';

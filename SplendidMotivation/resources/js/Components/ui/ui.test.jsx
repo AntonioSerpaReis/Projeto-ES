@@ -1,13 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import Button from './Button';
-import Checkbox from './Checkbox';
-import CountBadge from './CountBadge';
-import Input from './Input';
-import Navbar from './Navbar';
-import StatCard from './StatCard';
-import { initialOf } from './Avatar';
+import Button from '@/Components/ui/forms/Button';
+import Checkbox from '@/Components/ui/forms/Checkbox';
+import CountBadge from '@/Components/ui/data/CountBadge';
+import Input from '@/Components/ui/forms/Input';
+import Navbar from '@/Components/ui/layout/Navbar';
+import StatCard from '@/Components/ui/data/StatCard';
+import { initialOf } from '@/Components/ui/data/Avatar';
 
 const page = { props: { auth: { user: null } }, url: '/' };
 

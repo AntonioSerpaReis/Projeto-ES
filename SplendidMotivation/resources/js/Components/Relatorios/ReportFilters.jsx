@@ -1,4 +1,4 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 

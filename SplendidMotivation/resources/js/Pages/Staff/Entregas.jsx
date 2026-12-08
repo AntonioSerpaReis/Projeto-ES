@@ -1,8 +1,8 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { MapPinIcon } from '@/Components/ui/Icons';
-import PageHeader from '@/Components/ui/PageHeader';
-import StatCard from '@/Components/ui/StatCard';
-import StatusBadge from '@/Components/ui/StatusBadge';
+import PageHeader from '@/Components/ui/layout/PageHeader';
+import StatCard from '@/Components/ui/data/StatCard';
+import StatusBadge from '@/Components/ui/data/StatusBadge';
 import StaffLayout from '@/Layouts/StaffLayout';
 import { Head, router } from '@inertiajs/react';
 import { lazy, Suspense } from 'react';

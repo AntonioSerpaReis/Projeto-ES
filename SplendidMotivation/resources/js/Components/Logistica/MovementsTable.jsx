@@ -1,4 +1,4 @@
-import StatusBadge from '@/Components/ui/StatusBadge';
+import StatusBadge from '@/Components/ui/data/StatusBadge';
 
 /**
  * Tabela de movimentos do armazém (ecrã 25, Figma 48:1541): reserva, cliente, equipamentos, hora/data,

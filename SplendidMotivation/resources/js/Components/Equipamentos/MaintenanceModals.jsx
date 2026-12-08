@@ -1,4 +1,4 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import Modal from '@/Components/ui/Modal';
 import api, { errorMessage } from '@/lib/api';
 import { euroCents } from '@/lib/money';

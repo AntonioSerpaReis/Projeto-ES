@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import Logo from './Logo';
+import Logo from '@/Components/ui/layout/Logo';
 
 /**
  * Rodapé (Figma 1:48). Textos como no mockup, sem o link "Sobre nós" (a página não existe).

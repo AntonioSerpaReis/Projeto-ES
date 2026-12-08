@@ -1,9 +1,9 @@
 import ReportFilters, { filterQuery } from '@/Components/Relatorios/ReportFilters';
-import BarChart from '@/Components/ui/BarChart';
-import Button from '@/Components/ui/Button';
-import PageHeader from '@/Components/ui/PageHeader';
-import RankedBars from '@/Components/ui/RankedBars';
-import StatCard from '@/Components/ui/StatCard';
+import BarChart from '@/Components/ui/data/BarChart';
+import Button from '@/Components/ui/forms/Button';
+import PageHeader from '@/Components/ui/layout/PageHeader';
+import RankedBars from '@/Components/ui/data/RankedBars';
+import StatCard from '@/Components/ui/data/StatCard';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { dayMonth, monthLong, monthShort } from '@/lib/dates';
 import { euro, euroCents } from '@/lib/money';

@@ -1,6 +1,6 @@
-import Button from '@/Components/ui/Button';
-import EquipmentCard from '@/Components/ui/EquipmentCard';
-import Pagination from '@/Components/ui/Pagination';
+import Button from '@/Components/ui/forms/Button';
+import EquipmentCard from '@/Components/ui/data/EquipmentCard';
+import Pagination from '@/Components/ui/data/Pagination';
 import PublicLayout from '@/Layouts/PublicLayout';
 import api from '@/lib/api';
 import { isAvailable, summary } from '@/lib/equipamentos/equipment';

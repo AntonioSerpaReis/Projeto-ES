@@ -1,8 +1,8 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import Card from '@/Components/ui/Card';
 import { TruckIcon } from '@/Components/ui/Icons';
-import PageHeader from '@/Components/ui/PageHeader';
-import StatusBadge from '@/Components/ui/StatusBadge';
+import PageHeader from '@/Components/ui/layout/PageHeader';
+import StatusBadge from '@/Components/ui/data/StatusBadge';
 import StaffLayout from '@/Layouts/StaffLayout';
 import { periodLabel } from '@/lib/dates';
 import { euroCents } from '@/lib/money';

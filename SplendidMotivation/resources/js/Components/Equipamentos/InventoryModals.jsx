@@ -1,7 +1,7 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { AlertIcon, CloseIcon, DownloadIcon } from '@/Components/ui/Icons';
 import Modal from '@/Components/ui/Modal';
-import Toggle from '@/Components/ui/Toggle';
+import Toggle from '@/Components/ui/forms/Toggle';
 import api, { errorMessage } from '@/lib/api';
 import { periodLabel } from '@/lib/dates';
 import { router } from '@inertiajs/react';
