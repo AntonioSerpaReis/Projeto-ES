@@ -29,6 +29,8 @@ use Illuminate\Validation\ValidationException;
  * pode contestar antes de a caução ser capturada).
  *
  * Valores (sempre calculados aqui, nunca confiados ao browser):
+ * - taxa de atraso sugerida = dias de atraso × soma do preço diário × quantidade. O Staff pode baixá-la
+ *   ou prescindir dela; acima disso o acerto passa pelo Admin antes de chegar ao cliente;
  * - a cobrar = taxa de atraso + danos;
  * - retido da caução = min(a cobrar, caução); o excedente fica em dívida (nunca se cobra o cartão guardado).
  */
@@ -111,11 +113,12 @@ class DevolucaoService
 
         $lateFee = round(max(0.0, (float) ($data['late_fee'] ?? 0)), 2);
         $damageFee = round(max(0.0, (float) ($data['damage_fee'] ?? 0)), 2);
+        $suggestedLateFee = $this->suggestedLateFee($reservation, $returnedAt);
         $deposit = $this->depositAmount($reservation->id);
         $amountDue = round($lateFee + $damageFee, 2);
         $retained = round(min($amountDue, $deposit), 2);
 
-        return DB::transaction(function () use ($staff, $reservation, $rental, $data, $returnedAt, $lateFee, $damageFee, $deposit, $amountDue, $retained) {
+        return DB::transaction(function () use ($staff, $reservation, $rental, $data, $returnedAt, $lateFee, $damageFee, $suggestedLateFee, $deposit, $amountDue, $retained) {
             $devolution = Devolution::query()->create([
                 'staff_id' => $staff->id,
                 'rental_id' => $rental->id,
@@ -135,6 +138,7 @@ class DevolucaoService
             if (! $this->reservas->markCompleted($reservation->id, [
                 'devolution_id' => $devolution->id,
                 'late_fee' => $lateFee,
+                'late_fee_suggested' => $suggestedLateFee,
                 'damage_fee' => $damageFee,
                 'deposit_retained_amount' => $retained,
                 'amount_due' => $amountDue,
@@ -158,6 +162,18 @@ class DevolucaoService
     }
 
     /** Taxa de atraso sugerida: dias de atraso × soma do preço diário × quantidade dos itens. */
+    /**
+     * Taxa de atraso calculada para uma devolução já registada, para o Admin a comparar com a do Staff.
+     * Null se a reserva ainda não foi devolvida.
+     */
+    public function suggestedLateFeeFor(int $reservationId): ?float
+    {
+        $devolution = Rental::query()->with('devolution')->where('reservation_id', $reservationId)->first()?->devolution;
+        $reservation = $devolution?->returned_at === null ? null : $this->reservas->find($reservationId);
+
+        return $reservation === null ? null : $this->suggestedLateFee($reservation, $devolution->returned_at);
+    }
+
     public function suggestedLateFee(Reservation $reservation, Carbon $returnedAt): float
     {
         $due = $this->dueDay($reservation, $this->collection($reservation->id));

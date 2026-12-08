@@ -9,8 +9,8 @@ use App\Integrations\E2e\E2ePaymentGateway;
 use Tests\TestCase;
 
 /**
- * O modo E2E (login de teste e fakes) nunca pode estar ligado por engano: só com E2E_MODE=true e
- * APP_ENV local/testing (config/e2e.php), e a rota de login nem existe fora dele.
+ * O modo E2E (login de teste e fakes) nunca pode estar ligado por engano: só com E2E_MODE=true,
+ * APP_ENV local/testing e fora do Kubernetes (config/e2e.php), e a rota de login nem existe fora dele.
  */
 class E2eModeTest extends TestCase
 {
@@ -45,6 +45,11 @@ class E2eModeTest extends TestCase
         $this->assertFalse($this->configWith(['APP_ENV' => 'local', 'E2E_MODE' => 'false']));
         $this->assertTrue($this->configWith(['APP_ENV' => 'local', 'E2E_MODE' => 'true']));
         $this->assertTrue($this->configWith(['APP_ENV' => 'testing', 'E2E_MODE' => 'true']));
+    }
+
+    public function test_never_inside_a_kubernetes_pod_even_with_a_dev_env_in_the_secret(): void
+    {
+        $this->assertFalse($this->configWith(['APP_ENV' => 'local', 'E2E_MODE' => 'true', 'KUBERNETES_SERVICE_HOST' => '10.43.0.1']));
     }
 
     public function test_by_default_there_is_no_test_login_and_the_real_integrations_are_used(): void

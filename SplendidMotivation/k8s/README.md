@@ -75,7 +75,7 @@ Máquina: Ubuntu 24.04, `m7i-flex.large`, Elastic IP, security group com as port
    `RABBITMQ_PASSWORD`, `REVERB_APP_KEY` e `REVERB_APP_SECRET` (ver `splendid-env.example`); sem
    eles o deploy para com erro. O RabbitMQ (`rabbitmq.yaml`) e o Reverb e o consumidor `events`
    (`realtime.yaml`) arrancam no cluster; o browser liga o WebSocket ao mesmo endereço do site
-   (o Ingress encaminha `/app` e `/apps` para o Reverb). Para acrescentar as chaves a um Secret
+   (o Ingress encaminha `/app` para o Reverb; a API `/apps` só é usada por dentro do cluster). Para acrescentar as chaves a um Secret
    que já existe: `sudo kubectl -n splendid patch secret splendid-env --type merge -p
    '{"stringData":{"RABBITMQ_USER":"splendid","RABBITMQ_PASSWORD":"...","REVERB_APP_KEY":"...","REVERB_APP_SECRET":"..."}}'`.
    SMS reais (opcional, pago): `SMS_DRIVER=sns` no Secret e `sns:Publish` no papel IAM da máquina.

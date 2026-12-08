@@ -16,15 +16,9 @@ spec:
     - host: splendid.13-61-113-222.sslip.io
       http:
         paths:
-          # WebSocket do Reverb (Echo/Pusher usa /app/{key} e a app usa /apps/{id}/events).
+          # WebSocket do Reverb (o Echo/Pusher do browser liga-se a /app/{key}). A API de publicação
+          # (/apps/{id}/events) não é exposta: a app fala com o Reverb por dentro do cluster (REVERB_HOST).
           - path: /app
-            pathType: Prefix
-            backend:
-              service:
-                name: reverb
-                port:
-                  name: ws
-          - path: /apps
             pathType: Prefix
             backend:
               service:

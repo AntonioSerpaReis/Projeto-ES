@@ -178,7 +178,22 @@ class StripePaymentGateway implements PaymentGateway
                 'amount_to_capture' => (int) round($amount * 100),
             ], ['idempotency_key' => "capture-{$reference}"]);
         } catch (ApiErrorException $e) {
+            // Já capturada (ex.: a transação que gravou a captura falhou e o acerto volta a ser tentado,
+            // depois das 24 h da chave de idempotência ou com outro valor): não há nada a fazer.
+            if ($this->alreadyCaptured($reference)) {
+                return;
+            }
+
             throw new PaymentGatewayException('Stripe: '.$e->getMessage(), PaymentGatewayException::UNAVAILABLE, $e);
+        }
+    }
+
+    private function alreadyCaptured(string $reference): bool
+    {
+        try {
+            return $this->stripe()->paymentIntents->retrieve($reference)->status === PaymentIntent::STATUS_SUCCEEDED;
+        } catch (ApiErrorException) {
+            return false;
         }
     }
 

@@ -96,6 +96,13 @@ function DecisionModal({ settlement: s, onClose }) {
                             <span className="text-text-muted">Taxa de atraso (máx. {euroCents(s.late_fee)})</span>
                             <input type="number" min={0} max={s.late_fee} step="0.01" value={lateFee} onChange={(e) => setLateFee(e.target.value)} className={amountClasses} />
                         </label>
+                        {s.suggested_late_fee !== null && s.suggested_late_fee !== undefined && (
+                            <p className={`text-xs+ ${s.late_fee > s.suggested_late_fee ? 'font-medium text-text' : 'text-text-muted'}`}>
+                                {s.late_fee > s.suggested_late_fee
+                                    ? `A taxa do Staff está acima da calculada pelo sistema: ${euroCents(s.suggested_late_fee)} (dias de atraso × preço diário).`
+                                    : `Calculada pelo sistema: ${euroCents(s.suggested_late_fee)} (dias de atraso × preço diário).`}
+                            </p>
+                        )}
                         <label className="flex items-center justify-between gap-4">
                             <span className="text-text-muted">Danos (máx. {euroCents(s.damage_fee)})</span>
                             <input type="number" min={0} max={s.damage_fee} step="0.01" value={damageFee} onChange={(e) => setDamageFee(e.target.value)} className={amountClasses} />

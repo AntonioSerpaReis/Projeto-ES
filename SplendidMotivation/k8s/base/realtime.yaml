@@ -1,7 +1,8 @@
 # Eventos e tempo real (Fase 6), com a mesma imagem da app:
 # - events: consumidor do RabbitMQ (php artisan rabbitmq:consume), passa cada evento para a fila do Laravel;
 # - reverb: WebSocket (php artisan reverb:start) para as notificações e o estado das reservas no browser.
-#   O browser liga-se ao mesmo host do site; o Ingress encaminha /app e /apps para aqui.
+#   O browser liga-se ao mesmo host do site; o Ingress encaminha /app (WebSocket) para aqui. A app
+#   publica pelo Service interno `reverb` (a API /apps não sai do cluster).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
