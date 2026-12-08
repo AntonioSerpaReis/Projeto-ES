@@ -162,6 +162,18 @@ class DevolucaoService
     }
 
     /** Taxa de atraso sugerida: dias de atraso × soma do preço diário × quantidade dos itens. */
+    /**
+     * Taxa de atraso calculada para uma devolução já registada, para o Admin a comparar com a do Staff.
+     * Null se a reserva ainda não foi devolvida.
+     */
+    public function suggestedLateFeeFor(int $reservationId): ?float
+    {
+        $devolution = Rental::query()->with('devolution')->where('reservation_id', $reservationId)->first()?->devolution;
+        $reservation = $devolution?->returned_at === null ? null : $this->reservas->find($reservationId);
+
+        return $reservation === null ? null : $this->suggestedLateFee($reservation, $devolution->returned_at);
+    }
+
     public function suggestedLateFee(Reservation $reservation, Carbon $returnedAt): float
     {
         $due = $this->dueDay($reservation, $this->collection($reservation->id));

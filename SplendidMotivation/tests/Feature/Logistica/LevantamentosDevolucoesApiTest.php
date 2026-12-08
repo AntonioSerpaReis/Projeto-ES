@@ -476,7 +476,7 @@ class LevantamentosDevolucoesApiTest extends TestCase
             ->assertJsonPath('devolution.late_fee', 300);
 
         $settlement = DepositSettlement::query()->where('reservations_id', $reservation->id)->sole();
-        $this->assertSame(['review', 0.0, 300.0], [$settlement->status, (float) $settlement->suggested_late_fee, (float) $settlement->late_fee]);
+        $this->assertSame(['review', 300.0], [$settlement->status, (float) $settlement->late_fee]);
         $this->assertNull($settlement->contest_deadline); // o prazo do cliente só começa depois de o Admin aprovar
 
         // O cliente ainda não vê nada para pagar; o Admin vê a taxa calculada ao lado da do Staff.
@@ -496,7 +496,7 @@ class LevantamentosDevolucoesApiTest extends TestCase
         $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", ['items' => $this->allGood(), 'late_fee' => 72])->assertOk();
 
         $settlement = DepositSettlement::query()->where('reservations_id', $reservation->id)->sole();
-        $this->assertSame(['proposed', 72.0], [$settlement->status, (float) $settlement->suggested_late_fee]);
+        $this->assertSame(['proposed', 72.0], [$settlement->status, (float) $settlement->late_fee]);
         $this->assertNotNull($settlement->contest_deadline);
     }
 }

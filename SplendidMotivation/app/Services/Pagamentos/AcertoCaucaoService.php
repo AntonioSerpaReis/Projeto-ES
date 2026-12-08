@@ -77,7 +77,6 @@ class AcertoCaucaoService
             'deposit' => $deposit,
             'proposed_late_fee' => $lateFee,
             'proposed_damage_fee' => $damageFee,
-            'suggested_late_fee' => $suggestedLateFee,
             'late_fee' => $lateFee,
             'damage_fee' => $damageFee,
             'contest_deadline' => $needsApproval || $nothingDue ? null : $this->deadline(),
