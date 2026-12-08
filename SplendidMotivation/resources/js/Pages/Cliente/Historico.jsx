@@ -197,9 +197,11 @@ export default function Historico({ reservations = [], stats }) {
                                     <Button variant="outline" disabled title="Disponível em breve" className="px-4 py-2.5 text-sm">
                                         Ver detalhes
                                     </Button>
-                                    <Button variant="outline" href={route('reservas.fatura', r.id)} className="px-4 py-2.5 text-sm">
-                                        Descarregar fatura
-                                    </Button>
+                                    {r.has_invoice && (
+                                        <Button variant="outline" href={route('reservas.fatura', r.id)} className="px-4 py-2.5 text-sm">
+                                            Descarregar fatura
+                                        </Button>
+                                    )}
                                     {r.status === 'confirmed' && (
                                         <Button variant="outline" onClick={() => openCancel(r)} className="px-4 py-2.5 text-sm">
                                             Cancelar reserva

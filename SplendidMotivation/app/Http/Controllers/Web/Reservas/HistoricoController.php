@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Services\Pagamentos\AcertoCaucaoService;
+use App\Services\Pagamentos\FaturaService;
 use App\Services\Pagamentos\PagamentoQueryService;
 use App\Services\Reservas\ReservaService;
 use App\Services\Reservas\ReservationQueryService;
@@ -23,6 +24,7 @@ class HistoricoController extends Controller
         private readonly ReservaService $reservas,
         private readonly PagamentoQueryService $pagamentos,
         private readonly AcertoCaucaoService $acertos,
+        private readonly FaturaService $faturas,
     ) {}
 
     public function __invoke(Request $request): Response
@@ -32,10 +34,15 @@ class HistoricoController extends Controller
         $metrics = $this->reservas->metricsForUser($user);
         $deposits = $this->pagamentos->depositsByReservation($reservations->pluck('id')->all());
         $settlements = $this->acertos->summariesByReservation($reservations->pluck('id')->all());
+        $invoiced = array_flip($this->faturas->reservationIdsWithInvoice($reservations->pluck('id')->all()));
 
         return Inertia::render('Cliente/Historico', [
             'reservations' => $reservations
-                ->map(fn (Reservation $r) => $this->present($r, $deposits[$r->id] ?? null, $settlements[$r->id] ?? null))
+                ->map(fn (Reservation $r) => [
+                    ...$this->present($r, $deposits[$r->id] ?? null, $settlements[$r->id] ?? null),
+                    // Só há fatura depois do pagamento: sem ela o botão "Descarregar fatura" não aparece.
+                    'has_invoice' => isset($invoiced[$r->id]),
+                ])
                 ->values()
                 ->all(),
             'stats' => [

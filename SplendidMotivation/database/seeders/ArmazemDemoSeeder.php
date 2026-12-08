@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Bill;
 use App\Models\Devolution;
 use App\Models\DevolutionItem;
 use App\Models\Equipment;
@@ -11,6 +12,8 @@ use App\Models\Rental;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\User;
+use App\Services\Pagamentos\FaturaService;
+use App\Services\Reservas\CheckoutService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -76,6 +79,7 @@ class ArmazemDemoSeeder extends Seeder
         Devolution::query()->whereKey($devolutions)->delete();
         Rental::query()->whereKey($rentals)->delete();
         Notification::query()->whereIn('reservations_id', $ids)->delete();
+        Bill::query()->whereIn('reservations_id', $ids)->delete();
         Payment::query()->whereIn('reservations_id', $ids)->delete();
         ReservationItem::query()->whereIn('reservation_id', $ids)->delete();
         Reservation::query()->whereKey($ids)->delete();
@@ -119,6 +123,9 @@ class ArmazemDemoSeeder extends Seeder
                 'transaction_reference' => self::REFERENCE,
             ]);
         }
+
+        // Paga, por isso tem fatura (como no fluxo real, emitida quando o pagamento é confirmado).
+        app(FaturaService::class)->issueForReservation($reservation->id, app(CheckoutService::class)->financialSummaryForId($reservation->id));
 
         return $reservation;
     }
