@@ -3,7 +3,7 @@ import EquipmentCard from '@/Components/ui/EquipmentCard';
 import Pagination from '@/Components/ui/Pagination';
 import PublicLayout from '@/Layouts/PublicLayout';
 import api from '@/lib/api';
-import { isAvailable, summary } from '@/lib/equipment';
+import { isAvailable, summary } from '@/lib/equipamentos/equipment';
 import { euro } from '@/lib/money';
 import { Head } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';

@@ -2,7 +2,7 @@ import Button from '@/Components/ui/Button';
 import { AlertIcon, CalendarIcon, CheckIcon, ClockIcon, CreditCardIcon, TruckIcon } from '@/Components/ui/Icons';
 import PageHeader from '@/Components/ui/PageHeader';
 import StaffLayout from '@/Layouts/StaffLayout';
-import { markAllNotificationsRead, markNotificationRead, openNotification } from '@/lib/notifications';
+import { markAllNotificationsRead, markNotificationRead, openNotification } from '@/lib/notificacoes/notifications';
 import { prependNotification, useUserChannel } from '@/lib/realtime';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';

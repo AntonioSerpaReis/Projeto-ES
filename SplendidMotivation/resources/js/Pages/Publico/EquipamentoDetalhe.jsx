@@ -7,7 +7,7 @@ import Stepper from '@/Components/ui/Stepper';
 import PublicLayout from '@/Layouts/PublicLayout';
 import api, { errorMessage } from '@/lib/api';
 import { rentalDays, toIso } from '@/lib/dates';
-import { includedItems, isAvailable, paragraphs, specRows, summary, weightLabel } from '@/lib/equipment';
+import { includedItems, isAvailable, paragraphs, specRows, summary, weightLabel } from '@/lib/equipamentos/equipment';
 import { euro, euroCents } from '@/lib/money';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';

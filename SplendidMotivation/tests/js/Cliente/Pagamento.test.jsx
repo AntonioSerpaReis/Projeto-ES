@@ -16,7 +16,7 @@ vi.mock('@stripe/react-stripe-js', () => ({
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }) => children }));
 vi.mock('@/Components/Reservas/OrderSummary', () => ({ default: ({ children }) => <div>{children}</div> }));
 vi.mock('@/Components/Reservas/CheckoutSteps', () => ({ default: () => null }));
-vi.mock('@/lib/checkout', () => ({ loadCheckout: () => null, clearCheckout: vi.fn(), checkoutPayload: vi.fn() }));
+vi.mock('@/lib/reservas/checkout', () => ({ loadCheckout: () => null, clearCheckout: vi.fn(), checkoutPayload: vi.fn() }));
 vi.mock('@inertiajs/react', () => ({
     Head: () => null,
     router: { visit: vi.fn() },

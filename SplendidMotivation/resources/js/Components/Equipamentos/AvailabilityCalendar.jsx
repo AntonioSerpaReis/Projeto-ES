@@ -1,4 +1,4 @@
-import { baseCalendarOptions, blockedDays, dayStatus, inclusiveEnd, isoDay, nextSelection, rangeIsFree } from '@/lib/calendar';
+import { baseCalendarOptions, blockedDays, dayStatus, inclusiveEnd, isoDay, nextSelection, rangeIsFree } from '@/lib/equipamentos/calendar';
 import { toIso } from '@/lib/dates';
 import FullCalendar from '@fullcalendar/react';
 import '@fullcalendar/react/skeleton.css';

@@ -7,7 +7,7 @@ import StatusBadge from '@/Components/ui/StatusBadge';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { dayMonth, monthLong, monthShort } from '@/lib/dates';
 import { euro } from '@/lib/money';
-import { comparison, plural } from '@/lib/relatorios';
+import { comparison, plural } from '@/lib/relatorios/relatorios';
 import { Head } from '@inertiajs/react';
 
 /**

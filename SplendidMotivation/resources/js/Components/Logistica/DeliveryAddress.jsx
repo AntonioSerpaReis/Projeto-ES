@@ -1,6 +1,6 @@
 import { MapPinIcon, SearchIcon, TruckIcon } from '@/Components/ui/Icons';
 import api, { errorMessage } from '@/lib/api';
-import { POSTAL_CODE } from '@/lib/checkout';
+import { POSTAL_CODE } from '@/lib/reservas/checkout';
 import { euroCents } from '@/lib/money';
 import { lazy, Suspense, useEffect, useState } from 'react';
 

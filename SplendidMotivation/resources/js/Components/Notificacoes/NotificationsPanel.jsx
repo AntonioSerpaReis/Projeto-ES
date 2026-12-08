@@ -6,7 +6,7 @@ import {
     TagIcon,
     TruckIcon,
 } from '@/Components/ui/Icons';
-import { markAllNotificationsRead, markNotificationRead, openNotification } from '@/lib/notifications';
+import { markAllNotificationsRead, markNotificationRead, openNotification } from '@/lib/notificacoes/notifications';
 import { prependNotification, useUserChannel } from '@/lib/realtime';
 import { useState } from 'react';
 

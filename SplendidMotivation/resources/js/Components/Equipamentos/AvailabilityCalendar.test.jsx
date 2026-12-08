@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { blockedDays, inclusiveEnd, nextSelection, rangeIsFree } from '@/lib/calendar';
+import { blockedDays, inclusiveEnd, nextSelection, rangeIsFree } from '@/lib/equipamentos/calendar';
 import AvailabilityCalendar from './AvailabilityCalendar';
 
 const day = (container, iso) => container.querySelector(`[data-date="${iso}"]`);

@@ -5,7 +5,7 @@ import PageHeader from '@/Components/ui/PageHeader';
 import StaffLayout from '@/Layouts/StaffLayout';
 import api, { errorMessage } from '@/lib/api';
 import { paddedDate } from '@/lib/dates';
-import { damageProofProblem, devolutionLines, settlement, toFormData } from '@/lib/devolucao';
+import { damageProofProblem, devolutionLines, settlement, toFormData } from '@/lib/logistica/devolucao';
 import { euroCents } from '@/lib/money';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';

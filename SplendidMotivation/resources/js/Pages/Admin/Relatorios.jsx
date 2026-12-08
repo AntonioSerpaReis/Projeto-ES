@@ -7,7 +7,7 @@ import StatCard from '@/Components/ui/StatCard';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { dayMonth, monthLong, monthShort } from '@/lib/dates';
 import { euro, euroCents } from '@/lib/money';
-import { comparison, plural } from '@/lib/relatorios';
+import { comparison, plural } from '@/lib/relatorios/relatorios';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
 

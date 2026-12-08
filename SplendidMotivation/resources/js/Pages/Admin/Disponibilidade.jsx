@@ -2,7 +2,7 @@ import { InfoIcon } from '@/Components/ui/Icons';
 import PageHeader from '@/Components/ui/PageHeader';
 import AdminLayout from '@/Layouts/AdminLayout';
 import api, { errorMessage } from '@/lib/api';
-import { baseCalendarOptions, exclusiveEnd, inclusiveEnd, isoDay } from '@/lib/calendar';
+import { baseCalendarOptions, exclusiveEnd, inclusiveEnd, isoDay } from '@/lib/equipamentos/calendar';
 import FullCalendar from '@fullcalendar/react';
 import '@fullcalendar/react/skeleton.css';
 import { Head, router } from '@inertiajs/react';

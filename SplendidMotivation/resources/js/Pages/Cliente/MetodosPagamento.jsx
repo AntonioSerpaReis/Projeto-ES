@@ -5,7 +5,7 @@ import Modal from '@/Components/ui/Modal';
 import StatusBadge from '@/Components/ui/StatusBadge';
 import AccountLayout from '@/Layouts/AccountLayout';
 import api, { errorMessage } from '@/lib/api';
-import { cardExpiry, cardLabel } from '@/lib/cartoes';
+import { cardExpiry, cardLabel } from '@/lib/pagamentos/cartoes';
 import { Head } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 

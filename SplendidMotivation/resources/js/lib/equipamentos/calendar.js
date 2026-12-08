@@ -2,7 +2,7 @@ import dayGridPlugin from '@fullcalendar/react/daygrid';
 import interactionPlugin from '@fullcalendar/react/interaction';
 import listPlugin from '@fullcalendar/react/list';
 import ptLocale from '@fullcalendar/react/locales/pt';
-import { monthTitle } from './dates';
+import { monthTitle } from '@/lib/dates';
 
 /**
  * Base do FullCalendar 7 (sem tema): pt-PT, semana a começar à segunda e as classes do design system

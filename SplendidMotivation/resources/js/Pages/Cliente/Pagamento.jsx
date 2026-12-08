@@ -6,7 +6,7 @@ import Checkbox from '@/Components/ui/Checkbox';
 import { LockIcon } from '@/Components/ui/Icons';
 import AppLayout from '@/Layouts/AppLayout';
 import api, { errorMessage } from '@/lib/api';
-import { checkoutPayload, clearCheckout, loadCheckout } from '@/lib/checkout';
+import { checkoutPayload, clearCheckout, loadCheckout } from '@/lib/reservas/checkout';
 import { euroCents } from '@/lib/money';
 import { Head, router } from '@inertiajs/react';
 import { Elements, useElements, useStripe } from '@stripe/react-stripe-js';

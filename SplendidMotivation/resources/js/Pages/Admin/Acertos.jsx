@@ -5,7 +5,7 @@ import Modal from '@/Components/ui/Modal';
 import PageHeader from '@/Components/ui/PageHeader';
 import StatusBadge from '@/Components/ui/StatusBadge';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { dateTimeLabel, settlementStatusLabels, severityLabels } from '@/lib/acerto';
+import { dateTimeLabel, settlementStatusLabels, severityLabels } from '@/lib/pagamentos/acerto';
 import api, { errorMessage } from '@/lib/api';
 import { euroCents } from '@/lib/money';
 import { Head, router } from '@inertiajs/react';
