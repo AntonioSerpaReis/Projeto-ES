@@ -15,8 +15,15 @@ use Illuminate\Support\Facades\Auth;
  */
 class LoginController extends Controller
 {
+    /**
+     * Um cliente por spec que mexe no carrinho ou no acerto (os testes correm em paralelo e o carrinho
+     * é por utilizador).
+     */
     public const EMAILS = [
         'cliente' => 'e2e-cliente@splendid.test',
+        'cliente-acerto' => 'e2e-cliente-acerto@splendid.test',
+        'cliente-cancelar' => 'e2e-cliente-cancelar@splendid.test',
+        'cliente-ia' => 'e2e-cliente-ia@splendid.test',
         'staff' => 'e2e-staff@splendid.test',
         'admin' => 'e2e-admin@splendid.test',
     ];
