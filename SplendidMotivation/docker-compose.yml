@@ -40,6 +40,34 @@ services:
       app:
         condition: service_healthy
 
+  # App só para os testes E2E (perfil e2e): mesma imagem, base `splendid_e2e` recriada a cada arranque
+  # (E2eSeeder), login de teste e pagamentos/LLM falsos (config/e2e.php), eventos e filas síncronos.
+  #   docker compose --profile e2e up -d e2e-app && docker compose run --rm playwright
+  e2e-app:
+    <<: *php
+    profiles: ["e2e"]
+    restart: "no"
+    # Servidor embutido do PHP direto: o `artisan serve` tiraria ao servidor as variáveis que também
+    # estão no .env (DB_DATABASE, ...), e ele voltaria a usar a base `splendid`.
+    command: ["sh", "-c", "php artisan migrate:fresh --seed --seeder='Database\\Seeders\\E2eSeeder' --force && cd public && PHP_CLI_SERVER_WORKERS=4 php -S 0.0.0.0:8001 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php"]
+    ports:
+      - "8001:8001"
+    environment:
+      SKIP_SETUP: "1"
+      APP_ENV: local
+      APP_URL: http://localhost:8001
+      DB_DATABASE: ${DB_DATABASE:-splendid}_e2e
+      E2E_MODE: "true"
+      EVENT_BUS: sync
+      QUEUE_CONNECTION: sync
+      BROADCAST_CONNECTION: log
+      MAIL_MAILER: log
+      MEDIA_DISK: public
+      CACHE_STORE: array
+    depends_on:
+      app:
+        condition: service_healthy
+
   # Consumidor do RabbitMQ: lê as filas de config/rabbitmq.php (ex.: notificacoes.alertar, ligada a
   # reservation.*, payment.*, delivery.*, schedule.*) e passa cada evento para a fila do Laravel.
   events:
@@ -219,6 +247,7 @@ services:
       - node_modules:/var/www/html/node_modules
     environment:
       PLAYWRIGHT_IN_DOCKER: "true"
+      E2E_BASE_URL: http://localhost:8001
     extra_hosts:
       - "host.docker.internal:host-gateway"
     command: ["npx", "playwright", "test"]

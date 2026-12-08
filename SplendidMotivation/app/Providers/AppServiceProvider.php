@@ -12,6 +12,8 @@ use App\Contracts\SavedCards;
 use App\Contracts\SmsSender;
 use App\Integrations\Auth0Management\Auth0ManagementClient;
 use App\Integrations\Aws\SnsSmsSender;
+use App\Integrations\E2e\E2eLlmClient;
+use App\Integrations\E2e\E2ePaymentGateway;
 use App\Integrations\Eupago\EupagoPaymentGateway;
 use App\Integrations\Llm\GeminiLlmClient;
 use App\Integrations\OpenRouteService\OpenRouteServiceClient;
@@ -106,6 +108,12 @@ class AppServiceProvider extends ServiceProvider
                 config('services.sms.sender_id') ?: null,
             )
             : new LogSmsSender);
+
+        // Testes E2E (config/e2e.php, só em local/testing): pagamentos e LLM falsos, sem rede nem chaves.
+        if (config('e2e.enabled')) {
+            $this->app->bind(PaymentGateway::class, E2ePaymentGateway::class);
+            $this->app->bind(LlmClient::class, E2eLlmClient::class);
+        }
     }
 
     /**

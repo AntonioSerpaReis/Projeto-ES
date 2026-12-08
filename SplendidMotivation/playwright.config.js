@@ -13,6 +13,8 @@ export default defineConfig({
     forbidOnly: !!process.env.CI,
     retries: process.env.CI ? 2 : 0,
     reporter: [['list'], ['html', { open: 'never' }]],
+    // O Vite em dev compila cada página na primeira visita (a do detalhe traz o FullCalendar).
+    expect: { timeout: 10_000 },
     use: {
         baseURL: process.env.E2E_BASE_URL || 'http://localhost:8000',
         locale: 'pt-PT',
