@@ -61,6 +61,10 @@ class HandleInertiaRequests extends Middleware
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),
             ],
+            // Link externo do Kibana só visível para Admin no menu GESTÃO.
+            'kibana_dashboard_url' => fn () => $request->user()?->role === 'admin'
+                ? config('services.kibana.dashboard_url', env('KIBANA_DASHBOARD_URL', 'http://localhost:5601/app/dashboards#/view/splendid-logs-overview?embed=true'))
+                : null,
         ];
     }
 }

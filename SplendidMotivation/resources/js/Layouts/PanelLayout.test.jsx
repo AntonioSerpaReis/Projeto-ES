@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PanelLayout from './PanelLayout';
 
 let user = { id: 1, name: 'Marta Costa', email: 'marta@exemplo.pt', role: 'staff', avatar_url: null };
+let kibanaUrl = 'http://localhost:5601/app/dashboards#/view/splendid-logs-overview?embed=true';
 
 vi.mock('@inertiajs/react', async () => {
     const { forwardRef } = await import('react');
@@ -15,7 +16,8 @@ vi.mock('@inertiajs/react', async () => {
                 </a>
             );
         }),
-        usePage: () => ({ props: { auth: { user }, flash: {} }, url: '/ops/levantamentos' }),
+        usePage: () => ({props: { auth: { user }, kibana_dashboard_url: kibanaUrl, flash: {} }, 
+            url: '/ops/levantamentos',}),
     };
 });
 
@@ -48,6 +50,10 @@ describe('PanelLayout (barra lateral por papel)', () => {
         expect(within(nav).getByText('GESTÃO')).toBeInTheDocument();
         expect(within(nav).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/admin');
         expect(within(nav).getByRole('link', { name: 'Utilizadores' })).toHaveAttribute('href', '/admin/utilizadores');
+        const kibanaLink = within(nav).getByRole('link', { name: /Logs e monitorização/i });
+        expect(kibanaLink).toHaveAttribute('href', kibanaUrl);
+        expect(kibanaLink).toHaveAttribute('target', '_blank');
+        expect(kibanaLink).toHaveAttribute('rel', 'noopener noreferrer');
         expect(within(nav).getByRole('link', { name: 'Levantamentos' })).toBeInTheDocument();
         expect(within(nav).getByRole('link', { name: 'Terminar sessão' })).toHaveAttribute('href', '/logout');
     });

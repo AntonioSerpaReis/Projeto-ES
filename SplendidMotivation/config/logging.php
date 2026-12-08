@@ -1,5 +1,6 @@
 <?php
 
+use App\Logging\ElasticJsonFormatter;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -121,6 +122,34 @@ return [
         'null' => [
             'driver' => 'monolog',
             'handler' => NullHandler::class,
+        ],
+
+        'structured_file' => [
+            'driver' => 'monolog',
+            'level' => env('LOG_LEVEL', 'info'),
+            'handler' => StreamHandler::class,
+            'handler_with' => [
+                'stream' => storage_path('logs/app.log'),
+            ],
+            'formatter' => ElasticJsonFormatter::class,
+            'processors' => [PsrLogMessageProcessor::class],
+        ],
+
+        'structured_stdout' => [
+            'driver' => 'monolog',
+            'level' => env('LOG_LEVEL', 'info'),
+            'handler' => StreamHandler::class,
+            'handler_with' => [
+                'stream' => 'php://stdout',
+            ],
+            'formatter' => ElasticJsonFormatter::class,
+            'processors' => [PsrLogMessageProcessor::class],
+        ],
+
+        'structured_json' => [
+            'driver' => 'stack',
+            'channels' => ['structured_file', 'structured_stdout'],
+            'ignore_exceptions' => false,
         ],
 
         'emergency' => [
