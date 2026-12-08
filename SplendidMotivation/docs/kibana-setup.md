@@ -19,17 +19,17 @@ O servidor Node.js (`server/logger.js`, via `pino`) escreve logs em JSON estrutu
 docker compose -f docker-compose.elastic.yml up -d
 ```
 
-O Kibana fica disponível em `http://localhost:5601` e o Filebeat envia automaticamente os logs de `logs/app.log` para o índice `splendid-logs-*` usando o template `infra/elastic/index-template.json`.
+O Kibana fica disponível em `http://localhost:5601` e o Filebeat envia automaticamente os logs de `logs/app.log` para o índice `splendid-logs-*` usando o template `infra/docker/elastic/index-template.json`.
 
 ## 3. Importar Data View e os 4 painéis Lens no Kibana
 
-Depois de o Kibana arrancar, importa o ficheiro `infra/elastic/kibana-dashboard.ndjson` (cria o Data View `splendid-logs-*` e o dashboard `splendid-logs-overview` com os 4 painéis Lens):
+Depois de o Kibana arrancar, importa o ficheiro `infra/docker/elastic/kibana-dashboard.ndjson` (cria o Data View `splendid-logs-*` e o dashboard `splendid-logs-overview` com os 4 painéis Lens):
 
 ```bash
 curl -u elastic:changeme-dev-only \
   -X POST "http://localhost:5601/api/saved_objects/_import?overwrite=true" \
   -H "kbn-xsrf: true" \
-  --form file=@infra/elastic/kibana-dashboard.ndjson
+  --form file=@infra/docker/elastic/kibana-dashboard.ndjson
 ```
 
 ## 4. Permissões só de leitura (Read-only) e SSO

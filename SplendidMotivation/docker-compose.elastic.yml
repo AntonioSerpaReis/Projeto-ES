@@ -49,8 +49,8 @@ services:
       - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:-changeme-dev-only}
     volumes:
       - ./storage/logs:/usr/share/filebeat/logs:ro
-      - ./infra/elastic/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
-      - ./infra/elastic/index-template.json:/usr/share/filebeat/index-template.json:ro
+      - ./infra/docker/elastic/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - ./infra/docker/elastic/index-template.json:/usr/share/filebeat/index-template.json:ro
 
 volumes:
   elastic_data:
