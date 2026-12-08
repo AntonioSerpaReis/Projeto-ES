@@ -130,9 +130,9 @@ routes/
 resources/js/
   Pages/<Area>/                      Publico, Cliente, Staff, Admin (uma página por ecrã do Figma)
   Layouts/                           PublicLayout, AppLayout (navbar com carrinho e avatar), AdminLayout, StaffLayout
-  Components/ui/                     componentes base tirados do frame Componentes do Figma
+  Components/ui/                     componentes base do frame Componentes do Figma: forms/ (Button, Input...), layout/ (Navbar, Footer...), data/ (StatusBadge, Pagination...); Card, Modal e Icons na raiz
   Components/<Dominio>/              componentes de domínio (EquipmentCard, CartSummary, ...)
-  lib/                               cliente axios, helpers de datas e preços
+  lib/                               partilhados na raiz (api, dates, money, format, realtime) e uma subpasta por domínio (equipamentos, reservas, pagamentos...)
 tests/Feature/<Dominio>/  tests/Unit/<Dominio>/  tests/Fakes/ (ex.: FakeLlmClient)  tests/e2e/ (Playwright)  tests/js/ (Vitest)
 config/rabbitmq.php                  ligação AMQP e exchange splendid.events (php-amqplib)
 docs/openapi/                        os 8 contratos
