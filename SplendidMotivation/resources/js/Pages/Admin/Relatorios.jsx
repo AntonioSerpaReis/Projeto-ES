@@ -1,3 +1,4 @@
+import ScrollArea from '@/Components/ui/data/ScrollArea';
 import ReportFilters, { filterQuery } from '@/Components/Relatorios/ReportFilters';
 import BarChart from '@/Components/ui/data/BarChart';
 import Button from '@/Components/ui/forms/Button';
@@ -130,7 +131,7 @@ export default function Relatorios({ report: r, filters, periods, equipment, tod
                         </button>
                     )}
                 </div>
-                <div className="overflow-x-auto rounded-frame border border-border bg-surface">
+                <ScrollArea label="Movimentos" className="rounded-frame border border-border bg-surface">
                     <table className="w-full min-w-[680px] text-sm+">
                         <thead>
                             <tr className="border-b border-border bg-surface-2 text-left text-xs font-semibold tracking-label text-text-muted">
@@ -160,7 +161,7 @@ export default function Relatorios({ report: r, filters, periods, equipment, tod
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </ScrollArea>
             </section>
         </AdminLayout>
     );

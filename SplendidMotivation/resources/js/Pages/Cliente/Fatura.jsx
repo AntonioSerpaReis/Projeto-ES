@@ -1,3 +1,4 @@
+import ScrollArea from '@/Components/ui/data/ScrollArea';
 import Button from '@/Components/ui/forms/Button';
 import Logo from '@/Components/ui/layout/Logo';
 import AppLayout from '@/Layouts/AppLayout';
@@ -99,7 +100,7 @@ export default function Fatura({ order }) {
                         </div>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    <ScrollArea label="Linhas da fatura">
                         <table className="w-full min-w-[520px] text-sm+">
                             <thead>
                                 <tr className="bg-surface-2 text-xs font-semibold tracking-label text-text-muted">
@@ -141,7 +142,7 @@ export default function Fatura({ order }) {
                                 )}
                             </tbody>
                         </table>
-                    </div>
+                    </ScrollArea>
 
                     <dl className="flex w-full flex-col gap-3 self-end text-sm+ sm:w-[322px]">
                         <Row label="Subtotal" value={euroCents(totals.subtotal)} />
