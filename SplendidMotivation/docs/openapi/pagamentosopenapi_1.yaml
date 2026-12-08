@@ -530,7 +530,8 @@ paths:
       description: |
         Proposta de acerto criada quando o Staff regista a devolução (`reservation.completed`): taxa de atraso, danos com
         fotografias e quanto sai da caução. Estados:
-        - `review`: danos acima do limite (`ACERTO_APROVACAO_PERCENT` da caução), à espera da aprovação do Admin;
+        - `review`: danos acima do limite (`ACERTO_APROVACAO_PERCENT` da caução), ou taxa de atraso acima da calculada pelo
+          servidor (dias de atraso × preço diário), à espera da aprovação do Admin;
         - `proposed`: o cliente pode contestar até `contest_deadline` (`ACERTO_PRAZO_HORAS`, 48 h por omissão);
         - `disputed`: contestado; nada é cobrado até o Admin decidir;
         - `settled`: caução capturada (no máximo o valor cativado) e o resto libertado ou reembolsado.
@@ -909,6 +910,14 @@ components:
           type: number
           format: double
           description: Danos registados pelo Staff (antes de uma decisão do Admin)
+        suggested_late_fee:
+          type: [number, "null"]
+          format: double
+          description: >
+            Só em `GET /admin/acertos` e na decisão do Admin. Taxa de atraso calculada pelo servidor a partir da
+            devolução (dias de atraso × soma do preço diário × quantidade). Uma taxa do Staff acima deste valor
+            passa pelo Admin (`review`). Null se a reserva ainda não foi devolvida.
+          example: 36.00
         contest_deadline:
           type: [string, "null"]
           format: date-time

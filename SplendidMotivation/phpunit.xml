@@ -31,6 +31,8 @@
         <env name="EVENT_BUS" value="sync"/>
         <env name="RELATORIOS_CACHE_SECONDS" value="0"/>
         <env name="SMS_DRIVER" value="log"/>
+        <!-- Registo de cada pedido (LogHttpRequests): fora dos testes (sujava a saída e o storage/logs). -->
+        <env name="LOG_STRUCTURED_CHANNELS" value="null"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

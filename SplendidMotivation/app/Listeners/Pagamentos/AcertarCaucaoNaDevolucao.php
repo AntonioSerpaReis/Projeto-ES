@@ -28,6 +28,7 @@ class AcertarCaucaoNaDevolucao implements EventHandler
         $this->acertos->propose($reservationId, $userId, [
             'devolution_id' => $event->int('devolution_id'),
             'late_fee' => (float) ($event->data['late_fee'] ?? 0),
+            'late_fee_suggested' => isset($event->data['late_fee_suggested']) ? (float) $event->data['late_fee_suggested'] : null,
             'damage_fee' => (float) ($event->data['damage_fee'] ?? 0),
         ]);
     }

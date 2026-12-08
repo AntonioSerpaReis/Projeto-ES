@@ -4,18 +4,21 @@ namespace App\Support\Pagamentos;
 
 use App\Models\DepositSettlement;
 use App\Services\Logistica\AvariasQueryService;
+use App\Services\Logistica\DevolucaoService;
 use App\Services\Pagamentos\PagamentoQueryService;
 use App\Services\Reservas\ReservaService;
 use App\Services\Utilizadores\ProfileService;
 
 /**
- * Acerto da caução no formato DepositSettlement de pagamentosopenapi_1.yaml (API e páginas). As avarias
- * vêm da Logística e o nome do cliente (só para o Admin) dos Utilizadores, pelos Services deles.
+ * Acerto da caução no formato DepositSettlement de pagamentosopenapi_1.yaml (API e páginas). As avarias e a
+ * taxa de atraso calculada (só para o Admin) vêm da Logística e o nome do cliente (só para o Admin) dos
+ * Utilizadores, pelos Services deles.
  */
 class SettlementPresenter
 {
     public function __construct(
         private readonly AvariasQueryService $avarias,
+        private readonly DevolucaoService $devolucoes,
         private readonly PagamentoQueryService $pagamentos,
         private readonly ProfileService $perfis,
     ) {}
@@ -59,6 +62,7 @@ class SettlementPresenter
 
         if ($withClient) {
             $data['client_name'] = $this->perfis->namesFor([(int) $s->user_id])[(int) $s->user_id] ?? null;
+            $data['suggested_late_fee'] = $this->devolucoes->suggestedLateFeeFor($reservationId);
         }
 
         return $data;

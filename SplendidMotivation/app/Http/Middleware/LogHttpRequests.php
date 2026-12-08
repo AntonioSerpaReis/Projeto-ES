@@ -7,8 +7,17 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * Um registo estruturado por pedido (canal `structured_json`, lido pelo Filebeat/Kibana).
+ *
+ * RGPD: o utilizador é identificado pelo `id` interno, nunca pelo email ou nome. As verificações de
+ * saúde (`/up`, chamadas pelo Kubernetes a cada poucos segundos) não são registadas.
+ */
 class LogHttpRequests
 {
+    /** Caminhos que não se registam (só ruído). */
+    private const SKIP = ['/up'];
+
     public function handle(Request $request, Closure $next): Response
     {
         if (config('e2e.enabled')) {
@@ -17,6 +26,10 @@ class LogHttpRequests
 
         $start = hrtime(true);
         $response = $next($request);
+
+        if (in_array('/'.ltrim($request->path(), '/'), self::SKIP, true)) {
+            return $response;
+        }
         $durationMs = round((hrtime(true) - $start) / 1_000_000, 2);
 
         $status = $response->getStatusCode();
@@ -39,7 +52,7 @@ class LogHttpRequests
             'url' => ['path' => $path],
             'status_code' => $status,
             'duration_ms' => $durationMs,
-            'user' => $request->user()?->email ?? 'anonymous',
+            'user' => $request->user() !== null ? (string) $request->user()->getAuthIdentifier() : 'anonymous',
             'client' => ['ip' => $request->ip() ?? '127.0.0.1'],
             'error_type' => $errorType,
         ];

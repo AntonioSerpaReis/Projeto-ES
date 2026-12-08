@@ -147,11 +147,17 @@ return [
             'processors' => [PsrLogMessageProcessor::class],
         ],
 
+        // Em local vai para o ficheiro (lido pelo Filebeat → Kibana) e para o stdout. No Kubernetes só para o
+        // stdout (LOG_STRUCTURED_CHANNELS=structured_stdout): o ficheiro no contentor crescia sem rotação.
+        // Nos testes, nenhum (LOG_STRUCTURED_CHANNELS=null no phpunit.xml).
         'structured_json' => [
             'driver' => 'stack',
-            'channels' => PHP_SAPI === 'cli-server'
-                ? ['structured_file']
-                : ['structured_file', 'structured_stdout'],
+            'channels' => array_values(array_filter(
+                array_map('trim', explode(',', (string) env('LOG_STRUCTURED_CHANNELS', 'structured_file,structured_stdout'))),
+                // O servidor embutido do PHP (php -S com vários workers: docker compose e E2E) fecha o php://stdout
+                // entre pedidos; aí só vai para o ficheiro.
+                fn (string $c) => $c !== '' && ! (PHP_SAPI === 'cli-server' && $c === 'structured_stdout'),
+            )),
             'ignore_exceptions' => false,
         ],
 

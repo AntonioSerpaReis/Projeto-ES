@@ -21,8 +21,9 @@ use Illuminate\Validation\ValidationException;
  *
  * 1. A devolução (`reservation.completed`) cria uma proposta com a taxa de atraso e os danos (com fotografias).
  *    Sem nada a cobrar, a caução é libertada logo.
- * 2. Danos acima de `pagamentos.acerto.approval_percent` % da caução passam primeiro pelo Admin (`review`),
- *    que pode aprovar ou baixar os valores, nunca subir.
+ * 2. Danos acima de `pagamentos.acerto.approval_percent` % da caução, ou uma taxa de atraso acima da
+ *    calculada pelo servidor (dias de atraso × preço diário), passam primeiro pelo Admin (`review`), que
+ *    pode aprovar ou baixar os valores, nunca subir.
  * 3. O cliente é avisado e tem `pagamentos.acerto.contest_hours` para contestar (`proposed`). Se contestar
  *    (`disputed`), nada é cobrado até o Admin decidir; a decisão do Admin fecha o acerto.
  * 4. Só então a caução é acertada (`settled`): captura-se no máximo o valor cativado (o que o cliente
@@ -42,7 +43,7 @@ class AcertoCaucaoService
      * Cria a proposta de acerto (consumidor `pagamentos.acerto`). Idempotente: um evento repetido devolve
      * o acerto já existente.
      *
-     * @param  array{devolution_id?: int|null, late_fee?: float|int|null, damage_fee?: float|int|null}  $data
+     * @param  array{devolution_id?: int|null, late_fee?: float|int|null, late_fee_suggested?: float|int|null, damage_fee?: float|int|null}  $data
      *
      * @throws PaymentGatewayException gateway indisponível ao libertar a caução (o evento volta a ser tentado)
      */
@@ -55,10 +56,17 @@ class AcertoCaucaoService
 
         $lateFee = round(max(0.0, (float) ($data['late_fee'] ?? 0)), 2);
         $damageFee = round(max(0.0, (float) ($data['damage_fee'] ?? 0)), 2);
+        // Taxa calculada pelo servidor (dias de atraso × preço diário). Sem ela (evento antigo), qualquer taxa é revista.
+        $suggestedLateFee = isset($data['late_fee_suggested']) ? round(max(0.0, (float) $data['late_fee_suggested']), 2) : null;
         $state = $this->pagamentos->depositState($reservationId);
         $deposit = in_array($state['state'], ['held', 'charged', 'scheduled'], true) ? (float) $state['amount'] : 0.0;
         $nothingDue = $lateFee + $damageFee <= 0;
-        $needsApproval = ! $nothingDue && $damageFee > round($deposit * (float) config('pagamentos.acerto.approval_percent') / 100, 2);
+        // Passa pelo Admin antes de o cliente ver: danos acima da percentagem da caução, ou taxa de atraso
+        // acima da calculada (o Staff só a pode baixar sozinho).
+        $needsApproval = ! $nothingDue && (
+            $damageFee > round($deposit * (float) config('pagamentos.acerto.approval_percent') / 100, 2)
+            || $lateFee > ($suggestedLateFee ?? 0.0) + 0.005
+        );
 
         $settlement = DepositSettlement::query()->create([
             'reservations_id' => $reservationId,
