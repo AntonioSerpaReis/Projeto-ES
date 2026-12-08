@@ -61,10 +61,11 @@ export default function UserMenu({ user, logoutHref }) {
         <Menu as="div" className="relative">
             <MenuButton
                 className="flex items-center gap-2.5 rounded-full border border-border bg-surface-2 py-1.5 pl-2 pr-3.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-text"
-                aria-label={`Menu de ${user.name}`}
             >
+                {/* Nome "Menu de <nome>" a partir do conteúdo: inclui o nome que se vê (WCAG 2.5.3). */}
+                <span className="sr-only">Menu de {user.name}</span>
                 <Avatar user={user} />
-                <span className="max-w-[12rem] truncate text-sm+ font-medium text-text">{user.name}</span>
+                <span aria-hidden="true" className="max-w-[12rem] truncate text-sm+ font-medium text-text">{user.name}</span>
                 <span aria-hidden="true" className="text-xs+ text-text-muted">
                     ▾
                 </span>

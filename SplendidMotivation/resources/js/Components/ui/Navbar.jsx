@@ -40,9 +40,12 @@ function NavLinks({ url, className }) {
 
 function IconLink({ href, label, count, children }) {
     return (
-        <Link href={href} aria-label={count ? `${label} (${count})` : label} className="flex items-center gap-1 sm:gap-2">
+        // Nome acessível a partir do conteúdo ("Notificações (3)"), para incluir o número que se vê (WCAG 2.5.3).
+        <Link href={href} className="flex items-center gap-1 sm:gap-2">
+            <span className="sr-only">{count ? `${label} (` : label}</span>
             {children}
             <CountBadge count={count} />
+            {count ? <span className="sr-only">)</span> : null}
         </Link>
     );
 }
