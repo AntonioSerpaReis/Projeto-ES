@@ -1,0 +1,25 @@
+filebeat.inputs:
+  - type: filestream
+    id: splendid-app-logs
+    enabled: true
+    paths:
+      - /usr/share/filebeat/logs/app.log
+    parsers:
+      - ndjson:
+          keys_under_root: true
+          overwrite_keys: true
+          add_error_key: true
+
+setup.ilm.enabled: false
+setup.template.enabled: true
+setup.template.name: "splendid-logs"
+setup.template.pattern: "splendid-logs-*"
+setup.template.json.enabled: true
+setup.template.json.path: "/usr/share/filebeat/index-template.json"
+setup.template.json.name: "splendid-logs"
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  username: "elastic"
+  password: "${ELASTIC_PASSWORD}"
+  index: "splendid-logs-%{+yyyy.MM.dd}"

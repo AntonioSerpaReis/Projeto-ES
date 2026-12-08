@@ -1,0 +1,50 @@
+{
+  "index_patterns": ["splendid-logs-*"],
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "service": { "type": "keyword" },
+        "level": { "type": "keyword" },
+        "msg": { "type": "text" },
+        "http": {
+          "properties": {
+            "request": {
+              "properties": {
+                "method": { "type": "keyword" }
+              }
+            }
+          }
+        },
+        "url": {
+          "properties": {
+            "path": { "type": "keyword" }
+          }
+        },
+        "status_code": { "type": "integer" },
+        "duration_ms": { "type": "float" },
+        "user": {
+          "type": "text",
+          "fields": {
+            "keyword": { "type": "keyword" }
+          }
+        },
+        "client": {
+          "properties": {
+            "ip": { "type": "ip" }
+          }
+        },
+        "error_type": {
+          "type": "text",
+          "fields": {
+            "keyword": { "type": "keyword" }
+          }
+        }
+      }
+    }
+  }
+}

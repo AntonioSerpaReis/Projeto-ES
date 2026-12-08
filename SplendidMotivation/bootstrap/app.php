@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureProfileIsComplete;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\LogHttpRequests;
 use App\Http\Middleware\StartSessionForFirstPartyApi;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -29,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // confia nos cabeçalhos X-Forwarded-* para gerar URLs https:// (Auth0, Ziggy, redirects).
         // A porta do pod não está exposta fora do cluster, por isso só o Ingress os envia.
         $middleware->trustProxies(at: '*');
+
+        $middleware->append(LogHttpRequests::class);
 
         $middleware->web(append: [
             HandleInertiaRequests::class,
