@@ -72,7 +72,14 @@ class UtilizadoresApiTest extends TestCase
 
     public function test_guest_gets_401(): void
     {
+        $other = User::factory()->create(['name' => 'Ana Costa']);
+
         $this->getJson('/api/v1/utilizadores')->assertUnauthorized();
+        $this->getJson("/api/v1/utilizadores/{$other->id}")->assertUnauthorized();
+        $this->putJson("/api/v1/utilizadores/{$other->id}", ['name' => 'X'])->assertUnauthorized();
+        $this->deleteJson("/api/v1/utilizadores/{$other->id}")->assertUnauthorized();
+
+        $this->assertDatabaseHas('users', ['id' => $other->id, 'name' => 'Ana Costa', 'deleted_at' => null]);
     }
 
     /**
