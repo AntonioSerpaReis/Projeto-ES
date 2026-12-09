@@ -31,7 +31,21 @@ export function collectErrors(page) {
 export async function openFirstEquipment(page) {
     await page.locator('main article a[href*="/catalogo/"]').first().click();
     await expect(page).toHaveURL(/\/catalogo\/[^/?]+$/);
-    await expect(page.getByRole('heading', { name: 'RESERVAR ESTE EQUIPAMENTO' }).or(page.getByRole('heading', { name: 'Disponibilidade' })).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'RESERVAR ESTE EQUIPAMENTO' })).toBeVisible();
+}
+
+/**
+ * Escolhe o período no calendário do Detalhe do Equipamento (1.º clique = início, 2.º = fim),
+ * avançando os meses até o dia aparecer.
+ */
+export async function pickDates(page, start, end) {
+    for (const iso of [start, end]) {
+        const day = page.locator(`[data-date="${iso}"] button`);
+        for (let i = 0; i < 4 && !(await day.isVisible()); i++) {
+            await page.getByRole('button', { name: 'Mês seguinte' }).click();
+        }
+        await day.click();
+    }
 }
 
 /** PNG de 1×1 px para os uploads de fotografias (ex.: avarias na devolução). */

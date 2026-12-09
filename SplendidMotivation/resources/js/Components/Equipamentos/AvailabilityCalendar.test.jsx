@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { blockedDays, inclusiveEnd, nextSelection, rangeIsFree } from '@/lib/equipamentos/calendar';
 import AvailabilityCalendar from './AvailabilityCalendar';
@@ -35,6 +35,22 @@ describe('AvailabilityCalendar (FullCalendar)', () => {
 
         expect(day(container, '2026-12-20')).toHaveClass('line-through');
         expect(screen.getByLabelText('20, 2 de 10 unidades livres, não chega para 3')).toBeInTheDocument();
+    });
+
+    it('escolhe o início e o fim com o teclado (Enter / Espaço) e salta os dias que não se podem escolher', () => {
+        const onSelect = vi.fn();
+        const { rerender } = render(<AvailabilityCalendar freeByDay={{ '2026-12-19': 0 }} stock={2} start="" end="" onSelect={onSelect} />);
+
+        fireEvent.keyDown(screen.getByLabelText('14, disponível'), { key: 'Enter' });
+        expect(onSelect).toHaveBeenLastCalledWith('2026-12-14', '');
+
+        rerender(<AvailabilityCalendar freeByDay={{ '2026-12-19': 0 }} stock={2} start="2026-12-14" end="" onSelect={onSelect} />);
+        fireEvent.keyDown(screen.getByLabelText('16, disponível'), { key: ' ' });
+        expect(onSelect).toHaveBeenLastCalledWith('2026-12-14', '2026-12-16');
+
+        expect(screen.getByLabelText('19, esgotado')).toHaveAttribute('tabindex', '-1');
+        expect(screen.getByLabelText('19, esgotado')).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByLabelText('14, disponível')).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('não deixa escolher dias passados', () => {

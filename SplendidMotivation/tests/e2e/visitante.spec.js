@@ -28,7 +28,8 @@ test('o visitante explora o catálogo e vê o detalhe com a disponibilidade', as
     await expect(cards.first()).toBeVisible();
 
     await openFirstEquipment(page);
-    await expect(page.getByRole('heading', { name: 'Disponibilidade' })).toBeVisible();
+    await expect(page.getByText('Datas do aluguer')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mês seguinte' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Entrar para reservar' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Adicionar ao carrinho' })).toHaveCount(0);
 

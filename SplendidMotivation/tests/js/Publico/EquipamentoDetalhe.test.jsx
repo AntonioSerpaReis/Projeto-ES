@@ -90,3 +90,19 @@ describe('EquipamentoDetalhe · adicionar ao carrinho', () => {
         expect(api.post).not.toHaveBeenCalled();
     });
 });
+
+describe('EquipamentoDetalhe · datas no calendário', () => {
+    it('mostra o período escolhido e "Limpar datas" desativa a reserva até escolher outra vez', async () => {
+        renderPage();
+        await screen.findByText(/3 unidades em stock/);
+
+        expect(screen.getByText('Datas do aluguer')).toBeInTheDocument();
+        expect(screen.getByText(/· 2 dias$/)).toBeInTheDocument();
+        expect(screen.queryByLabelText('Data de início')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Limpar datas' }));
+
+        expect(screen.getByText('Escolhe o dia de início no calendário')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Adicionar ao carrinho' })).toBeDisabled();
+    });
+});

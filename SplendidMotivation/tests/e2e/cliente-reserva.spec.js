@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { inDays, login, openFirstEquipment } from './support';
+import { inDays, login, openFirstEquipment, pickDates } from './support';
 
 // Fluxo principal do cliente: detalhe → carrinho → checkout (levantamento) → pagamento por MB WAY
 // (gateway falso do modo E2E) → pedido confirmado → histórico → fatura.
@@ -10,8 +10,8 @@ test('o cliente reserva, paga e encontra a reserva no histórico', async ({ page
     await openFirstEquipment(page);
     const start = inDays(40);
     const end = inDays(42);
-    await page.getByLabel('Data de início').fill(start);
-    await page.getByLabel('Data de fim').fill(end);
+    await pickDates(page, start, end);
+    await expect(page.getByText(/· 2 dias$/)).toBeVisible();
     await expect(page.getByText(/Disponível nestas datas/)).toBeVisible();
     await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
     await expect(page.getByText('Equipamento adicionado ao carrinho', { exact: false })).toBeVisible();

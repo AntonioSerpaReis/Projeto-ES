@@ -7,8 +7,8 @@ import '@fullcalendar/react/skeleton.css';
  * Calendário de disponibilidade (Figma 12:1008) com o FullCalendar: semana começa à segunda e a seleção
  * (início → fim) a branco. Cada dia mostra quantas unidades sobram: verde (todas livres), âmbar (parte
  * reservada, mas ainda chega para a quantidade escolhida) e vermelho riscado (não chega). Clicar num dia
- * escolhe o início e depois o fim; também se pode arrastar. As datas também se escolhem nos campos da
- * página (teclado).
+ * escolhe o início e depois o fim; também se pode arrastar. Com o teclado: Tab até ao dia e Enter/Espaço.
+ * É o único sítio onde se escolhem as datas no Detalhe do Equipamento.
  *
  * `freeByDay` = { 'AAAA-MM-DD': unidades livres } só dos dias com reservas ou manutenções.
  */
@@ -57,11 +57,27 @@ export default function AvailabilityCalendar({ freeByDay = {}, stock = 1, quanti
                 dayCellTopContent={(info) => {
                     const iso = isoDay(info.date);
                     const label = `${info.dayNumberText}, ${dayStatus(freeOn(iso), stock, quantity)}`;
+                    const unavailable = iso < today || bookedSet.has(iso);
 
+                    // Botão para o teclado (Tab + Enter/Espaço). O rato usa o dateClick do FullCalendar;
+                    // por isso não há onClick aqui (seriam dois cliques).
                     return (
-                        <span aria-label={label} title={iso >= today ? label : undefined}>
+                        <button
+                            type="button"
+                            tabIndex={unavailable ? -1 : 0}
+                            aria-label={label}
+                            aria-disabled={unavailable || undefined}
+                            aria-pressed={isSelected(iso)}
+                            title={iso >= today ? label : undefined}
+                            onKeyDown={(e) => {
+                                if (e.key !== 'Enter' && e.key !== ' ') return;
+                                e.preventDefault();
+                                pick(iso);
+                            }}
+                            className="flex size-full items-center justify-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-text"
+                        >
                             {info.dayNumberText}
-                        </span>
+                        </button>
                     );
                 }}
                 dayHeaderContent={(info) => info.text.slice(0, 1)}

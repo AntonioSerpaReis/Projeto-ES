@@ -82,5 +82,12 @@ test('o visitante navega no catálogo só com o teclado', async ({ page }) => {
     await expect(first).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/catalogo\/[^/?]+$/);
-    await expect(page.getByRole('heading', { name: 'Disponibilidade' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'RESERVAR ESTE EQUIPAMENTO' })).toBeVisible();
+
+    // As datas escolhem-se no calendário também pelo teclado: Tab até um dia livre e Enter.
+    await page.getByRole('button', { name: 'Mês seguinte' }).focus();
+    const freeDay = page.locator('[data-date] button[tabindex="0"]').filter({ visible: true }).nth(3);
+    await tabUntil(page, freeDay, 15);
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/escolhe o dia de fim/)).toBeVisible();
 });
