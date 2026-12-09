@@ -286,7 +286,7 @@ Quando terminares qualquer alteração, testa antes de responder. Não digas que
 - Conventional Commits: `feat(reservas): bloqueio de 15 min`, `fix(auth): callback do Auth0`, `test(...)`, `chore(...)`, `docs(openapi): ...`.
 - Commits pequenos; Pull Request para `main` com o CI verde e 1 aprovação.
 - **Sem atribuição ao Claude:** os commits não levam `Co-Authored-By: Claude` e os PRs não levam "Generated with Claude Code". Os commits ficam só em nome do autor configurado no Git.
-- O CI (`.github/workflows/ci.yml`) corre em pull requests e em pushes para `main`: job **Backend** (Pint + PHPUnit com MySQL), job **Frontend** (ESLint + Vitest + build) job **E2E** (Playwright, projeto `desktop`, contra a app em modo E2E com o build de produção e eventos síncronos) e job **Imagem de produção** (build do `Dockerfile.prod`, migrations e arranque).
+- O CI (`.github/workflows/ci.yml`) corre em pull requests e em pushes para `main`: job **Backend** (Pint + PHPUnit com MySQL), job **Frontend** (ESLint + Vitest + build) job **E2E** (Playwright, projeto `desktop`, contra a imagem de produção — FrankenPHP — em modo E2E, com eventos síncronos; a base é preparada pelo PHP do runner) e job **Imagem de produção** (build do `Dockerfile.prod`, migrations e arranque).
 - O deploy (`.github/workflows/deploy.yml`) corre sozinho depois de o CI passar num push para `main` (merge de um PR): imagem em `ghcr.io`, migrations e atualização do k3s na AWS. Ver `k8s/README.md`.
 
 ## Como trabalhar comigo (Claude)
