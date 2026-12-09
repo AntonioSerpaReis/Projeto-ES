@@ -2,7 +2,7 @@
 
 ## 1. Logs estruturados na aplicação
 
-O servidor Node.js (`server/logger.js`, via `pino`) escreve logs em JSON estruturado (NDJSON) simultaneamente para `stdout` e para `logs/app.log` com os campos normalizados:
+O middleware `LogHttpRequests` (Laravel, canal `structured_json` em `config/logging.php`) escreve uma linha JSON por pedido (NDJSON) em `storage/logs/app.log` e no `stdout`, com os campos normalizados (`LOG_STRUCTURED_CHANNELS` escolhe os destinos):
 
 - `@timestamp` (ISO-8601)
 - `http.request.method`
@@ -16,20 +16,20 @@ O servidor Node.js (`server/logger.js`, via `pino`) escreve logs em JSON estrutu
 ## 2. Arrancar Elasticsearch, Kibana e Filebeat em local
 
 ```bash
-docker compose -f infra/docker/elastic/docker-compose.yml up -d
+docker compose -f infra/elastic/docker-compose.yml up -d
 ```
 
-O Kibana fica disponível em `http://localhost:5601` e o Filebeat envia automaticamente os logs de `logs/app.log` para o índice `splendid-logs-*` usando o template `infra/docker/elastic/index-template.json`.
+O Kibana fica disponível em `http://localhost:5601` e o Filebeat envia automaticamente os logs de `logs/app.log` para o índice `splendid-logs-*` usando o template `infra/elastic/index-template.json`.
 
 ## 3. Importar Data View e os 4 painéis Lens no Kibana
 
-Depois de o Kibana arrancar, importa o ficheiro `infra/docker/elastic/kibana-dashboard.ndjson` (cria o Data View `splendid-logs-*` e o dashboard `splendid-logs-overview` com os 4 painéis Lens):
+Depois de o Kibana arrancar, importa o ficheiro `infra/elastic/kibana-dashboard.ndjson` (cria o Data View `splendid-logs-*` e o dashboard `splendid-logs-overview` com os 4 painéis Lens):
 
 ```bash
 curl -u elastic:changeme-dev-only \
   -X POST "http://localhost:5601/api/saved_objects/_import?overwrite=true" \
   -H "kbn-xsrf: true" \
-  --form file=@infra/docker/elastic/kibana-dashboard.ndjson
+  --form file=@infra/elastic/kibana-dashboard.ndjson
 ```
 
 ## 4. Permissões só de leitura (Read-only) e SSO
@@ -54,3 +54,7 @@ KIBANA_DASHBOARD_URL=http://localhost:5601/app/dashboards#/view/splendid-logs-ov
 ```
 
 Em produção, aponta `KIBANA_DASHBOARD_URL` para o subdomínio protegido (ex.: `https://logs.splendid.pt/app/dashboards#/view/splendid-logs-overview`). O link aparece automaticamente na secção **GESTÃO** da barra lateral do Admin (`PanelLayout.jsx`) e abre o dashboard diretamente num separador externo em modo de visualização.
+
+## 6. Na cloud (AWS)
+
+No cluster, o Elasticsearch, o Kibana e o Filebeat correm em `k8s/logs/` com este mesmo template e dashboard (o Filebeat lê o `stdout` dos pods `app`). Não há endereço público: abre-se por túnel SSH, como explica o `k8s/README.md` ("Logs com gráficos"). Com o túnel aberto, o Kibana da cloud fica em `http://localhost:5601` e o link do menu do Admin funciona.

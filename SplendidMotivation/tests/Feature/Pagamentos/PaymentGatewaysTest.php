@@ -236,6 +236,22 @@ class PaymentGatewaysTest extends TestCase
         $this->assertSame(['off_session', 'cus_saved'], [$intents[0]['params']['setup_future_usage'], $intents[0]['params']['customer']]);
     }
 
+    public function test_stripe_capture_retried_after_it_already_happened_is_not_an_error(): void
+    {
+        $requests = [];
+        $error = ['error' => ['type' => 'invalid_request_error', 'code' => 'payment_intent_unexpected_state', 'message' => 'This PaymentIntent has already been captured.']];
+        $gateway = $this->fakeStripe(fn ($path) => match ($path) {
+            '/v1/payment_intents/pi_done/capture', '/v1/payment_intents/pi_gone/capture' => [$error, 400],
+            '/v1/payment_intents/pi_done' => [['id' => 'pi_done', 'object' => 'payment_intent', 'status' => 'succeeded'], 200],
+            '/v1/payment_intents/pi_gone' => [['id' => 'pi_gone', 'object' => 'payment_intent', 'status' => 'canceled'], 200],
+        }, $requests);
+
+        $gateway->captureDeposit('credit_card', 'pi_done', 50.0); // já capturada: segue sem erro
+
+        $this->expectException(PaymentGatewayException::class);
+        $gateway->captureDeposit('credit_card', 'pi_gone', 50.0); // cancelada: continua a ser erro
+    }
+
     public function test_stripe_saved_card_release_and_refund(): void
     {
         $requests = [];

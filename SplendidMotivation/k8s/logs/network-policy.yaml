@@ -1,0 +1,36 @@
+# O Elasticsearch e o Kibana não têm login (a segurança é não estarem expostos). Estas regras impedem
+# que os outros pods do namespace (app, filas, etc.) lhes cheguem: só os pods dos logs falam com eles.
+# O `kubectl port-forward` do túnel SSH entra direto no pod e não é afetado.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: elasticsearch
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: elasticsearch
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: splendid-logs
+      ports:
+        - port: 9200
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kibana
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kibana
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: logs-setup
+      ports:
+        - port: 5601

@@ -1,0 +1,35 @@
+# Prepara a retenção, o template e o dashboard (setup.py). O deploy.yml apaga-o antes de aplicar,
+# para correr outra vez em cada deploy (como o Job migrate). Não bloqueia o deploy do site.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: logs-setup
+spec:
+  backoffLimit: 4
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: logs-setup
+        app.kubernetes.io/part-of: splendid-logs
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+      containers:
+        - name: setup
+          image: python:3.13-alpine
+          command: ["python", "/setup/setup.py"]
+          env:
+            - { name: LOGS_RETENCAO_DIAS, value: "14" }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          volumeMounts:
+            - name: files
+              mountPath: /setup
+              readOnly: true
+      volumes:
+        - name: files
+          configMap:
+            name: logs-setup

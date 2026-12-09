@@ -273,7 +273,8 @@ class LevantamentosDevolucoesApiTest extends TestCase
     public function test_damage_with_photo_opens_maintenance_and_captures_part_of_the_deposit(): void
     {
         Storage::fake(config('media-library.disk_name'));
-        [$reservation] = $this->withClient();
+        // Aluguer até 11 dez, devolvido a 12: 1 dia de atraso × 36 €/dia = 36 € (a taxa que o Staff aplica).
+        [$reservation] = $this->withClient('2026-12-08', '2026-12-11');
         $this->cardDeposit($reservation, 100);
 
         $gateway = $this->mock(PaymentGateway::class, function (MockInterface $m) {
@@ -373,7 +374,8 @@ class LevantamentosDevolucoesApiTest extends TestCase
     public function test_paid_deposit_is_partly_refunded_and_the_excess_is_left_outstanding_for_the_admin(): void
     {
         $admin = User::factory()->admin()->create();
-        [$reservation] = $this->withClient();
+        // 1 dia de atraso (36 €/dia): o Staff baixa a taxa para 30 €, por isso não passa pelo Admin.
+        [$reservation] = $this->withClient('2026-12-08', '2026-12-11');
         foreach (['payment' => 300, 'deposit' => 100] as $type => $amount) {
             Payment::factory()->create(['reservations_id' => $reservation->id, 'type' => $type, 'amount' => $amount, 'status' => 'completed', 'payment_method' => 'mbway', 'transaction_reference' => '555']);
         }
@@ -460,5 +462,41 @@ class LevantamentosDevolucoesApiTest extends TestCase
         $notPickedUp = $this->reservation();
         $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$notPickedUp->id}/devolucao", ['items' => $this->allGood()])->assertNotFound();
         $this->actingAs($this->staff)->postJson('/api/v1/reservas/999999/devolucao', ['items' => $this->allGood()])->assertNotFound();
+    }
+
+    public function test_late_fee_above_the_computed_one_goes_to_the_admin_before_the_client(): void
+    {
+        // Devolvido no último dia (sem atraso): a taxa calculada é 0 €, mas o Staff põe 300 €.
+        [$reservation] = $this->withClient();
+        $this->cardDeposit($reservation, 100);
+        $this->mock(PaymentGateway::class, fn (MockInterface $m) => $m->shouldNotReceive('captureDeposit'));
+
+        $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", ['items' => $this->allGood(), 'late_fee' => 300])
+            ->assertOk()
+            ->assertJsonPath('devolution.late_fee', 300);
+
+        $settlement = DepositSettlement::query()->where('reservations_id', $reservation->id)->sole();
+        $this->assertSame(['review', 300.0], [$settlement->status, (float) $settlement->late_fee]);
+        $this->assertNull($settlement->contest_deadline); // o prazo do cliente só começa depois de o Admin aprovar
+
+        // O cliente ainda não vê nada para pagar; o Admin vê a taxa calculada ao lado da do Staff.
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->getJson('/api/v1/admin/acertos?status=review')
+            ->assertOk()
+            ->assertJsonPath('data.0.suggested_late_fee', 0)
+            ->assertJsonPath('data.0.late_fee', 300);
+    }
+
+    public function test_late_fee_equal_to_the_computed_one_goes_straight_to_the_client(): void
+    {
+        [$reservation] = $this->withClient('2026-12-07', '2026-12-10'); // 2 dias de atraso × 36 € = 72 €
+        $this->cardDeposit($reservation, 100);
+        $this->mock(PaymentGateway::class, fn (MockInterface $m) => $m->shouldNotReceive('captureDeposit'));
+
+        $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/devolucao", ['items' => $this->allGood(), 'late_fee' => 72])->assertOk();
+
+        $settlement = DepositSettlement::query()->where('reservations_id', $reservation->id)->sole();
+        $this->assertSame(['proposed', 72.0], [$settlement->status, (float) $settlement->late_fee]);
+        $this->assertNotNull($settlement->contest_deadline);
     }
 }

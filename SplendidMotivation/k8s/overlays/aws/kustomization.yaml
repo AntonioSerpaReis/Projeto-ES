@@ -5,6 +5,7 @@ kind: Kustomization
 
 resources:
   - ../../base
+  - ../../logs # Elasticsearch + Kibana + Filebeat (logs com gráficos; abre-se por túnel SSH)
   - cluster-issuer.yaml
   - redirect-https.yaml
 

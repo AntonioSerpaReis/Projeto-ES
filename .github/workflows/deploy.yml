@@ -112,8 +112,9 @@ jobs:
         if: env.HAS_CLUSTER == 'true'
         working-directory: SplendidMotivation
         run: |
-          kubectl kustomize k8s/overlays/aws | sed "s|${IMAGE}:latest|${IMAGE}:${SHA}|g" > /tmp/splendid.yaml
-          kubectl -n splendid delete job migrate --ignore-not-found --wait=true
+          # LoadRestrictionsNone: k8s/logs usa o template e o dashboard de infra/elastic (fora da pasta).
+          kubectl kustomize --load-restrictor=LoadRestrictionsNone k8s/overlays/aws | sed "s|${IMAGE}:latest|${IMAGE}:${SHA}|g" > /tmp/splendid.yaml
+          kubectl -n splendid delete job migrate logs-setup --ignore-not-found --wait=true
           kubectl apply -f /tmp/splendid.yaml
           if ! kubectl -n splendid wait --for=condition=complete job/migrate --timeout=600s; then
             kubectl -n splendid logs job/migrate --all-containers --tail=200 || true
@@ -125,4 +126,7 @@ jobs:
           kubectl -n splendid rollout status statefulset/rabbitmq --timeout=300s
           kubectl -n splendid rollout status deploy/events --timeout=180s
           kubectl -n splendid rollout status deploy/reverb --timeout=180s
+          # Logs com gráficos (Kibana): não bloqueiam o deploy do site, só avisam.
+          kubectl -n splendid rollout status statefulset/elasticsearch --timeout=300s \
+            || echo "::warning::O Elasticsearch dos logs ainda não está pronto (kubectl -n splendid get pods)."
           echo "::notice::Deploy feito: $(kubectl -n splendid get configmap splendid-config -o jsonpath='{.data.APP_URL}')"
