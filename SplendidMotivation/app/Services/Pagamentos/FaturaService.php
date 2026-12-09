@@ -27,6 +27,22 @@ class FaturaService
     }
 
     /**
+     * Das reservas indicadas, as que já têm fatura (em vigor ou anulada): só essas mostram "Descarregar fatura".
+     *
+     * @param  array<int, int>  $reservationIds
+     * @return array<int, int>
+     */
+    public function reservationIdsWithInvoice(array $reservationIds): array
+    {
+        if ($reservationIds === []) {
+            return [];
+        }
+
+        return Bill::query()->whereIn('reservations_id', $reservationIds)->distinct()->pluck('reservations_id')
+            ->map(fn ($id) => (int) $id)->all();
+    }
+
+    /**
      * Anula a fatura em vigor de uma reserva cancelada (o valor é reembolsado). Idempotente.
      *
      * @return bool true se havia uma fatura em vigor

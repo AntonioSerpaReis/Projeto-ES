@@ -8,7 +8,7 @@ vi.mock('@inertiajs/react', () => ({ Head: () => null, Link: ({ children }) => c
 const api = vi.hoisted(() => ({ get: vi.fn(), delete: vi.fn() }));
 vi.mock('@/lib/api', async (importOriginal) => ({ ...(await importOriginal()), default: api }));
 
-import { brandLabel, cardExpiry, cardLabel } from '@/lib/cartoes';
+import { brandLabel, cardExpiry, cardLabel } from '@/lib/pagamentos/cartoes';
 import MetodosPagamento from '@/Pages/Cliente/MetodosPagamento';
 
 const visa = { id: 'pm_visa', brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2028, in_use: true };
@@ -75,7 +75,7 @@ describe('MetodosPagamento', () => {
     });
 });
 
-describe('lib/cartoes', () => {
+describe('lib/pagamentos/cartoes', () => {
     it('formata a marca, o rótulo e a validade', () => {
         expect(brandLabel('amex')).toBe('American Express');
         expect(brandLabel('desconhecida')).toBe('Cartão');

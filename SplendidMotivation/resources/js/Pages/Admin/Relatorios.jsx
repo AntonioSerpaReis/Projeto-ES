@@ -1,13 +1,14 @@
+import ScrollArea from '@/Components/ui/data/ScrollArea';
 import ReportFilters, { filterQuery } from '@/Components/Relatorios/ReportFilters';
-import BarChart from '@/Components/ui/BarChart';
-import Button from '@/Components/ui/Button';
-import PageHeader from '@/Components/ui/PageHeader';
-import RankedBars from '@/Components/ui/RankedBars';
-import StatCard from '@/Components/ui/StatCard';
+import BarChart from '@/Components/ui/data/BarChart';
+import Button from '@/Components/ui/forms/Button';
+import PageHeader from '@/Components/ui/layout/PageHeader';
+import RankedBars from '@/Components/ui/data/RankedBars';
+import StatCard from '@/Components/ui/data/StatCard';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { dayMonth, monthLong, monthShort } from '@/lib/dates';
 import { euro, euroCents } from '@/lib/money';
-import { comparison, plural } from '@/lib/relatorios';
+import { comparison, plural } from '@/lib/relatorios/relatorios';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -130,7 +131,7 @@ export default function Relatorios({ report: r, filters, periods, equipment, tod
                         </button>
                     )}
                 </div>
-                <div className="overflow-x-auto rounded-frame border border-border bg-surface">
+                <ScrollArea label="Movimentos" className="rounded-frame border border-border bg-surface">
                     <table className="w-full min-w-[680px] text-sm+">
                         <thead>
                             <tr className="border-b border-border bg-surface-2 text-left text-xs font-semibold tracking-label text-text-muted">
@@ -160,7 +161,7 @@ export default function Relatorios({ report: r, filters, periods, equipment, tod
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </ScrollArea>
             </section>
         </AdminLayout>
     );

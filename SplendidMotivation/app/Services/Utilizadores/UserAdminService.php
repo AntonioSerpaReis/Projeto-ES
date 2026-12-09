@@ -3,7 +3,7 @@
 namespace App\Services\Utilizadores;
 
 use App\Contracts\Auth0Management;
-use App\Exceptions\Auth0ManagementException;
+use App\Exceptions\Utilizadores\Auth0ManagementException;
 use App\Exceptions\Utilizadores\UserAdminException;
 use App\Models\User;
 use App\Services\Equipamentos\MaintenanceQueryService;

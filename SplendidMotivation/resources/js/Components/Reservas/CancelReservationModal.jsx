@@ -1,4 +1,4 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { CloseIcon, InfoIcon } from '@/Components/ui/Icons';
 import Modal from '@/Components/ui/Modal';
 import { periodLabel } from '@/lib/dates';

@@ -1,11 +1,11 @@
-import { roleLabels } from '@/Components/ui/Avatar';
+import { roleLabels } from '@/Components/ui/data/Avatar';
 import AvatarUploader from '@/Components/Utilizadores/AvatarUploader';
 import DeleteAccount from '@/Components/Utilizadores/DeleteAccount';
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import Card from '@/Components/ui/Card';
-import Input from '@/Components/ui/Input';
-import PhoneInput from '@/Components/ui/PhoneInput';
-import Toggle from '@/Components/ui/Toggle';
+import Input from '@/Components/ui/forms/Input';
+import PhoneInput from '@/Components/ui/forms/PhoneInput';
+import Toggle from '@/Components/ui/forms/Toggle';
 import AccountLayout from '@/Layouts/AccountLayout';
 import { nifLiveError, sanitizeNif } from '@/lib/format';
 import { Head, useForm } from '@inertiajs/react';

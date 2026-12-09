@@ -1,6 +1,6 @@
-import FlashMessage from '@/Components/ui/FlashMessage';
-import Footer from '@/Components/ui/Footer';
-import Navbar from '@/Components/ui/Navbar';
+import FlashMessage from '@/Components/ui/layout/FlashMessage';
+import Footer from '@/Components/ui/layout/Footer';
+import Navbar from '@/Components/ui/layout/Navbar';
 import { useUnreadNotifications } from '@/lib/realtime';
 import { usePage } from '@inertiajs/react';
 

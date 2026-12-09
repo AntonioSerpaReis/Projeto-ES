@@ -1,8 +1,8 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { InfoIcon, SendIcon, SparklesIcon } from '@/Components/ui/Icons';
 import AppLayout from '@/Layouts/AppLayout';
 import api, { errorMessage } from '@/lib/api';
-import { cartPayload, historyFor, packageDays, packageUnits, parseBudget, perDayTotal } from '@/lib/assistente';
+import { cartPayload, historyFor, packageDays, packageUnits, parseBudget, perDayTotal } from '@/lib/orcamento/assistente';
 import { euro, euroCents } from '@/lib/money';
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';

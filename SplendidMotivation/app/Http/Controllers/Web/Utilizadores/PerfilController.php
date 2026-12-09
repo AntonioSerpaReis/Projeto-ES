@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Web\Utilizadores;
 
 use App\Contracts\Auth0Management;
-use App\Exceptions\Auth0ManagementException;
+use App\Exceptions\Utilizadores\Auth0ManagementException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Utilizadores\UpdateAvatarRequest;
 use App\Http\Requests\Utilizadores\UpdatePerfilRequest;

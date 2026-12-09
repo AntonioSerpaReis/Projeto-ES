@@ -1,11 +1,11 @@
 import DeliveryAddress from '@/Components/Logistica/DeliveryAddress';
 import CheckoutSteps from '@/Components/Reservas/CheckoutSteps';
 import OrderSummary from '@/Components/Reservas/OrderSummary';
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import Card from '@/Components/ui/Card';
-import Input from '@/Components/ui/Input';
+import Input from '@/Components/ui/forms/Input';
 import AppLayout from '@/Layouts/AppLayout';
-import { deliverySlots, loadCheckout, POSTAL_CODE, rentalPeriod, saveCheckout } from '@/lib/checkout';
+import { deliverySlots, loadCheckout, POSTAL_CODE, rentalPeriod, saveCheckout } from '@/lib/reservas/checkout';
 import { euroCents } from '@/lib/money';
 import { Head, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';

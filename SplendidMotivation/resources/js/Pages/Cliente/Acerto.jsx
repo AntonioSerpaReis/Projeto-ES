@@ -1,9 +1,9 @@
 import PaymentMethods, { createCardToken, fieldClasses, stripeFor } from '@/Components/Pagamentos/PaymentMethods';
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import Card from '@/Components/ui/Card';
-import StatusBadge from '@/Components/ui/StatusBadge';
+import StatusBadge from '@/Components/ui/data/StatusBadge';
 import AppLayout from '@/Layouts/AppLayout';
-import { dateTimeLabel, hasDebt, settlementStatusLabels, severityLabels } from '@/lib/acerto';
+import { dateTimeLabel, hasDebt, settlementStatusLabels, severityLabels } from '@/lib/pagamentos/acerto';
 import api, { errorMessage } from '@/lib/api';
 import { euroCents } from '@/lib/money';
 import { Head, Link } from '@inertiajs/react';

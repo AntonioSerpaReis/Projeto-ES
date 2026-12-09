@@ -3,7 +3,7 @@
 namespace Tests\Feature\Utilizadores;
 
 use App\Contracts\Auth0Management;
-use App\Exceptions\Auth0ManagementException;
+use App\Exceptions\Utilizadores\Auth0ManagementException;
 use App\Integrations\Auth0Management\Auth0ManagementClient;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;

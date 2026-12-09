@@ -17,7 +17,7 @@ vi.mock('@inertiajs/react', () => ({ Head: () => null, Link: ({ href, children }
 const api = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock('@/lib/api', async (importOriginal) => ({ ...(await importOriginal()), default: api }));
 
-import { dateTimeLabel, hasDebt } from '@/lib/acerto';
+import { dateTimeLabel, hasDebt } from '@/lib/pagamentos/acerto';
 import Acerto from '@/Pages/Cliente/Acerto';
 
 const base = {
@@ -90,7 +90,7 @@ describe('Acerto', () => {
     });
 });
 
-describe('lib/acerto', () => {
+describe('lib/pagamentos/acerto', () => {
     it('formata a data no fuso dos Açores e deteta a dívida', () => {
         expect(dateTimeLabel('2026-12-09T14:30:00Z')).toBe('9 dez, 13:30');
         expect(dateTimeLabel(null)).toBeNull();

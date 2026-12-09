@@ -43,6 +43,14 @@ for (const { role, path, name } of pages) {
     });
 }
 
+/** Carrega em Tab até o elemento ter o foco (no máximo `max` vezes) e confirma que o tem. */
+async function tabUntil(page, locator, max) {
+    for (let i = 0; i < max && !(await locator.evaluate((el) => el === document.activeElement)); i++) {
+        await page.keyboard.press('Tab');
+    }
+    await expect(locator).toBeFocused();
+}
+
 // Navegação só com o teclado: saltar para o conteúdo, chegar ao catálogo e abrir um equipamento.
 test('o visitante navega no catálogo só com o teclado', async ({ page }) => {
     await page.goto('/');
@@ -52,26 +60,34 @@ test('o visitante navega no catálogo só com o teclado', async ({ page }) => {
     const skip = page.getByRole('link', { name: 'Saltar para o conteúdo' });
     await expect(skip).toBeFocused();
 
-    // Tab até ao link "Catálogo" da navegação principal e Enter.
-    const catalog = page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Catálogo' });
-    for (let i = 0; i < 10 && !(await catalog.evaluate((el) => el === document.activeElement)); i++) {
-        await page.keyboard.press('Tab');
+    // Em tablet e telemóvel os links estão no menu: abre-se com o teclado (Tab até ao botão e Enter).
+    const menu = page.getByRole('button', { name: 'Abrir menu' });
+    if (await menu.isVisible()) {
+        await tabUntil(page, menu, 10);
+        await page.keyboard.press('Enter');
     }
-    await expect(catalog).toBeFocused();
+
+    // Tab até ao link "Catálogo" da navegação principal e Enter.
+    const catalog = page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Catálogo' }).filter({ visible: true });
+    await tabUntil(page, catalog, 10);
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/catalogo$/);
 
     // A pesquisa recebe o foco pelo teclado e o primeiro equipamento abre com Enter.
     const search = page.getByRole('searchbox', { name: 'Pesquisar equipamento' });
-    for (let i = 0; i < 15 && !(await search.evaluate((el) => el === document.activeElement)); i++) {
-        await page.keyboard.press('Tab');
-    }
-    await expect(search).toBeFocused();
+    await tabUntil(page, search, 15);
 
     const first = page.locator('main article a[href*="/catalogo/"]').first();
     await first.focus();
     await expect(first).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/catalogo\/[^/?]+$/);
-    await expect(page.getByRole('heading', { name: 'Disponibilidade' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'RESERVAR ESTE EQUIPAMENTO' })).toBeVisible();
+
+    // As datas escolhem-se no calendário também pelo teclado: Tab até um dia livre e Enter.
+    await page.getByRole('button', { name: 'Mês seguinte' }).focus();
+    const freeDay = page.locator('[data-date] button[tabindex="0"]').filter({ visible: true }).nth(3);
+    await tabUntil(page, freeDay, 15);
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/escolhe o dia de fim/)).toBeVisible();
 });

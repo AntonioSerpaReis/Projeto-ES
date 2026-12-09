@@ -1,7 +1,7 @@
 import CancelReservationModal from '@/Components/Reservas/CancelReservationModal';
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { SearchIcon } from '@/Components/ui/Icons';
-import StatusBadge from '@/Components/ui/StatusBadge';
+import StatusBadge from '@/Components/ui/data/StatusBadge';
 import AccountLayout from '@/Layouts/AccountLayout';
 import api, { errorMessage } from '@/lib/api';
 import { paddedDate, periodLabel } from '@/lib/dates';
@@ -197,9 +197,11 @@ export default function Historico({ reservations = [], stats }) {
                                     <Button variant="outline" disabled title="Disponível em breve" className="px-4 py-2.5 text-sm">
                                         Ver detalhes
                                     </Button>
-                                    <Button variant="outline" href={route('reservas.fatura', r.id)} className="px-4 py-2.5 text-sm">
-                                        Descarregar fatura
-                                    </Button>
+                                    {r.has_invoice && (
+                                        <Button variant="outline" href={route('reservas.fatura', r.id)} className="px-4 py-2.5 text-sm">
+                                            Descarregar fatura
+                                        </Button>
+                                    )}
                                     {r.status === 'confirmed' && (
                                         <Button variant="outline" onClick={() => openCancel(r)} className="px-4 py-2.5 text-sm">
                                             Cancelar reserva

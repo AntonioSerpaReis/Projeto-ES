@@ -1,10 +1,10 @@
-import Avatar, { roleLabels } from '@/Components/ui/Avatar';
-import Button from '@/Components/ui/Button';
+import Avatar, { roleLabels } from '@/Components/ui/data/Avatar';
+import Button from '@/Components/ui/forms/Button';
 import { CloseIcon, SearchIcon } from '@/Components/ui/Icons';
 import Modal from '@/Components/ui/Modal';
-import PageHeader from '@/Components/ui/PageHeader';
-import Pagination from '@/Components/ui/Pagination';
-import StatusBadge from '@/Components/ui/StatusBadge';
+import PageHeader from '@/Components/ui/layout/PageHeader';
+import Pagination from '@/Components/ui/data/Pagination';
+import StatusBadge from '@/Components/ui/data/StatusBadge';
 import AdminLayout from '@/Layouts/AdminLayout';
 import api, { errorMessage } from '@/lib/api';
 import { paddedDate } from '@/lib/dates';

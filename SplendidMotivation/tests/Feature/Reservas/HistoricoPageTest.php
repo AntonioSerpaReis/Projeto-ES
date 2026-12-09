@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Reservas;
 
+use App\Models\Bill;
 use App\Models\Equipment;
 use App\Models\Payment;
 use App\Models\Reservation;
@@ -35,6 +36,12 @@ class HistoricoPageTest extends TestCase
             'status' => 'completed', 'payment_method' => 'credit_card',
         ]);
 
+        Bill::query()->create([
+            'reservations_id' => $confirmed->id, 'invoice_number' => 'FT 2026/000001', 'status' => 'paid',
+            'subtotal' => 2000, 'tax_rate' => 23, 'tax_amount' => 460, 'total_amount' => 2460, 'issued_at' => now(),
+        ]);
+
+        // cancelada antes de pagar: sem fatura
         $cancelled = Reservation::factory()->create(['user_id' => $user->id, 'status' => 'cancelled', 'total_amount' => 90]);
         ReservationItem::factory()->create(['reservation_id' => $cancelled->id]);
 
@@ -65,5 +72,7 @@ class HistoricoPageTest extends TestCase
         $this->assertSame('Retida até à devolução', $row['deposit_status']);
         $this->assertEquals(2643.15, $row['total']);
         $this->assertSame([['name' => 'Coluna Line Array 2000W', 'quantity' => 2, 'days' => 3]], $row['items']);
+        $this->assertTrue($row['has_invoice']);
+        $this->assertFalse(collect($props['reservations'])->firstWhere('id', $cancelled->id)['has_invoice']);
     }
 }

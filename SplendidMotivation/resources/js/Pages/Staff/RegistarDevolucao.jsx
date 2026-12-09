@@ -1,11 +1,11 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import Card from '@/Components/ui/Card';
 import { AlertIcon, DownloadIcon } from '@/Components/ui/Icons';
-import PageHeader from '@/Components/ui/PageHeader';
+import PageHeader from '@/Components/ui/layout/PageHeader';
 import StaffLayout from '@/Layouts/StaffLayout';
 import api, { errorMessage } from '@/lib/api';
 import { paddedDate } from '@/lib/dates';
-import { damageProofProblem, devolutionLines, settlement, toFormData } from '@/lib/devolucao';
+import { damageProofProblem, devolutionLines, settlement, toFormData } from '@/lib/logistica/devolucao';
 import { euroCents } from '@/lib/money';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';

@@ -1,13 +1,13 @@
 import AvailabilityCalendar from '@/Components/Equipamentos/AvailabilityCalendar';
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import Card from '@/Components/ui/Card';
-import EquipmentCard from '@/Components/ui/EquipmentCard';
+import EquipmentCard from '@/Components/ui/data/EquipmentCard';
 import { CheckIcon, SparklesIcon } from '@/Components/ui/Icons';
-import Stepper from '@/Components/ui/Stepper';
+import Stepper from '@/Components/ui/forms/Stepper';
 import PublicLayout from '@/Layouts/PublicLayout';
 import api, { errorMessage } from '@/lib/api';
-import { rentalDays, toIso } from '@/lib/dates';
-import { includedItems, isAvailable, paragraphs, specRows, summary, weightLabel } from '@/lib/equipment';
+import { dayMonth, periodLabel, rentalDays, toIso } from '@/lib/dates';
+import { includedItems, isAvailable, paragraphs, specRows, summary, weightLabel } from '@/lib/equipamentos/equipment';
 import { euro, euroCents } from '@/lib/money';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
@@ -18,8 +18,6 @@ import { useEffect, useState } from 'react';
  * O total mostrado é uma estimativa; o valor final é sempre calculado no servidor (Fase 4).
  */
 const container = 'mx-auto w-full max-w-site px-5 md:px-10 xl:px-20';
-const fieldClasses =
-    'w-full rounded border border-border bg-surface-2 px-3.5 py-3 text-sm+ text-text focus:border-text focus:ring-0 [color-scheme:dark]';
 
 function inDays(n) {
     const d = new Date();
@@ -195,15 +193,40 @@ export default function EquipamentoDetalhe({ equipment, related = [] }) {
                         <h2 id="reservar-titulo" className="text-xs font-semibold tracking-label text-text-muted">
                             RESERVAR ESTE EQUIPAMENTO
                         </h2>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <label className="flex flex-col gap-2">
-                                <span className="text-sm font-medium text-text-muted">Data de início</span>
-                                <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={fieldClasses} />
-                            </label>
-                            <label className="flex flex-col gap-2">
-                                <span className="text-sm font-medium text-text-muted">Data de fim</span>
-                                <input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} className={fieldClasses} />
-                            </label>
+                        <div className="flex flex-col gap-3">
+                            <span className="text-sm font-medium text-text-muted">Datas do aluguer</span>
+                            <AvailabilityCalendar
+                                freeByDay={equipment.free_by_day}
+                                stock={equipment.stock_total}
+                                quantity={quantity}
+                                start={start}
+                                end={end}
+                                onSelect={(s, e) => {
+                                    setStart(s);
+                                    setEnd(e);
+                                }}
+                            />
+                            <div className="flex items-center justify-between gap-3">
+                                <p aria-live="polite" className="text-sm+ font-medium text-text">
+                                    {start && end
+                                        ? `${periodLabel(start, end)} · ${days} ${days === 1 ? 'dia' : 'dias'}`
+                                        : start
+                                          ? `Início a ${dayMonth(start)} · escolhe o dia de fim`
+                                          : 'Escolhe o dia de início no calendário'}
+                                </p>
+                                {start && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setStart('');
+                                            setEnd('');
+                                        }}
+                                        className="shrink-0 text-sm text-text-muted underline hover:text-text"
+                                    >
+                                        Limpar datas
+                                    </button>
+                                )}
+                            </div>
                         </div>
                         <p className="flex items-center gap-2 text-sm text-text">
                             <span className={`size-2 rounded-full ${available ? 'bg-primary' : 'bg-text-muted'}`} />
@@ -313,17 +336,6 @@ export default function EquipamentoDetalhe({ equipment, related = [] }) {
                                 </div>
                             ))}
                         </dl>
-                    </Card>
-                    <Card title="Disponibilidade">
-                        <AvailabilityCalendar
-                            booked={equipment.booked_dates}
-                            start={start}
-                            end={end}
-                            onSelect={(s, e) => {
-                                setStart(s);
-                                setEnd(e);
-                            }}
-                        />
                     </Card>
                 </div>
             </section>

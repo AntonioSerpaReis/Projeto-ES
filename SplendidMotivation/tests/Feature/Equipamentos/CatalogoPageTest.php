@@ -63,6 +63,12 @@ class CatalogoPageTest extends TestCase
             'reservation_id' => $reservation->id, 'equipment_id' => $coluna->id, 'quantity' => 1,
             'start_date' => $day, 'end_date' => $day,
         ]);
+        // Noutro dia só 1 das 2 unidades está reservada: continua disponível (1 livre).
+        $partial = now()->addDays(20)->toDateString();
+        ReservationItem::factory()->create([
+            'reservation_id' => $reservation->id, 'equipment_id' => $coluna->id, 'quantity' => 1,
+            'start_date' => $partial, 'end_date' => $partial,
+        ]);
         Maintenance::factory()->create([
             'equipment_id' => $coluna->id, 'quantity' => 1, 'status' => 'scheduled',
             'started_at' => "{$day} 08:00:00", 'completed_at' => "{$day} 18:00:00",
@@ -78,7 +84,7 @@ class CatalogoPageTest extends TestCase
                 ->where('equipment.category.slug', 'som')
                 ->where('equipment.specs.Incluído', ['Cabo XLR'])
                 ->where('equipment.rentals_count', 1)
-                ->where('equipment.booked_dates', [$day])
+                ->where('equipment.free_by_day', [$day => 0, $partial => 1])
                 ->where('equipment.photos', [])
                 ->has('related', 3));
     }

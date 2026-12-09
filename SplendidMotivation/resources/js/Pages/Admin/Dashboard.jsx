@@ -1,13 +1,14 @@
+import ScrollArea from '@/Components/ui/data/ScrollArea';
 import ReportFilters from '@/Components/Relatorios/ReportFilters';
-import BarChart from '@/Components/ui/BarChart';
-import PageHeader from '@/Components/ui/PageHeader';
-import RankedBars from '@/Components/ui/RankedBars';
-import StatCard from '@/Components/ui/StatCard';
-import StatusBadge from '@/Components/ui/StatusBadge';
+import BarChart from '@/Components/ui/data/BarChart';
+import PageHeader from '@/Components/ui/layout/PageHeader';
+import RankedBars from '@/Components/ui/data/RankedBars';
+import StatCard from '@/Components/ui/data/StatCard';
+import StatusBadge from '@/Components/ui/data/StatusBadge';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { dayMonth, monthLong, monthShort } from '@/lib/dates';
 import { euro } from '@/lib/money';
-import { comparison, plural } from '@/lib/relatorios';
+import { comparison, plural } from '@/lib/relatorios/relatorios';
 import { Head } from '@inertiajs/react';
 
 /**
@@ -124,7 +125,7 @@ export default function Dashboard({ report: r, filters, periods, equipment, toda
                     <h2 className="text-[20px] font-semibold text-text">Reservas recentes</h2>
                     <p className="text-sm text-text-muted">Últimas encomendas de aluguer{scope}</p>
                 </div>
-                <div className="overflow-x-auto">
+                <ScrollArea label="Reservas recentes">
                     <table className="w-full min-w-[760px] text-sm+">
                         <thead>
                             <tr className="border-y border-border bg-surface-2 text-left text-xs font-semibold tracking-label text-text-muted">
@@ -162,7 +163,7 @@ export default function Dashboard({ report: r, filters, periods, equipment, toda
                             })}
                         </tbody>
                     </table>
-                </div>
+                </ScrollArea>
             </section>
         </AdminLayout>
     );

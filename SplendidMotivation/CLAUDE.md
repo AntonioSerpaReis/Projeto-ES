@@ -130,9 +130,9 @@ routes/
 resources/js/
   Pages/<Area>/                      Publico, Cliente, Staff, Admin (uma página por ecrã do Figma)
   Layouts/                           PublicLayout, AppLayout (navbar com carrinho e avatar), AdminLayout, StaffLayout
-  Components/ui/                     componentes base tirados do frame Componentes do Figma
+  Components/ui/                     componentes base do frame Componentes do Figma: forms/ (Button, Input...), layout/ (Navbar, Footer...), data/ (StatusBadge, Pagination...); Card, Modal e Icons na raiz
   Components/<Dominio>/              componentes de domínio (EquipmentCard, CartSummary, ...)
-  lib/                               cliente axios, helpers de datas e preços
+  lib/                               partilhados na raiz (api, dates, money, format, realtime) e uma subpasta por domínio (equipamentos, reservas, pagamentos...)
 tests/Feature/<Dominio>/  tests/Unit/<Dominio>/  tests/Fakes/ (ex.: FakeLlmClient)  tests/e2e/ (Playwright)  tests/js/ (Vitest)
 config/rabbitmq.php                  ligação AMQP e exchange splendid.events (php-amqplib)
 docs/openapi/                        os 8 contratos
@@ -260,8 +260,8 @@ Para abrir um frame no Figma: `https://www.figma.com/design/C4jAkWcdpRTcAqksyAgT
 - Componentes React com lógica: testes Vitest. Cada fluxo principal: um teste Playwright em `tests/e2e/`.
 - Em testes, o utilizador autenticado é simulado (`actingAs` com o papel certo, ou token de teste para a API); serviços externos (Stripe, LLM, mapas, Auth0 Management, RabbitMQ) são sempre mockados.
 - O PHPUnit corre em **MySQL**, na base `splendid_testing` (`phpunit.xml`), nunca em SQLite. O `tests/TestCase.php` chama `withoutVite()`: os testes PHP não precisam do Vite nem de build.
-- Vitest: testes ao lado do componente (`Componente.test.jsx`) ou em `tests/js/`; ambiente `jsdom` (`vitest.config.js`).
-- Playwright: corre no contentor `playwright` com os projetos `desktop` (1440×900), `tablet` (768) e `mobile` (390). Dentro do contentor só o **browser** encaminha `localhost` para o host: nos testes usa `page.goto(...)`, não o fixture `request` (falha a ligar). A versão da imagem no `docker-compose.yml` tem de ser igual à do `@playwright/test`.
+- Vitest: testes ao lado do componente (`Componente.test.jsx`) ou em `tests/js/`; ambiente `jsdom` (secção `test` do `vite.config.js`).
+- Playwright: corre no contentor `playwright` com os projetos `desktop` (1440×900), `tablet` (768) e `mobile` (390). Dentro do contentor só o **browser** encaminha `localhost` para o host: nos testes usa `page.goto(...)`, não o fixture `request` (falha a ligar). A versão da imagem no `docker-compose.yml` tem de ser igual à do `@playwright/test`. Se os E2E começarem a falhar em massa por timeout (assets do build pendurados), é o encaminhamento do Docker Desktop pelo host que se degradou: corre com `docker compose run --rm -e PLAYWRIGHT_HOST_MAP=e2e-app playwright ...` (o browser vai direto ao `e2e-app` pela rede do Docker).
 - E2E (`tests/e2e/`): correm contra o `e2e-app` (porta 8001). Login por papel em `/_e2e/login/{cliente|cliente-acerto|cliente-cancelar|cliente-ia|staff|admin}` (só com `E2E_MODE=true` e `APP_ENV` local/testing, e nunca dentro de um pod do Kubernetes; ver `config/e2e.php`); um cliente por spec que mexe no carrinho ou no acerto (os testes correm em paralelo). Apoio em `tests/e2e/support.js` (`login`, `openFirstEquipment`, `reserveAndPay` pela API, `PNG`). Os specs do Staff e do acerto mudam os dados do `ArmazemDemoSeeder`: para repetir, recria o `e2e-app`. Acessibilidade com `@axe-core/playwright` (WCAG 2.1 A/AA) em `acessibilidade.spec.js`: corrige a página, não desligues regras (só se exclui decoração `aria-hidden`).
 
 ## Definição de concluído (obrigatório depois de CADA tarefa)

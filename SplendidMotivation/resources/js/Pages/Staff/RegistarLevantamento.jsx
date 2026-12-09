@@ -1,7 +1,7 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import Card from '@/Components/ui/Card';
-import Input from '@/Components/ui/Input';
-import PageHeader from '@/Components/ui/PageHeader';
+import Input from '@/Components/ui/forms/Input';
+import PageHeader from '@/Components/ui/layout/PageHeader';
 import StaffLayout from '@/Layouts/StaffLayout';
 import api, { errorMessage } from '@/lib/api';
 import { periodLabel } from '@/lib/dates';

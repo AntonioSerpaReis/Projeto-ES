@@ -1,11 +1,11 @@
 import OrderSummary from '@/Components/Reservas/OrderSummary';
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { ArrowLeftIcon } from '@/Components/ui/Icons';
-import Stepper from '@/Components/ui/Stepper';
+import Stepper from '@/Components/ui/forms/Stepper';
 import AppLayout from '@/Layouts/AppLayout';
 import api, { errorMessage } from '@/lib/api';
 import { shortDate } from '@/lib/dates';
-import { summary } from '@/lib/equipment';
+import { summary } from '@/lib/equipamentos/equipment';
 import { euro } from '@/lib/money';
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';

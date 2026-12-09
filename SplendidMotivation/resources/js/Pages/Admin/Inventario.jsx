@@ -4,11 +4,11 @@ import {
     DeleteEquipmentModal,
     EquipmentFormModal,
 } from '@/Components/Equipamentos/InventoryModals';
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import { EditIcon, SearchIcon, TrashIcon } from '@/Components/ui/Icons';
-import PageHeader from '@/Components/ui/PageHeader';
-import StatCard from '@/Components/ui/StatCard';
-import StatusBadge from '@/Components/ui/StatusBadge';
+import PageHeader from '@/Components/ui/layout/PageHeader';
+import StatCard from '@/Components/ui/data/StatCard';
+import StatusBadge from '@/Components/ui/data/StatusBadge';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { euro } from '@/lib/money';
 import { Head } from '@inertiajs/react';

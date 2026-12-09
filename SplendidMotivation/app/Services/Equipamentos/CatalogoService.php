@@ -107,11 +107,12 @@ class CatalogoService
     }
 
     /**
-     * Dias sem unidades livres (reservas + manutenções ≥ stock) entre hoje e $months meses.
+     * Unidades livres por dia entre hoje e $months meses (reservas e manutenções descontadas do stock).
+     * Só vêm os dias com alguma unidade ocupada; nos outros está livre o stock todo.
      *
-     * @return array<int, string> datas AAAA-MM-DD
+     * @return array<string, int> [AAAA-MM-DD => unidades livres]
      */
-    public function fullyBookedDates(Equipment $equipment, int $months = 6): array
+    public function freeUnitsByDay(Equipment $equipment, int $months = 6): array
     {
         $from = now()->toDateString();
         $to = now()->addMonths($months)->toDateString();
@@ -122,10 +123,19 @@ class CatalogoService
             $used[$day] = ($used[$day] ?? 0) + $qty;
         }
 
-        $booked = array_keys(array_filter($used, fn (int $qty) => $qty >= $equipment->stock_total));
-        sort($booked);
+        ksort($used);
 
-        return $booked;
+        return array_map(fn (int $qty) => max(0, $equipment->stock_total - $qty), $used);
+    }
+
+    /**
+     * Dias sem unidades livres (reservas + manutenções ≥ stock) entre hoje e $months meses.
+     *
+     * @return array<int, string> datas AAAA-MM-DD
+     */
+    public function fullyBookedDates(Equipment $equipment, int $months = 6): array
+    {
+        return array_keys(array_filter($this->freeUnitsByDay($equipment, $months), fn (int $free) => $free === 0));
     }
 
     /**
@@ -244,6 +254,29 @@ class CatalogoService
                 ->toMediaCollection(Equipment::PHOTOS_COLLECTION);
         }
 
+        return $this->photosChanged($equipment);
+    }
+
+    /**
+     * Junta fotos a partir de ficheiros do servidor (ex.: as fotos de demonstração do catálogo),
+     * sem apagar os originais.
+     *
+     * @param  array<int, string>  $paths
+     */
+    public function addPhotoFiles(Equipment $equipment, array $paths): Equipment
+    {
+        foreach ($paths as $path) {
+            $equipment->addMedia($path)
+                ->preservingOriginal()
+                ->usingFileName(Str::uuid().'.'.pathinfo($path, PATHINFO_EXTENSION))
+                ->toMediaCollection(Equipment::PHOTOS_COLLECTION);
+        }
+
+        return $this->photosChanged($equipment);
+    }
+
+    private function photosChanged(Equipment $equipment): Equipment
+    {
         $equipment->update(['image_url' => $equipment->fresh()->getFirstMediaUrl(Equipment::PHOTOS_COLLECTION) ?: null]);
         $this->highlights->flush();
 

@@ -109,6 +109,13 @@ sudo kubectl -n splendid get certificate          # READY=True quando o HTTPS es
 sudo kubectl -n splendid exec deploy/app -- php artisan db:seed --force   # dados iniciais, se precisares
 ```
 
+Fotografias do catálogo: as fotos de demonstração (`database/seeders/fotos`, créditos em `CREDITOS.md`) vão dentro da
+imagem. Para as pôr no S3 e ligá-las aos equipamentos, corre uma vez depois do deploy. O comando só mexe nos
+equipamentos sem fotos, por isso pode repetir-se sem duplicar, e as fotos ficam no S3 nos deploys seguintes:
+```bash
+sudo kubectl -n splendid exec deploy/app -- php artisan equipamentos:fotos
+```
+
 ## Logs com gráficos (Kibana)
 
 O mesmo dashboard do ambiente local (`docs/kibana-setup.md`) também corre no cluster:
@@ -126,7 +133,7 @@ ssh -i $HOME\.ssh\splendidmotivation.pem -L 5601:localhost:5601 ubuntu@<ELASTIC-
 ```
 Enquanto essa janela estiver aberta, o Kibana está em http://localhost:5601 e o link
 *Logs e monitorização* do menu do Admin abre o dashboard. Para fechar o túnel: `Ctrl+C`. Se o
-Kibana local (`docker-compose.elastic.yml`) estiver ligado, pára-o antes: usam a mesma porta.
+Kibana local (`infra/elastic/docker-compose.yml`) estiver ligado, pára-o antes: usam a mesma porta.
 
 Gasta cerca de 2 GB de memória (Elasticsearch 1–1,5 GB, Kibana 0,5–1,3 GB) e 3 GB de disco para as
 imagens. Ver o estado:

@@ -1,6 +1,6 @@
-import Avatar, { roleLabels } from '@/Components/ui/Avatar';
-import FlashMessage from '@/Components/ui/FlashMessage';
-import Footer from '@/Components/ui/Footer';
+import Avatar, { roleLabels } from '@/Components/ui/data/Avatar';
+import FlashMessage from '@/Components/ui/layout/FlashMessage';
+import Footer from '@/Components/ui/layout/Footer';
 import {
     ActivityIcon,
     BellLineIcon,
@@ -18,7 +18,7 @@ import {
     UsersIcon,
     WrenchIcon,
 } from '@/Components/ui/Icons';
-import Logo from '@/Components/ui/Logo';
+import Logo from '@/Components/ui/layout/Logo';
 import { useUnreadNotifications } from '@/lib/realtime';
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react';
 import { Link, usePage } from '@inertiajs/react';

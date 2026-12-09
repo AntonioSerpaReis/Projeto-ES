@@ -2,7 +2,7 @@
 
 namespace App\Contracts;
 
-use App\Exceptions\Auth0ManagementException;
+use App\Exceptions\Utilizadores\Auth0ManagementException;
 use App\Models\User;
 
 /**

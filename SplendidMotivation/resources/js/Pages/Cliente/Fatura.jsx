@@ -1,5 +1,6 @@
-import Button from '@/Components/ui/Button';
-import Logo from '@/Components/ui/Logo';
+import ScrollArea from '@/Components/ui/data/ScrollArea';
+import Button from '@/Components/ui/forms/Button';
+import Logo from '@/Components/ui/layout/Logo';
 import AppLayout from '@/Layouts/AppLayout';
 import { shortDate } from '@/lib/dates';
 import { euroCents } from '@/lib/money';
@@ -85,9 +86,9 @@ export default function Fatura({ order }) {
                     <div className="grid gap-6 text-sm+ sm:grid-cols-2">
                         <div className="flex flex-col gap-1">
                             <p className="mb-1 text-xs font-semibold tracking-label text-text-muted">EMITENTE</p>
-                            <p className="font-semibold text-text">Splendi Motivation</p>
+                            <p className="font-semibold text-text">Splendid Motivation</p>
                             <p className="text-text-muted">NIF 500 000 000</p>
-                            <p className="text-text-muted">Rua Exemplo 12, 9500 Ponta Delgada</p>
+                            <p className="text-text-muted">Rua Engenheiro Costa Matos, Zona Industrial dos Valdos, Relva, 9500 Ponta Delgada</p>
                             <p className="text-text-muted">geral@splendimotivation.pt · +351 296 000 000</p>
                         </div>
                         <div className="flex flex-col gap-1">
@@ -99,7 +100,7 @@ export default function Fatura({ order }) {
                         </div>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    <ScrollArea label="Linhas da fatura">
                         <table className="w-full min-w-[520px] text-sm+">
                             <thead>
                                 <tr className="bg-surface-2 text-xs font-semibold tracking-label text-text-muted">
@@ -141,7 +142,7 @@ export default function Fatura({ order }) {
                                 )}
                             </tbody>
                         </table>
-                    </div>
+                    </ScrollArea>
 
                     <dl className="flex w-full flex-col gap-3 self-end text-sm+ sm:w-[322px]">
                         <Row label="Subtotal" value={euroCents(totals.subtotal)} />

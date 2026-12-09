@@ -1,7 +1,7 @@
-import Button from '@/Components/ui/Button';
+import Button from '@/Components/ui/forms/Button';
 import Modal from '@/Components/ui/Modal';
-import PageHeader from '@/Components/ui/PageHeader';
-import StatusBadge from '@/Components/ui/StatusBadge';
+import PageHeader from '@/Components/ui/layout/PageHeader';
+import StatusBadge from '@/Components/ui/data/StatusBadge';
 import StaffLayout from '@/Layouts/StaffLayout';
 import api, { errorMessage } from '@/lib/api';
 import { Head, router } from '@inertiajs/react';

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import UserMenu from '../ui/UserMenu';
+import UserMenu from '@/Components/ui/layout/UserMenu';
 import AccountMenu from './AccountMenu';
 
 const user = { id: 1, name: 'João Silva', email: 'joao@exemplo.pt', role: 'user', avatar_url: null };

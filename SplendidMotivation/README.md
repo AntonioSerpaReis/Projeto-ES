@@ -1,59 +1,50 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Splendid Motivation
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Plataforma web de aluguer e gestão de equipamentos audiovisuais (som, iluminação, LED walls, mobiliário e decoração) da Splendid Motivation, em Ponta Delgada. Projeto de Engenharia de Software, Grupo 4.
 
-## About Laravel
+Uma só aplicação Laravel 12 com React 18 e Inertia, autenticação pelo Auth0, MySQL, RabbitMQ, Reverb, Stripe e Eupago (em modo de teste). A descrição completa da arquitetura, das regras de negócio e das convenções está no [CLAUDE.md](CLAUDE.md).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Arrancar em local
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+É preciso o Docker Desktop. Copia o `.env.example` para `.env` e preenche as chaves (Auth0, Stripe, Gemini…).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+```bash
+docker compose up -d --build                         # arrancar os serviços
+docker compose exec app php artisan migrate --seed   # base de dados com dados de exemplo
+docker compose exec app php artisan equipamentos:fotos # fotografias do catálogo (créditos em database/seeders/fotos/CREDITOS.md)
+```
 
-## Learning Laravel
+| Endereço | O quê |
+| --- | --- |
+| http://localhost:8000 | aplicação |
+| http://localhost:8025 | Mailpit (emails) |
+| http://localhost:8081 | Adminer (base de dados) |
+| http://localhost:15672 | RabbitMQ |
+| http://localhost:9001 | MinIO (fotografias) |
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+Logs no Kibana: ver [docs/kibana-setup.md](docs/kibana-setup.md). Deploy em Kubernetes: ver [k8s/README.md](k8s/README.md).
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Testes
 
-## Laravel Sponsors
+```bash
+docker compose exec app php artisan test             # PHPUnit
+docker compose exec app ./vendor/bin/pint --test     # formatação PHP
+docker compose exec vite npm run lint                # ESLint
+docker compose exec vite npm run test -- --run       # Vitest
+docker compose --profile e2e up -d --force-recreate e2e-app
+docker compose run --rm playwright npx playwright test --project=desktop   # E2E
+```
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+## Organização
 
-### Premium Partners
-
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Pasta | Conteúdo |
+| --- | --- |
+| `app/` | código Laravel, com uma subpasta por domínio (`Equipamentos`, `Reservas`, `Pagamentos`, `Logistica`, `Relatorios`, `Orcamento`, `Utilizadores`, `Notificacoes`) em `Http`, `Services`, `Events`, `Listeners`, `Jobs` e `Exceptions` |
+| `app/Contracts/`, `app/Integrations/` | interfaces dos serviços externos e as implementações de cada fornecedor |
+| `resources/js/Pages/` | uma página Inertia por ecrã (`Publico`, `Cliente`, `Staff`, `Admin`) |
+| `resources/js/Components/` | `ui/` (design system: `forms`, `layout`, `data`) e componentes de cada domínio |
+| `resources/js/lib/` | utilitários partilhados (`api`, `dates`, `money`, `format`, `realtime`) e lógica de cada domínio |
+| `docs/openapi/` | contratos da API |
+| `infra/docker/` | configuração dos contentores |
+| `k8s/` | manifests do Kubernetes |
+| `tests/` | `Feature` e `Unit` (PHPUnit), `js` (páginas, Vitest), `e2e` (Playwright) |

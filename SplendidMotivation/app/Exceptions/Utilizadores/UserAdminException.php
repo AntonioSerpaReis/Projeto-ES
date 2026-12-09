@@ -2,7 +2,6 @@
 
 namespace App\Exceptions\Utilizadores;
 
-use App\Exceptions\Auth0ManagementException;
 use Illuminate\Http\JsonResponse;
 use RuntimeException;
 

@@ -1,7 +1,7 @@
-import Button from '@/Components/ui/Button';
-import Checkbox from '@/Components/ui/Checkbox';
-import Input from '@/Components/ui/Input';
-import PhoneInput from '@/Components/ui/PhoneInput';
+import Button from '@/Components/ui/forms/Button';
+import Checkbox from '@/Components/ui/forms/Checkbox';
+import Input from '@/Components/ui/forms/Input';
+import PhoneInput from '@/Components/ui/forms/PhoneInput';
 import { nifLiveError, sanitizeNif } from '@/lib/format';
 import PublicLayout from '@/Layouts/PublicLayout';
 import { Head, useForm } from '@inertiajs/react';

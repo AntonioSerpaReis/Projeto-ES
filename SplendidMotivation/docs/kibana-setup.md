@@ -16,7 +16,7 @@ O middleware `LogHttpRequests` (Laravel, canal `structured_json` em `config/logg
 ## 2. Arrancar Elasticsearch, Kibana e Filebeat em local
 
 ```bash
-docker compose -f docker-compose.elastic.yml up -d
+docker compose -f infra/elastic/docker-compose.yml up -d
 ```
 
 O Kibana fica disponível em `http://localhost:5601` e o Filebeat envia automaticamente os logs de `logs/app.log` para o índice `splendid-logs-*` usando o template `infra/elastic/index-template.json`.
