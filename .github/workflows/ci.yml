@@ -99,13 +99,13 @@ jobs:
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
           --health-interval=5s --health-timeout=5s --health-retries=30
 
-    # Sobrepõem-se ao .env (copiado do .env.example).
+    # Sobrepõem-se ao .env (copiado do .env.example), no runner e no contentor da app.
     env:
       APP_ENV: local
-      APP_URL: http://127.0.0.1:8001
+      APP_URL: http://127.0.0.1:8080
       E2E_MODE: 'true'
-      # 127.0.0.1 e não localhost: no runner do GitHub o Chromium tenta primeiro o IPv6 (::1), onde o php -S não escuta.
-      E2E_BASE_URL: http://127.0.0.1:8001
+      # 127.0.0.1 e não localhost: no runner do GitHub o Chromium tenta primeiro o IPv6 (::1).
+      E2E_BASE_URL: http://127.0.0.1:8080
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
       DB_DATABASE: splendid_e2e
@@ -145,31 +145,48 @@ jobs:
           path: ~/.composer/cache/files
           key: composer-${{ hashFiles('SplendidMotivation/composer.lock') }}
 
+      # O PHP do runner (com as dependências de dev, ex.: Faker) só prepara a base de dados.
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: npm ci
-      - run: npm run build
       - run: cp .env.example .env && php artisan key:generate
       - run: php artisan migrate:fresh --seed --seeder='Database\Seeders\E2eSeeder' --force
+
+      # A app corre na imagem de produção (FrankenPHP, como no Kubernetes), em vez do servidor de
+      # desenvolvimento do PHP (`php -S`): os workers do `php -S` morriam a meio dos testes no runner.
+      # Mesma cache do job "Imagem de produção".
+      - uses: docker/setup-buildx-action@v3
+      - name: Imagem da app (FrankenPHP)
+        uses: docker/build-push-action@v6
+        with:
+          context: SplendidMotivation
+          file: SplendidMotivation/infra/docker/php/Dockerfile.prod
+          tags: splendid-app:e2e
+          load: true
+          cache-from: type=gha
 
       - name: Browsers do Playwright
         run: npx playwright install --with-deps chromium
 
-      # A app e os testes no mesmo passo: um servidor deixado em segundo plano num passo pode já não
-      # estar a responder no seguinte. Se algo falhar, mostra o log do servidor (e vai no artefacto).
-      - name: Testes E2E (app na porta 8001)
+      # A app e os testes no mesmo passo. O contentor lê o .env do runner (APP_KEY) e as variáveis
+      # deste job; os erros do Laravel vão para o `docker logs` (LOG_CHANNEL=stderr da imagem).
+      - name: Testes E2E (app na porta 8080)
         run: |
-          LOG=storage/logs/e2e-server.log
-          (cd public && PHP_CLI_SERVER_WORKERS=4 exec php -S 0.0.0.0:8001 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) > "$LOG" 2>&1 &
-          SERVER=$!
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8001/up > /dev/null && break; sleep 1; done
-          if ! curl -fsS http://127.0.0.1:8001/up > /dev/null; then tail -n 200 "$LOG"; exit 1; fi
+          docker run -d --name e2e-app --network host -v "$PWD/.env:/app/.env:ro" \
+            -e APP_ENV -e APP_URL -e E2E_MODE -e DB_HOST -e DB_PORT -e DB_DATABASE -e DB_USERNAME \
+            -e DB_PASSWORD -e EVENT_BUS -e QUEUE_CONNECTION -e BROADCAST_CONNECTION -e MAIL_MAILER \
+            -e MEDIA_DISK -e CACHE_STORE -e SESSION_DRIVER -e AUTH0_DOMAIN -e AUTH0_CLIENT_ID \
+            -e AUTH0_CLIENT_SECRET \
+            splendid-app:e2e
+          for i in $(seq 1 30); do curl -fsS "$E2E_BASE_URL/up" > /dev/null && break; sleep 2; done
+          if ! curl -fsS "$E2E_BASE_URL/up" > /dev/null; then docker logs e2e-app; exit 1; fi
           status=0
           npx playwright test --project=desktop || status=$?
+          docker logs e2e-app > storage/logs/e2e-server.log 2>&1 || true
           if [ "$status" -ne 0 ]; then
-            if kill -0 "$SERVER" 2>/dev/null; then echo "O servidor PHP ainda está a correr."; else echo "O servidor PHP terminou a meio dos testes."; fi
-            echo "::group::Log do servidor (últimas 200 linhas)"; tail -n 200 "$LOG"; echo "::endgroup::"
+            echo "Estado do contentor: $(docker inspect -f '{{.State.Status}} (exit {{.State.ExitCode}})' e2e-app)"
+            echo "::group::Log da app (últimas 200 linhas)"; tail -n 200 storage/logs/e2e-server.log; echo "::endgroup::"
           fi
-          kill "$SERVER" 2>/dev/null || true
+          docker rm -f e2e-app > /dev/null 2>&1 || true
           exit "$status"
 
       - name: Relatório do Playwright
