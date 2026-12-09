@@ -254,6 +254,29 @@ class CatalogoService
                 ->toMediaCollection(Equipment::PHOTOS_COLLECTION);
         }
 
+        return $this->photosChanged($equipment);
+    }
+
+    /**
+     * Junta fotos a partir de ficheiros do servidor (ex.: as fotos de demonstração do catálogo),
+     * sem apagar os originais.
+     *
+     * @param  array<int, string>  $paths
+     */
+    public function addPhotoFiles(Equipment $equipment, array $paths): Equipment
+    {
+        foreach ($paths as $path) {
+            $equipment->addMedia($path)
+                ->preservingOriginal()
+                ->usingFileName(Str::uuid().'.'.pathinfo($path, PATHINFO_EXTENSION))
+                ->toMediaCollection(Equipment::PHOTOS_COLLECTION);
+        }
+
+        return $this->photosChanged($equipment);
+    }
+
+    private function photosChanged(Equipment $equipment): Equipment
+    {
         $equipment->update(['image_url' => $equipment->fresh()->getFirstMediaUrl(Equipment::PHOTOS_COLLECTION) ?: null]);
         $this->highlights->flush();
 

@@ -101,6 +101,13 @@ sudo kubectl -n splendid get certificate          # READY=True quando o HTTPS es
 sudo kubectl -n splendid exec deploy/app -- php artisan db:seed --force   # dados iniciais, se precisares
 ```
 
+Fotografias do catálogo: as fotos de demonstração (`database/seeders/fotos`, créditos em `CREDITOS.md`) vão dentro da
+imagem. Para as pôr no S3 e ligá-las aos equipamentos, corre uma vez depois do deploy. O comando só mexe nos
+equipamentos sem fotos, por isso pode repetir-se sem duplicar, e as fotos ficam no S3 nos deploys seguintes:
+```bash
+sudo kubectl -n splendid exec deploy/app -- php artisan equipamentos:fotos
+```
+
 ## Desligar no fim
 
 Para não continuar a gastar créditos: na consola da AWS, termina a instância (*Terminate*),

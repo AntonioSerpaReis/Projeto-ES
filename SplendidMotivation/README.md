@@ -11,6 +11,7 @@ Uma só aplicação Laravel 12 com React 18 e Inertia, autenticação pelo Auth0
 ```bash
 docker compose up -d --build                         # arrancar os serviços
 docker compose exec app php artisan migrate --seed   # base de dados com dados de exemplo
+docker compose exec app php artisan equipamentos:fotos # fotografias do catálogo (créditos em database/seeders/fotos/CREDITOS.md)
 ```
 
 | Endereço | O quê |
