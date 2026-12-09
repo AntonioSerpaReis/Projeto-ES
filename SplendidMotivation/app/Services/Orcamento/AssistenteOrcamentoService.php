@@ -147,8 +147,18 @@ class AssistenteOrcamentoService
     {
         $text = preg_replace('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', self::REDACTED, $text) ?? $text;
 
-        // 9+ algarismos (telemóvel, NIF), mesmo seguidos de pontuação; valores como 1.500,50 ficam.
-        return preg_replace('/(?<!\d)(?<!\d[.,])(?:\+\d{1,3}[\s-]?)?(?:\d[\s-]?){8,}\d(?!\d)(?![.,]\d)/', self::REDACTED, $text) ?? $text;
+        // As datas ISO (2026-12-10) ficam de fora: duas seguidas ("2026-12-10 2026-12-13") juntavam
+        // 16 algarismos e pareciam um telefone. O resto do texto é tratado aos bocados, entre as datas.
+        $parts = preg_split('/(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)/', $text, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$text];
+
+        foreach ($parts as $i => $part) {
+            if ($i % 2 === 0) {
+                // 9+ algarismos (telemóvel, NIF), mesmo seguidos de pontuação; valores como 1.500,50 ficam.
+                $parts[$i] = preg_replace('/(?<!\d)(?<!\d[.,])(?:\+\d{1,3}[\s-]?)?(?:\d[\s-]?){8,}\d(?!\d)(?![.,]\d)/', self::REDACTED, $part) ?? $part;
+            }
+        }
+
+        return implode('', $parts);
     }
 
     private function context(?string $start, ?string $end, ?float $budget): string

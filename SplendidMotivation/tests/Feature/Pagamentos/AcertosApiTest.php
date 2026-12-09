@@ -207,6 +207,56 @@ class AcertosApiTest extends TestCase
         $this->assertDatabaseHas('payments', ['type' => 'damage', 'status' => 'failed']);
     }
 
+    // ---------- Acesso: só o dono do acerto contesta ou paga ----------
+
+    public function test_contest_and_pay_require_login(): void
+    {
+        $this->settlement();
+
+        $this->postJson("/api/v1/acertos/{$this->reservation->id}/contestacao", ['reason' => 'O equipamento já vinha riscado.'])
+            ->assertUnauthorized();
+        $this->postJson("/api/v1/acertos/{$this->reservation->id}/pagamento", ['payment_method' => 'reference'])
+            ->assertUnauthorized();
+    }
+
+    public function test_another_client_cannot_contest_or_pay_the_settlement(): void
+    {
+        $this->settlement(['status' => 'settled', 'outstanding' => 50]);
+        $this->mock(PaymentGateway::class, fn (MockInterface $m) => $m->shouldNotReceive('charge'));
+        $other = User::factory()->create();
+
+        $this->actingAs($other)->postJson("/api/v1/acertos/{$this->reservation->id}/contestacao", ['reason' => 'O equipamento já vinha riscado.'])
+            ->assertForbidden();
+        $this->actingAs($other)->postJson("/api/v1/acertos/{$this->reservation->id}/pagamento", ['payment_method' => 'reference'])
+            ->assertForbidden();
+
+        // Nada mudou: o acerto continua igual e não se criou nenhum pagamento.
+        $this->assertDatabaseHas('deposit_settlements', ['reservations_id' => $this->reservation->id, 'status' => 'settled', 'dispute_reason' => null]);
+        $this->assertDatabaseMissing('payments', ['type' => 'damage']);
+    }
+
+    public function test_staff_and_admin_cannot_contest_or_pay(): void
+    {
+        $this->settlement(['status' => 'settled', 'outstanding' => 50]);
+
+        foreach ([User::factory()->staff()->create(), User::factory()->admin()->create()] as $user) {
+            $this->actingAs($user)->postJson("/api/v1/acertos/{$this->reservation->id}/contestacao", ['reason' => 'O equipamento já vinha riscado.'])
+                ->assertForbidden();
+            $this->actingAs($user)->postJson("/api/v1/acertos/{$this->reservation->id}/pagamento", ['payment_method' => 'reference'])
+                ->assertForbidden();
+        }
+    }
+
+    public function test_contest_and_pay_without_a_settlement_give_404(): void
+    {
+        $this->actingAs($this->client)->postJson("/api/v1/acertos/{$this->reservation->id}/contestacao", ['reason' => 'O equipamento já vinha riscado.'])
+            ->assertNotFound();
+        $this->actingAs($this->client)->postJson("/api/v1/acertos/{$this->reservation->id}/pagamento", ['payment_method' => 'reference'])
+            ->assertNotFound();
+        $this->actingAs($this->client)->postJson('/api/v1/acertos/999999/pagamento', ['payment_method' => 'reference'])
+            ->assertNotFound();
+    }
+
     // ---------- Admin ----------
 
     public function test_admin_lists_settlements_with_the_client_name(): void
@@ -262,5 +312,14 @@ class AcertosApiTest extends TestCase
             ->assertStatus(409);
         $this->actingAs($admin)->postJson('/api/v1/admin/acertos/999999/decisao', ['late_fee' => 0, 'damage_fee' => 0])->assertNotFound();
         $this->actingAs($this->client)->postJson("/api/v1/admin/acertos/{$this->reservation->id}/decisao", ['late_fee' => 0, 'damage_fee' => 0])->assertForbidden();
+        $this->actingAs(User::factory()->staff()->create())->postJson("/api/v1/admin/acertos/{$this->reservation->id}/decisao", ['late_fee' => 0, 'damage_fee' => 0])->assertForbidden();
+    }
+
+    public function test_admin_decision_requires_login(): void
+    {
+        $this->settlement(['status' => 'disputed']);
+
+        $this->postJson("/api/v1/admin/acertos/{$this->reservation->id}/decisao", ['late_fee' => 0, 'damage_fee' => 0])->assertUnauthorized();
+        $this->assertDatabaseHas('deposit_settlements', ['reservations_id' => $this->reservation->id, 'status' => 'disputed']);
     }
 }
