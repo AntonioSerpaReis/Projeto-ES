@@ -9,6 +9,7 @@ k8s/
   base/                 manifests comuns (Deployments, Service, MySQL, Job, HPA, Ingress, ConfigMap)
   overlays/aws/         k3s numa só EC2 (eu-north-1): HTTPS da Let's Encrypt, fotos no S3
   overlays/local/       Kubernetes do Docker Desktop: http://localhost:30080, sem HTTPS
+  logs/                 Elasticsearch + Kibana + Filebeat: logs com gráficos (só no overlay aws)
   splendid-env.example  modelo do Secret `splendid-env` (o .env de produção)
 ```
 
@@ -88,7 +89,14 @@ Cada push para `main` (merge de um PR) corre o CI. Se passar, o workflow **Deplo
 1. constrói a imagem e publica-a em `ghcr.io/<dono>/splendid-app:<commit>`;
 2. instala ou atualiza o cert-manager (certificado HTTPS);
 3. cria o Secret `ghcr-pull` a partir de `GHCR_PULL_TOKEN`;
-4. corre as migrations (`Job migrate`) e só depois atualiza `app`, `queue` e `scheduler`.
+4. corre as migrations (`Job migrate`) e só depois atualiza `app`, `queue` e `scheduler`;
+5. atualiza os logs com gráficos (`k8s/logs`) e o `Job logs-setup` volta a importar o dashboard.
+
+O overlay `aws` inclui `k8s/logs`, que lê o template e o dashboard de `infra/elastic/` (fora da
+pasta). Por isso, à mão, aplica-se com:
+```bash
+kubectl kustomize --load-restrictor=LoadRestrictionsNone k8s/overlays/aws | kubectl apply -f -
+```
 
 Também se corre à mão: *Actions → Deploy → Run workflow*. Sem o segredo `KUBECONFIG`, o
 workflow só publica a imagem.
@@ -99,6 +107,32 @@ sudo kubectl -n splendid get pods
 sudo kubectl -n splendid logs deploy/app --tail=100
 sudo kubectl -n splendid get certificate          # READY=True quando o HTTPS estiver pronto
 sudo kubectl -n splendid exec deploy/app -- php artisan db:seed --force   # dados iniciais, se precisares
+```
+
+## Logs com gráficos (Kibana)
+
+O mesmo dashboard do ambiente local (`docs/kibana-setup.md`) também corre no cluster:
+
+- o **Filebeat** (DaemonSet) lê o stdout dos pods `app`: uma linha JSON por pedido, escrita pelo
+  `LogHttpRequests`. O stderr (exceções do Laravel, FrankenPHP) fica só no `kubectl logs`;
+- o **Elasticsearch** guarda-os num índice por dia (`splendid-logs-AAAA.MM.DD`), durante 14 dias
+  (`LOGS_RETENCAO_DIAS` no `logs/setup-job.yaml`);
+- o **Kibana** mostra o dashboard *Splendid Motivation · Logs & Monitorização*.
+
+Nada disto é público: não há Ingress nem login, e as NetworkPolicies só deixam os pods dos logs
+falar com o Elasticsearch e o Kibana. Abre-se com um túnel SSH, no PowerShell do teu PC:
+```powershell
+ssh -i $HOME\.ssh\splendidmotivation.pem -L 5601:localhost:5601 ubuntu@<ELASTIC-IP> "sudo kubectl -n splendid port-forward svc/kibana 5601:5601"
+```
+Enquanto essa janela estiver aberta, o Kibana está em http://localhost:5601 e o link
+*Logs e monitorização* do menu do Admin abre o dashboard. Para fechar o túnel: `Ctrl+C`. Se o
+Kibana local (`docker-compose.elastic.yml`) estiver ligado, pára-o antes: usam a mesma porta.
+
+Gasta cerca de 2 GB de memória (Elasticsearch 1–1,5 GB, Kibana 0,5–1,3 GB) e 3 GB de disco para as
+imagens. Ver o estado:
+```bash
+sudo kubectl -n splendid get pods -l app.kubernetes.io/part-of=splendid-logs
+sudo kubectl -n splendid logs job/logs-setup     # retenção, template e importação do dashboard
 ```
 
 ## Desligar no fim

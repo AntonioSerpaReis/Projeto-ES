@@ -1,0 +1,74 @@
+# Elasticsearch de um só nó, só para os logs. Sem segurança do X-Pack: só é alcançável dentro do
+# cluster e só pelos pods dos logs (network-policy.yaml); o Kibana abre-se por túnel SSH.
+apiVersion: v1
+kind: Service
+metadata:
+  name: elasticsearch
+spec:
+  selector:
+    app.kubernetes.io/name: elasticsearch
+  ports:
+    - name: http
+      port: 9200
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: elasticsearch
+spec:
+  serviceName: elasticsearch
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: elasticsearch
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: elasticsearch
+        app.kubernetes.io/part-of: splendid-logs
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: elasticsearch
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+          ports:
+            - name: http
+              containerPort: 9200
+          env:
+            - { name: cluster.name, value: splendid-logs }
+            - { name: discovery.type, value: single-node }
+            - { name: xpack.security.enabled, value: "false" }
+            # Menos memória: sem machine learning nem descarga das bases GeoIP.
+            - { name: xpack.ml.enabled, value: "false" }
+            - { name: ingest.geoip.downloader.enabled, value: "false" }
+            # Dispensa vm.max_map_count=262144 no anfitrião (não se mexe na EC2).
+            - { name: node.store.allow_mmap, value: "false" }
+            - { name: ES_JAVA_OPTS, value: "-Xms512m -Xmx512m" }
+          # Verificações por dentro do contentor (localhost): não dependem das NetworkPolicies.
+          readinessProbe:
+            exec:
+              command: ["curl", "-sf", "-o", "/dev/null", "http://localhost:9200/_cluster/health?local=true"]
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["curl", "-s", "-o", "/dev/null", "http://localhost:9200/"]
+            initialDelaySeconds: 90
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 1Gi }
+            limits: { memory: 1536Mi }
+          volumeMounts:
+            - name: data
+              mountPath: /usr/share/elasticsearch/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi
