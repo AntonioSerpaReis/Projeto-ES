@@ -8,6 +8,7 @@ use App\Models\DepositSettlement;
 use App\Models\Devolution;
 use App\Models\DevolutionItem;
 use App\Models\Equipment;
+use App\Models\Notification;
 use App\Models\Payment;
 use App\Models\Rental;
 use App\Models\Reservation;
@@ -45,7 +46,7 @@ class AcertosApiTest extends TestCase
     {
         parent::setUp();
 
-        $this->client = User::factory()->create();
+        $this->client = User::factory()->create(['name' => 'Rui Costa']);
         $this->reservation = Reservation::factory()->create(['user_id' => $this->client->id, 'status' => 'completed']);
         Payment::factory()->create([
             'reservations_id' => $this->reservation->id, 'type' => 'deposit', 'amount' => 100, 'status' => 'completed',
@@ -121,6 +122,8 @@ class AcertosApiTest extends TestCase
             ->assertJsonPath('data.dispute_reason', 'O risco já existia no levantamento.');
 
         $this->assertDatabaseHas('notifications', ['users_id' => $admin->id, 'title' => 'Acerto contestado']);
+        // O Admin vê quem contestou.
+        $this->assertStringStartsWith('O cliente Rui Costa contestou', Notification::query()->where('users_id', $admin->id)->where('title', 'Acerto contestado')->value('message'));
 
         // Contestado: o job do fim do prazo não lhe toca.
         $this->travel(49)->hours();

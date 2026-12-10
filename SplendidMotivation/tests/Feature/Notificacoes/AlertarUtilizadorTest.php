@@ -33,7 +33,7 @@ class AlertarUtilizadorTest extends TestCase
     {
         parent::setUp();
 
-        $this->client = User::factory()->create();
+        $this->client = User::factory()->create(['name' => 'João Silva']);
         $this->reservation = Reservation::factory()->create([
             'user_id' => $this->client->id,
             'status' => 'confirmed',
@@ -87,7 +87,7 @@ class AlertarUtilizadorTest extends TestCase
         ]);
         $this->assertDatabaseHas('notifications', [
             'users_id' => $driver->id, 'type' => 'delivery', 'title' => 'Nova entrega atribuída',
-            'message' => "Entrega {$this->ref()} · 12 dez, 16:00 · Lagoa. Criada após confirmação do pagamento.",
+            'message' => "Entrega {$this->ref()} · João Silva · 12 dez, 16:00 · Lagoa. Criada após confirmação do pagamento.",
         ]);
         $this->assertDatabaseHas('notifications', [
             'users_id' => $collector->id, 'type' => 'pickup', 'title' => 'Nova recolha atribuída',

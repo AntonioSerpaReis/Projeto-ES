@@ -122,7 +122,7 @@ class AvisosReservaTest extends TestCase
         foreach ([$this->admin, $this->staff] as $member) {
             $this->assertDatabaseHas('notifications', [
                 'users_id' => $member->id, 'type' => 'reservation', 'title' => 'Nova reserva', 'reservations_id' => $reservation->id,
-                'message' => "Reserva {$this->ref($reservation)} · 12 a 15 dez · Entrega 12 dez, 16:00. Pagamento confirmado.",
+                'message' => "Reserva {$this->ref($reservation)} · Ana Ribeiro · 12 a 15 dez · Entrega 12 dez, 16:00. Pagamento confirmado.",
             ]);
         }
         Mail::assertSent(AlertaMail::class, fn (AlertaMail $m) => $m->hasTo('admin@exemplo.pt') && $m->heading === 'Nova reserva');
@@ -196,7 +196,7 @@ class AvisosReservaTest extends TestCase
         foreach ([$this->admin, $this->staff] as $member) {
             $this->assertDatabaseHas('notifications', [
                 'users_id' => $member->id, 'type' => 'reminder', 'title' => 'Devolução a vencer',
-                'message' => "A reserva {$ref} termina hoje (11 dez). Devolução no armazém.",
+                'message' => "A reserva {$ref} (Ana Ribeiro) termina hoje (11 dez). Devolução no armazém.",
             ]);
         }
         Mail::assertSent(AlertaMail::class, 2);

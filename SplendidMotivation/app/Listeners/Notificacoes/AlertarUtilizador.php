@@ -80,6 +80,7 @@ class AlertarUtilizador implements EventHandler
         $period = $this->period($reservation);
         $receipt = $this->comprovativos->forReservation($reservation->id);
         $client = $this->perfis->contactFor((int) $reservation->user_id);
+        $clientName = $this->clientName($reservation->id, (int) $reservation->user_id);
 
         $this->notificacoes->notify(
             (int) $reservation->user_id,
@@ -98,6 +99,7 @@ class AlertarUtilizador implements EventHandler
             $assigned[] = $stop['staff_id'];
             $details = array_filter([
                 ($isCollection ? 'Recolha ' : 'Entrega ').$ref,
+                $clientName,
                 $this->dateTime($stop['scheduled_at']),
                 $stop['city'],
             ]);
@@ -113,6 +115,7 @@ class AlertarUtilizador implements EventHandler
 
         $details = array_filter([
             "Reserva {$ref}",
+            $clientName,
             $period,
             $this->stopsSummary($reservation->id),
         ]);
@@ -289,12 +292,13 @@ class AlertarUtilizador implements EventHandler
         );
 
         if ($outstanding > 0) {
+            $refClient = $this->refWithClient($ref, $reservationId, $userId);
             foreach ($this->perfis->teamMemberIds(['admin']) as $memberId) {
                 $this->notificacoes->notify(
                     $memberId,
                     'deposit',
                     'Valor em dívida',
-                    "Reserva {$ref}: ficaram por pagar ".self::euro($outstanding).' acima da caução. O cliente foi avisado e pode pagar na página do acerto.',
+                    "Reserva {$refClient}: ficaram por pagar ".self::euro($outstanding).' acima da caução. O cliente foi avisado e pode pagar na página do acerto.',
                     $reservationId,
                 );
             }
@@ -320,12 +324,13 @@ class AlertarUtilizador implements EventHandler
         $deposit = (float) ($event->data['deposit'] ?? 0);
 
         if ($event->string('status') === 'review') {
+            $refClient = $this->refWithClient($ref, $reservationId, $userId);
             foreach ($this->perfis->teamMemberIds(['admin']) as $adminId) {
                 $this->notificacoes->notify(
                     $adminId,
                     'deposit',
                     'Danos para aprovar',
-                    "Reserva {$ref}: danos de ".self::euro($damage).' (caução de '.self::euro($deposit).'). Revê o valor antes de o cliente ser avisado.',
+                    "Reserva {$refClient}: danos de ".self::euro($damage).' (caução de '.self::euro($deposit).'). Revê o valor antes de o cliente ser avisado.',
                     $reservationId,
                 );
             }
@@ -362,13 +367,15 @@ class AlertarUtilizador implements EventHandler
         }
 
         $ref = ReservaService::reference($reservationId);
+        $clientName = $this->clientName($reservationId, $event->int('user_id'));
+        $who = $clientName !== null ? "O cliente {$clientName}" : 'O cliente';
 
         foreach ($this->perfis->teamMemberIds(['admin']) as $adminId) {
             $this->notificacoes->notify(
                 $adminId,
                 'deposit',
                 'Acerto contestado',
-                "O cliente contestou o acerto da reserva {$ref} (".self::euro((float) ($event->data['amount_due'] ?? 0)).'). A cobrança está suspensa até decidires.',
+                "{$who} contestou o acerto da reserva {$ref} (".self::euro((float) ($event->data['amount_due'] ?? 0)).'). A cobrança está suspensa até decidires.',
                 $reservationId,
             );
         }
@@ -404,12 +411,14 @@ class AlertarUtilizador implements EventHandler
             return;
         }
 
+        $refClient = $this->refWithClient(ReservaService::reference($reservationId), $reservationId, $event->int('user_id'));
+
         foreach ($this->perfis->teamMemberIds(['admin']) as $adminId) {
             $this->notificacoes->notify(
                 $adminId,
                 'deposit',
                 'Dívida paga',
-                'Reserva '.ReservaService::reference($reservationId).': o cliente pagou '.self::euro((float) ($event->data['outstanding'] ?? 0)).' que estavam em dívida.',
+                "Reserva {$refClient}: o cliente pagou ".self::euro((float) ($event->data['outstanding'] ?? 0)).' que estavam em dívida.',
                 $reservationId,
             );
         }
@@ -431,6 +440,30 @@ class AlertarUtilizador implements EventHandler
             'Manutenção concluída',
             "{$name} voltou a ficar disponível no catálogo.",
         );
+    }
+
+    /**
+     * Nome do cliente da reserva, para as notificações da equipa (Staff e Admin). Usa o `user_id` do
+     * evento ou, se não vier, o da reserva; null se o cliente já não existir.
+     */
+    private function clientName(int $reservationId, ?int $userId): ?string
+    {
+        $userId ??= $this->reservas->find($reservationId)?->user_id;
+        if ($userId === null) {
+            return null;
+        }
+
+        $name = $this->perfis->namesFor([(int) $userId])[(int) $userId] ?? null;
+
+        return blank($name) ? null : $name;
+    }
+
+    /** "#0042 (João Silva)" ou só "#0042" se não houver nome. */
+    private function refWithClient(string $ref, int $reservationId, ?int $userId): string
+    {
+        $name = $this->clientName($reservationId, $userId);
+
+        return $name === null ? $ref : "{$ref} ({$name})";
     }
 
     private static function euro(float $value): string
@@ -486,12 +519,14 @@ class AlertarUtilizador implements EventHandler
             email: false,
         );
 
+        $refClient = $this->refWithClient($ref, $reservation->id, (int) $reservation->user_id);
+
         foreach ($this->perfis->teamMemberIds() as $memberId) {
             $this->notificacoes->notify(
                 $memberId,
                 'reminder',
                 'Devolução a vencer',
-                "A reserva {$ref} termina hoje".($day !== '' ? " ({$day})" : '').'. '.$return['team'],
+                "A reserva {$refClient} termina hoje".($day !== '' ? " ({$day})" : '').'. '.$return['team'],
                 $reservation->id,
             );
         }
