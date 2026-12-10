@@ -5,7 +5,7 @@ const sections = [
     {
         title: 'Responsável pelo tratamento',
         paragraphs: [
-            'A Splendid Motivation, com armazém na Rua Engenheiro Costa Matos, Zona Industrial dos Valdos, Relva, Ponta Delgada, é a responsável pelo tratamento dos dados pessoais recolhidos nesta plataforma. Contacto: geral@splendimotivation.pt.',
+            'A Splendid Motivation, com armazém na Rua Engenheiro Costa Matos, Zona Industrial dos Valdos, Relva, Ponta Delgada, é a responsável pelo tratamento dos dados pessoais recolhidos nesta plataforma. Contacto: splendidmotivation.projetoes@gmail.com.',
         ],
     },
     {
@@ -43,7 +43,7 @@ const sections = [
     {
         title: 'Os teus direitos',
         paragraphs: [
-            'Tens direito de acesso, retificação, apagamento, limitação, portabilidade e oposição. Podes alterar os teus dados na página Perfil e exercer os restantes direitos por email para geral@splendimotivation.pt.',
+            'Tens direito de acesso, retificação, apagamento, limitação, portabilidade e oposição. Podes alterar os teus dados na página Perfil e exercer os restantes direitos por email para splendidmotivation.projetoes@gmail.com.',
             'Podes também apresentar reclamação à Comissão Nacional de Proteção de Dados (CNPD).',
         ],
     },

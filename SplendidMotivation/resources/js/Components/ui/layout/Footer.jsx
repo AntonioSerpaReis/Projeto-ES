@@ -17,7 +17,7 @@ const columns = [
         id: 'contactos',
         title: 'CONTACTOS',
         items: [
-            { label: 'geral@splendimotivation.pt', href: 'mailto:geral@splendimotivation.pt', external: true },
+            { label: 'splendidmotivation.projetoes@gmail.com', href: 'mailto:splendidmotivation.projetoes@gmail.com', external: true },
             { label: '+351 296 000 000', href: 'tel:+351296000000', external: true },
             { label: 'Rua Engenheiro Costa Matos, Zona Industrial dos Valdos, Relva, 9500 Ponta Delgada, Açores' },
             { label: 'Seg–Sex · 9h00–18h00' },
@@ -35,7 +35,8 @@ const columns = [
 ];
 
 function FooterItem({ label, href, external }) {
-    const className = 'text-sm+ text-text-muted transition hover:text-text';
+    // break-words: o email de contacto é comprido e não cabe numa coluna estreita (tablet)
+    const className = 'break-words text-sm+ text-text-muted transition hover:text-text';
 
     if (!href) {
         return <p className="text-sm+ text-text-muted">{label}</p>;
