@@ -230,7 +230,7 @@ class OperacoesController extends Controller
         };
     }
 
-    /** Aba Entregas (ecrã 29): só as entregas do dia, com a sua rota. */
+    /** Aba Entregas (ecrã 29): só as entregas do dia, com a sua rota. O Admin vê a de um colaborador, só para consulta. */
     public function entregas(PainelEntregasRequest $request): Response
     {
         return $this->panel($request, Delivery::TYPE_DELIVERY);
@@ -246,13 +246,26 @@ class OperacoesController extends Controller
     {
         $order = $request->order();
         $collections = $type === Delivery::TYPE_COLLECTION;
-        $plan = $this->entregasStaff->dayPlan($request->user(), $request->day(), $order, $request->boolean('refresh'), $type);
+
+        // O Admin escolhe de que colaborador vê o painel (só consulta); o Staff vê o seu.
+        try {
+            $collaborator = $this->entregasStaff->collaboratorFor($request->user(), $request->collaboratorId(), $request->day());
+        } catch (ModelNotFoundException) {
+            abort(404);
+        } catch (AccessDeniedHttpException $e) {
+            abort(403, $e->getMessage());
+        }
+
+        $plan = $this->entregasStaff->dayPlan($collaborator['id'] ?? null, $request->day(), $order, $request->boolean('refresh'), $type);
         $route = $plan['route'];
         $today = EntregasStaffService::today();
         $done = $plan['kpis']['deliveries_completed_today'];
 
         return Inertia::render($collections ? 'Staff/Recolhas' : 'Staff/Entregas', [
             'kind' => $collections ? 'recolhas' : 'entregas',
+            'read_only' => EntregasStaffService::isReadOnly($request->user()),
+            'collaborators' => $this->entregasStaff->collaborators($request->user()),
+            'collaborator' => $collaborator,
             'date' => $plan['date'],
             'today' => $today->toDateString(),
             'order' => $order,
@@ -358,6 +371,9 @@ class OperacoesController extends Controller
             'started' => $d['started_at'] !== null,
             'start_label' => $collection ? __('Iniciar recolha') : __('Iniciar entrega'),
             'back' => $collection ? 'ops.recolhas' : 'ops.entregas',
+            // Admin: só consulta, e o "voltar" regressa ao painel do mesmo colaborador
+            'read_only' => EntregasStaffService::isReadOnly($request->user()),
+            'collaborator' => EntregasStaffService::isReadOnly($request->user()) ? $d['staff_id'] : null,
             'complete_label' => $collection ? __('Marcar como recolhida') : __('Marcar como entregue'),
             'eta' => $leg !== null
                 ? ['minutes' => "{$leg['duration_min']} min", 'detail' => __(':km · chegada às :time', ['km' => self::km($leg['distance_km']), 'time' => $eta])]
