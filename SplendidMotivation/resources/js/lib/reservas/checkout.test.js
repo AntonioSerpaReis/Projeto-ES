@@ -32,14 +32,23 @@ describe('checkout', () => {
     it('gera janelas de entrega e recolha sem as que já passaram', () => {
         const slots = deliverySlots(items, new Date('2026-12-01T00:00:00'));
         expect(slots.delivery.map((s) => s.label)).toEqual([
+            '11 dez 2026 · 09:00–11:00',
+            '11 dez 2026 · 11:00–13:00',
+            '11 dez 2026 · 14:00–16:00',
+            '11 dez 2026 · 16:00–18:00',
             '12 dez 2026 · 09:00–11:00',
             '12 dez 2026 · 11:00–13:00',
-            '11 dez 2026 · 16:00–18:00',
         ]);
         expect(slots.collection[0]).toEqual({ value: '2026-12-16T10:00:00', label: '16 dez 2026 · 10:00–12:00' });
 
         const late = deliverySlots(items, new Date('2026-12-12T10:00:00'));
         expect(late.delivery.map((s) => s.value)).toEqual(['2026-12-12T11:00:00']);
+
+        // Na véspera à tarde ainda há janelas (antes só sobrava uma e a caixa podia ficar vazia).
+        const eve = deliverySlots(items, new Date('2026-12-11T15:00:00'));
+        expect(eve.delivery.map((s) => s.value)).toEqual(['2026-12-11T16:00:00', '2026-12-12T09:00:00', '2026-12-12T11:00:00']);
+
+        expect(deliverySlots(items, new Date('2026-12-12T12:00:00')).delivery).toEqual([]);
     });
 
     it('só deixa levantar no dia de início ou até N dias antes', () => {

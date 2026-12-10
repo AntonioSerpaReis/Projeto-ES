@@ -63,6 +63,8 @@ export default function Checkout({
     const saved = useMemo(() => loadCheckout(), []);
     const pickupRange = useMemo(() => pickupDateRange(cart.items, pickupDaysBefore, saved?.pickup?.date), [cart.items, pickupDaysBefore, saved]);
     const slots = useMemo(() => deliverySlots(cart.items), [cart.items]);
+    // Por omissão, a primeira janela no dia de início (a mais perto do evento); senão a primeira que houver.
+    const defaultDeliverySlot = (slots.delivery.find((s) => s.value.startsWith(cart.items.map((i) => i.start_date).sort()[0])) ?? slots.delivery[0])?.value ?? '';
 
     const [contact, setContact] = useState(() => ({
         name: saved?.contact?.name ?? profile.name ?? '',
@@ -75,7 +77,7 @@ export default function Checkout({
     const [pickupTime, setPickupTime] = useState(saved?.pickup?.time ?? '10:00');
     // Morada escolhida na pesquisa (com coordenadas); volta a aparecer se o cliente regressar do pagamento.
     const [place, setPlace] = useState(() => (saved?.delivery?.latitude ? { ...saved.delivery } : null));
-    const [deliverySlot, setDeliverySlot] = useState(slots.delivery[0]?.value ?? '');
+    const [deliverySlot, setDeliverySlot] = useState(defaultDeliverySlot);
     const [collectionSlot, setCollectionSlot] = useState(slots.collection[0]?.value ?? '');
     const [assembly, setAssembly] = useState(saved?.delivery?.assembly ?? false);
     const [terms, setTerms] = useState(false);
@@ -116,6 +118,8 @@ export default function Checkout({
         ? 'Preenche os dados de contacto para continuar.'
         : fulfilment === 'pickup' && !pickupDateOk
           ? `Escolhe uma data de levantamento no dia de início do aluguer ou até ${pickupDaysBefore} dias antes.`
+        : fulfilment === 'delivery' && slots.delivery.length === 0
+          ? 'Já não há horários de entrega para estas datas. Escolhe o levantamento na sede ou muda as datas no carrinho.'
         : fulfilment === 'delivery' && !place
           ? 'Procura a morada do evento e escolhe-a na lista para continuar.'
           : fulfilment === 'delivery' && !POSTAL_CODE.test(place.postal_code ?? '')
@@ -196,6 +200,11 @@ export default function Checkout({
                                     }
                                 >
                                     <DeliveryAddress value={place} onChange={setPlace} deliveryFee={deliveryFee}>
+                                    {slots.delivery.length === 0 ? (
+                                        <p role="alert" className="rounded border border-border bg-surface-2 px-4 py-3 text-sm text-text-muted">
+                                            Já não há horários de entrega para estas datas. Escolhe o levantamento na sede ou muda as datas no carrinho.
+                                        </p>
+                                    ) : (
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <Field label="Entrega">
                                             <select className={fieldClasses} value={deliverySlot} onChange={(e) => setDeliverySlot(e.target.value)}>
@@ -216,6 +225,7 @@ export default function Checkout({
                                             </select>
                                         </Field>
                                     </div>
+                                    )}
                                     </DeliveryAddress>
                                     <label className="flex cursor-pointer items-center gap-2.5">
                                         <input

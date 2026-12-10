@@ -82,17 +82,26 @@ export function pickupDateRange(items, daysBefore, saved = null, now = new Date(
 }
 
 /**
- * Janelas de entrega (no dia de início ou na véspera) e de recolha (no fim do aluguer), sem as
- * que já passaram. Seguem para a API em `delivery.scheduled_at` e `delivery.collection_scheduled_at`.
+ * Janelas de entrega (na véspera ou no dia de início, como o servidor aceita) e de recolha (no fim
+ * do aluguer), sem as que já passaram. Seguem para a API em `delivery.scheduled_at` e
+ * `delivery.collection_scheduled_at`.
  */
 export function deliverySlots(items, now = new Date()) {
     const { start, end } = rentalPeriod(items);
     if (!start) return { delivery: [], collection: [] };
 
     const future = (s) => new Date(s.value) > now;
+    const eve = addDays(start, -1);
 
     return {
-        delivery: [slot(start, '09:00', '11:00'), slot(start, '11:00', '13:00'), slot(addDays(start, -1), '16:00', '18:00')].filter(future),
+        delivery: [
+            slot(eve, '09:00', '11:00'),
+            slot(eve, '11:00', '13:00'),
+            slot(eve, '14:00', '16:00'),
+            slot(eve, '16:00', '18:00'),
+            slot(start, '09:00', '11:00'),
+            slot(start, '11:00', '13:00'),
+        ].filter(future),
         collection: [slot(end, '10:00', '12:00'), slot(end, '14:00', '16:00'), slot(addDays(end, 1), '10:00', '12:00')].filter(future),
     };
 }
