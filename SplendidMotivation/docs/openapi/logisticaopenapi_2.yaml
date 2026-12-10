@@ -458,7 +458,15 @@ paths:
                 id_document_number:
                   type: string
                   maxLength: 50
+                  description: Cartão de Cidadão no formato `12345678 9 ZZ1`; passaporte com 6 a 9 letras ou algarismos.
                   example: "12345678 9 ZZ1"
+                client_nif:
+                  type: string
+                  pattern: '^\d{9}$'
+                  description: >
+                    NIF dito pelo cliente no balcão (9 algarismos, com dígito de controlo). Tem de ser o NIF da conta do
+                    cliente (422 se não for); não é guardado.
+                  example: "123456789"
                 pickup_notes:
                   type: [string, "null"]
                   example: "Estado visual do equipamento, acessórios entregues..."
@@ -466,6 +474,7 @@ paths:
                 - items_verification
                 - id_document_type
                 - id_document_number
+                - client_nif
       responses:
         '200':
           description: Levantamento registado com sucesso.

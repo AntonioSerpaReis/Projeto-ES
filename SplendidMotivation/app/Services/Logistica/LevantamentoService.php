@@ -7,6 +7,7 @@ use App\Models\Reservation;
 use App\Models\User;
 use App\Services\Pagamentos\PagamentoQueryService;
 use App\Services\Reservas\ReservaService;
+use App\Services\Utilizadores\ProfileService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +24,7 @@ class LevantamentoService
     public function __construct(
         private readonly ReservaService $reservas,
         private readonly PagamentoQueryService $pagamentos,
+        private readonly ProfileService $perfis,
     ) {}
 
     /**
@@ -50,7 +52,7 @@ class LevantamentoService
     }
 
     /**
-     * @param  array{items_verification: array<int, array{equipment_id: int, checked: bool}>, id_document_type: string, id_document_number: string, pickup_notes?: string|null}  $data
+     * @param  array{items_verification: array<int, array{equipment_id: int, checked: bool}>, id_document_type: string, id_document_number: string, client_nif: string, pickup_notes?: string|null}  $data
      *
      * @throws ModelNotFoundException reserva inexistente (404)
      * @throws ValidationException reserva que não se pode levantar ou itens por verificar (422)
@@ -61,6 +63,14 @@ class LevantamentoService
 
         if (($blocker = $this->blocker($reservation)) !== null) {
             throw ValidationException::withMessages(['reservation' => $blocker]);
+        }
+
+        // Identificação: o NIF dito pelo cliente tem de ser o da conta (não se mostra o da conta ao Staff).
+        $accountNif = (string) ($this->perfis->nifFor((int) $reservation->user_id) ?? '');
+        if ($accountNif !== '' && $accountNif !== (string) ($data['client_nif'] ?? '')) {
+            throw ValidationException::withMessages(['client_nif' => __('O NIF não corresponde ao da conta de :name. Confirma a identidade do cliente.', [
+                'name' => $reservation->user?->name ?? __('cliente'),
+            ])]);
         }
 
         $checked = collect($data['items_verification'])
