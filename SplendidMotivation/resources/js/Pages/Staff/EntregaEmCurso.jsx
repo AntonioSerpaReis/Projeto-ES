@@ -195,20 +195,25 @@ export default function EntregaEmCurso({ delivery: d }) {
                         ))}
                     </section>
 
-                    {!d.done && !d.started && (
+                    {readOnly && (
+                        <p role="status" className="rounded-card border border-border bg-surface px-4 py-3 text-sm text-text-muted">
+                            Só consulta: quem inicia e conclui esta {d.type === 'Recolha' ? 'recolha' : 'entrega'} é o colaborador atribuído.
+                        </p>
+                    )}
+                    {!readOnly && !d.done && !d.started && (
                         <Button className="w-full" onClick={start} disabled={starting}>
                             {d.start_label ?? 'Iniciar entrega'}
                         </Button>
                     )}
                     <Button
-                        variant={!d.done && !d.started ? 'outline' : 'primary'}
+                        variant={readOnly || (!d.done && !d.started) ? 'outline' : 'primary'}
                         href={d.directions_url}
                         external
                         target="_blank"
                         rel="noopener noreferrer"
                         className="w-full"
                     >
-                        Iniciar navegação
+                        {readOnly ? 'Ver no mapa' : 'Iniciar navegação'}
                     </Button>
                     {d.phone && (
                         <Button variant="outline" href={`tel:${d.phone.replace(/\s/g, '')}`} external className="w-full">
@@ -219,7 +224,7 @@ export default function EntregaEmCurso({ delivery: d }) {
                         <p className="rounded-card border border-border px-4 py-3 text-center text-sm+ font-semibold text-text">
                             {d.status}
                         </p>
-                    ) : (
+                    ) : readOnly ? null : (
                         <Button
                             variant="outline"
                             className="w-full"
@@ -235,17 +240,21 @@ export default function EntregaEmCurso({ delivery: d }) {
                             {notice.text}
                         </p>
                     )}
-                    <button type="button" onClick={() => setReporting(true)} className="self-start text-sm text-text-muted hover:text-text">
-                        Reportar problema na {d.type === 'Recolha' ? 'recolha' : 'entrega'}
-                    </button>
-                    <ProblemModal
-                        show={reporting}
-                        deliveryId={d.id}
-                        onClose={(sent) => {
-                            setReporting(false);
-                            if (sent) setNotice({ ok: true, text: 'Problema registado. O administrador vai ser avisado.' });
-                        }}
-                    />
+                    {!readOnly && (
+                        <>
+                            <button type="button" onClick={() => setReporting(true)} className="self-start text-sm text-text-muted hover:text-text">
+                                Reportar problema na {d.type === 'Recolha' ? 'recolha' : 'entrega'}
+                            </button>
+                            <ProblemModal
+                                show={reporting}
+                                deliveryId={d.id}
+                                onClose={(sent) => {
+                                    setReporting(false);
+                                    if (sent) setNotice({ ok: true, text: 'Problema registado. O administrador vai ser avisado.' });
+                                }}
+                            />
+                        </>
+                    )}
                 </div>
             </div>
         </StaffLayout>
