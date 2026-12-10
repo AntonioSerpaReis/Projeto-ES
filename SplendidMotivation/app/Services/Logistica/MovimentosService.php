@@ -68,21 +68,25 @@ class MovimentosService
 
     /**
      * Página Devoluções: tudo o que falta receber no armazém, do mais urgente para o menos urgente —
-     * recolhido pela carrinha (por conferir), em atraso, hoje e nos próximos `$days` dias.
+     * recolhido pela carrinha (por conferir), em atraso, as previstas para `$day` (hoje por omissão)
+     * e as dos próximos `$days` dias. As métricas são sempre de hoje.
      *
-     * @return array{date: string, until: string, metrics: array<string, int>, collected: array, overdue: array, today: array, upcoming: array}
+     * @return array{date: string, today: string, until: string, metrics: array<string, int>, collected: array, overdue: array, day: array, upcoming: array}
      */
-    public function pendingReturns(int $days = 7): array
+    public function pendingReturns(int $days = 7, ?Carbon $day = null): array
     {
         $today = self::today();
+        $day ??= $today;
         $until = $today->copy()->addDays($days);
-        $rows = collect($this->returns($today, $until));
+        $rows = collect($this->returns($today, $day->isAfter($until) ? $day : $until));
 
         $collected = $rows->where('collected', true)->values();
         $rest = $rows->where('collected', false);
+        $date = $day->toDateString();
 
         return [
-            'date' => $today->toDateString(),
+            'date' => $date,
+            'today' => $today->toDateString(),
             'until' => $until->toDateString(),
             'metrics' => [
                 'collected' => $collected->count(),
@@ -95,8 +99,10 @@ class MovimentosService
             ],
             'collected' => $collected->all(),
             'overdue' => $rest->where('status', 'overdue')->values()->all(),
-            'today' => $rest->where('status', 'due')->where('end_date', $today->toDateString())->values()->all(),
-            'upcoming' => $rest->where('status', 'due')->where('end_date', '>', $today->toDateString())->values()->all(),
+            // Previstas para o dia escolhido (num dia passado, são as que ficaram em atraso nesse dia).
+            'day' => $rest->where('end_date', $date)->values()->all(),
+            'upcoming' => $rest->where('status', 'due')->where('end_date', '>', $today->toDateString())
+                ->where('end_date', '<=', $until->toDateString())->where('end_date', '!=', $date)->values()->all(),
         ];
     }
 

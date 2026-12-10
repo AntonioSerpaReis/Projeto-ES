@@ -38,19 +38,10 @@ class OperacoesController extends Controller
         $day = $request->day();
         $m = $this->movimentos->day($day);
         $metrics = $m['metrics'];
-        $today = MovimentosService::today();
-
-        $label = fn (Carbon $d) => self::shortDate($d->toDateString()).' '.$d->year;
-        $options = [
-            $today->toDateString() => __('Hoje · :date', ['date' => $label($today)]),
-            $today->copy()->addDay()->toDateString() => __('Amanhã · :date', ['date' => $label($today->copy()->addDay())]),
-        ];
-        $options[$m['date']] ??= $label($day);
-        ksort($options);
 
         return Inertia::render('Staff/Levantamentos', [
             'date' => $m['date'],
-            'days' => array_map(fn ($value, $label) => ['value' => $value, 'label' => $label], array_keys($options), $options),
+            'today' => MovimentosService::today()->toDateString(),
             'stats' => [
                 ['label' => __('Levantamentos hoje'), 'value' => (string) $metrics['pickups_today'], 'hint' => trans_choice(':count já concluído|:count já concluídos', $metrics['pickups_completed'])],
                 // Só as que terminam no dia (como na aba Devoluções); as em atraso contam no cartão seguinte.
@@ -69,10 +60,10 @@ class OperacoesController extends Controller
         ]);
     }
 
-    /** Aba Devoluções: por conferir, em atraso, hoje e próximos 7 dias (componentes do ecrã 25). */
-    public function devolucoes(): Response
+    /** Aba Devoluções: por conferir, em atraso, as do dia escolhido (hoje por omissão) e próximos 7 dias (componentes do ecrã 25). */
+    public function devolucoes(MovimentosRequest $request): Response
     {
-        $p = $this->movimentos->pendingReturns();
+        $p = $this->movimentos->pendingReturns(day: $request->day());
         $m = $p['metrics'];
         $tz = config('app.display_timezone');
 
@@ -85,18 +76,20 @@ class OperacoesController extends Controller
                 $r['collected'] => __('Recolhida'),
                 $r['status'] === 'overdue' => self::shortDate($r['end_date']).' · '.trans_choice(':count dia|:count dias', $r['days_late']),
                 $r['collection_scheduled_at'] !== null => self::shortDate($r['end_date']).' · '.__('recolha :time', ['time' => Carbon::parse($r['collection_scheduled_at'])->setTimezone($tz)->format('H:i')]),
-                $r['end_date'] === $p['date'] => __('Hoje'),
+                $r['end_date'] === $p['today'] => __('Hoje'),
                 default => self::shortDate($r['end_date']),
             },
             'status' => match (true) {
                 $r['collected'] => 'collected',
                 $r['status'] === 'overdue' => 'late',
-                $r['end_date'] === $p['date'] => 'to_return',
+                $r['end_date'] === $p['today'] => 'to_return',
                 default => 'scheduled',
             },
         ];
 
         return Inertia::render('Staff/Devolucoes', [
+            'date' => $p['date'],
+            'today' => $p['today'],
             'stats' => [
                 ['label' => __('Por conferir'), 'value' => (string) $m['collected'], 'hint' => __('recolhidas pela carrinha')],
                 ['label' => __('Em atraso'), 'value' => (string) $m['overdue'], 'hint' => __('taxa de atraso aplicável')],
@@ -106,7 +99,12 @@ class OperacoesController extends Controller
             'sections' => [
                 ['id' => 'por-conferir', 'title' => __('Por conferir'), 'rows' => array_map($row, $p['collected'])],
                 ['id' => 'em-atraso', 'title' => __('Em atraso'), 'rows' => array_map($row, $p['overdue'])],
-                ['id' => 'hoje', 'title' => __('Devoluções de hoje'), 'rows' => array_map($row, $p['today'])],
+                [
+                    'id' => 'dia',
+                    'title' => $p['date'] === $p['today'] ? __('Devoluções de hoje') : __('Devoluções de :date', ['date' => self::shortDate($p['date'])]),
+                    'rows' => array_map($row, $p['day']),
+                    'always' => true,
+                ],
                 ['id' => 'proximas', 'title' => __('Próximos 7 dias'), 'rows' => array_map($row, $p['upcoming'])],
             ],
         ]);
@@ -257,7 +255,7 @@ class OperacoesController extends Controller
         return Inertia::render($collections ? 'Staff/Recolhas' : 'Staff/Entregas', [
             'kind' => $collections ? 'recolhas' : 'entregas',
             'date' => $plan['date'],
-            'days' => $this->dayOptions($today, $plan),
+            'today' => $today->toDateString(),
             'order' => $order,
             'orders' => [
                 ['value' => EntregasStaffService::ORDER_TIME, 'label' => __('Por hora marcada')],
@@ -377,25 +375,6 @@ class OperacoesController extends Controller
             ],
             'directions_url' => sprintf('https://www.google.com/maps/dir/?api=1&destination=%s,%s&travelmode=driving', $d['latitude'], $d['longitude']),
         ]]);
-    }
-
-    /**
-     * Opções do seletor de dia: hoje, amanhã e os dias com entregas.
-     *
-     * @return array<int, array{value: string, label: string}>
-     */
-    private function dayOptions(Carbon $today, array $plan): array
-    {
-        $options = [
-            $today->toDateString() => __('Hoje · :date', ['date' => self::shortDate($today->toDateString())]),
-            $today->copy()->addDay()->toDateString() => __('Amanhã · :date', ['date' => self::shortDate($today->copy()->addDay()->toDateString())]),
-        ];
-        foreach ([$plan['date'], ...array_column($plan['upcoming_days'], 'date')] as $date) {
-            $options[$date] ??= self::shortDate($date);
-        }
-        ksort($options);
-
-        return array_map(fn ($value, $label) => ['value' => $value, 'label' => $label], array_keys($options), $options);
     }
 
     /** Percurso inteiro no Google Maps (abre a app de navegação no telemóvel). */

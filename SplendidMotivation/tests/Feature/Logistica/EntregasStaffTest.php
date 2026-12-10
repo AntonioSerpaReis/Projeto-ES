@@ -403,7 +403,7 @@ class EntregasStaffTest extends TestCase
                 ->where('stops.2.late', true)
                 ->has('map.path', 5)
                 ->where('map.stops.0.label', '1')
-                ->where('days.0.label', 'Hoje · 12 dez')
+                ->where('today', '2026-12-12')
                 ->etc());
     }
 

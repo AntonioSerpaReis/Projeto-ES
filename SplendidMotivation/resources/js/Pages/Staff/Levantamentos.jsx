@@ -1,3 +1,4 @@
+import DayPicker from '@/Components/Logistica/DayPicker';
 import MovementsTable, { smallButton as small } from '@/Components/Logistica/MovementsTable';
 import Button from '@/Components/ui/forms/Button';
 import PageHeader from '@/Components/ui/layout/PageHeader';
@@ -14,8 +15,8 @@ const pickupStatus = {
     to_pick_up: { label: 'Por levantar', variant: 'outline' },
 };
 
-export default function Levantamentos({ date, days, stats, pickups }) {
-    const isToday = days[0]?.value === date;
+export default function Levantamentos({ date, today, stats, pickups }) {
+    const isToday = date === today;
 
     return (
         <StaffLayout active="levantamentos">
@@ -25,18 +26,11 @@ export default function Levantamentos({ date, days, stats, pickups }) {
                 title="Levantamentos"
                 subtitle="Reservas com levantamento no armazém. Regista a entrega do equipamento ao cliente."
                 actions={
-                    <select
-                        aria-label="Dia"
-                        value={date}
-                        onChange={(e) => router.get(route('ops.levantamentos'), { date: e.target.value }, { preserveScroll: true })}
-                        className="rounded border border-border bg-bg py-3 pl-4 pr-9 text-sm+ font-medium text-text focus:border-text focus:ring-0"
-                    >
-                        {days.map((d) => (
-                            <option key={d.value} value={d.value}>
-                                {d.label}
-                            </option>
-                        ))}
-                    </select>
+                    <DayPicker
+                        date={date}
+                        today={today}
+                        onChange={(value) => router.get(route('ops.levantamentos'), { date: value }, { preserveScroll: true })}
+                    />
                 }
             />
 

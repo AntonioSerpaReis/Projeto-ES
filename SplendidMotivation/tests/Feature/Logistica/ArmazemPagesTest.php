@@ -57,7 +57,7 @@ class ArmazemPagesTest extends TestCase
         $this->actingAs($this->staff)->get('/ops/levantamentos')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Staff/Levantamentos')
                 ->where('date', '2026-12-12')
-                ->has('days', 2)
+                ->where('today', '2026-12-12')
                 ->where('stats.0.value', '1')
                 ->where('stats.2.value', '1')
                 ->where('pickups.0.id', $pickup->id)
@@ -99,6 +99,32 @@ class ArmazemPagesTest extends TestCase
                 ->has('sections.3.rows', 1)
                 ->where('sections.3.rows.0.id', $soon->id)
                 ->where('sections.3.rows.0.status', 'scheduled'));
+
+        // Outro dia no calendário: as previstas para 25 dez (fora dos 7 dias), sem repetir nas próximas.
+        $this->actingAs($this->staff)->get('/ops/devolucoes?date=2026-12-25')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Staff/Devolucoes')
+                ->where('date', '2026-12-25')
+                ->where('today', '2026-12-12')
+                ->where('stats.2.value', '1') // as métricas continuam a ser as de hoje
+                ->where('sections.2.id', 'dia')
+                ->where('sections.2.title', 'Devoluções de 25 dez')
+                ->has('sections.2.rows', 1)
+                ->where('sections.2.rows.0.time', '25 dez')
+                ->has('sections.3.rows', 1)
+                ->where('sections.3.rows.0.id', $soon->id));
+
+        $this->actingAs($this->staff)->get('/ops/devolucoes?date=amanha')->assertRedirect();
+    }
+
+    public function test_movements_page_opens_any_day(): void
+    {
+        $later = $this->reservation('confirmed', '2026-12-28', '2026-12-30');
+
+        $this->actingAs($this->staff)->get('/ops/levantamentos?date=2026-12-28')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Staff/Levantamentos')
+                ->where('date', '2026-12-28')
+                ->where('today', '2026-12-12')
+                ->where('pickups.0.id', $later->id));
     }
 
     public function test_pickup_page_shows_the_reservation_and_blocks_future_pickups(): void
