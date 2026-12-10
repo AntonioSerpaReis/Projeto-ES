@@ -111,4 +111,50 @@ describe('Staff · Entregas', () => {
         expect(screen.queryByRole('link', { name: 'Abrir no mapa' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Recalcular rota' })).toBeDisabled();
     });
+
+    describe('Admin (só consulta)', () => {
+        const admin = {
+            ...props,
+            read_only: true,
+            collaborators: [
+                { id: 3, name: 'Bruno' },
+                { id: 4, name: 'Zé' },
+            ],
+            collaborator: { id: 3, name: 'Bruno' },
+        };
+
+        it('mostra o painel do colaborador escolhido, sem o botão de navegar', async () => {
+            render(<Entregas {...admin} />);
+
+            expect(screen.getByText(/Só consulta: estás a ver as entregas de Bruno/)).toBeInTheDocument();
+            expect(screen.getByLabelText('Colaborador')).toHaveValue('3');
+            expect(screen.queryByRole('link', { name: 'Navegar' })).not.toBeInTheDocument();
+            expect(screen.getAllByRole('link', { name: 'Ver rota' })).toHaveLength(2);
+            expect(await screen.findByTestId('mapa')).toHaveTextContent('S,1,2');
+        });
+
+        it('troca de colaborador e mantém-no ao mudar de dia', async () => {
+            const user = userEvent.setup();
+            render(<Entregas {...admin} />);
+
+            await user.selectOptions(screen.getByLabelText('Colaborador'), '4');
+            expect(router.get).toHaveBeenLastCalledWith('/ops.entregas', { date: '2026-12-12', ordem: 'hora', colaborador: '4' }, { preserveScroll: true });
+
+            await user.click(screen.getByRole('button', { name: 'Dia seguinte' }));
+            expect(router.get).toHaveBeenLastCalledWith('/ops.entregas', { date: '2026-12-13', ordem: 'hora', colaborador: 3 }, { preserveScroll: true });
+        });
+
+        it('diz de quem é o painel vazio', () => {
+            render(<Entregas {...admin} kind="recolhas" collaborator={{ id: 4, name: 'Zé' }} stops={[]} />);
+
+            expect(screen.getByText('Zé não tem recolhas atribuídas neste dia.')).toBeInTheDocument();
+        });
+
+        it('sem colaboradores no Staff não mostra a lista', () => {
+            render(<Entregas {...admin} collaborators={[]} collaborator={null} stops={[]} />);
+
+            expect(screen.queryByLabelText('Colaborador')).not.toBeInTheDocument();
+            expect(screen.getByText('Ainda não há colaboradores do Staff.')).toBeInTheDocument();
+        });
+    });
 });
