@@ -10,7 +10,7 @@ info:
     e consome `reservation.*`. O mapa e a rota são desenhados no frontend (Leaflet + OpenStreetMap), mas as moradas e as rotas
     vêm de `/mapas/*`: o browser nunca chama o Nominatim nem o OpenRouteService (a chave fica no servidor).
     As entregas são criadas no `POST /checkout` (API de Pagamentos); aqui é feita a sua gestão pelo Staff.
-  version: 1.8.0
+  version: 1.9.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -565,9 +565,21 @@ paths:
         as paragens do dia (entregas e recolhas) pela ordem pedida em `order`, o percurso para o mapa (OpenRouteService, a partir
         do armazém e com regresso a ele), a chegada prevista a cada paragem e a agenda dos próximos dias. "Hoje" e as datas seguem o
         fuso `APP_DISPLAY_TIMEZONE` (Atlantic/Azores). O percurso fica em cache enquanto as paragens não mudarem.
+        O Admin, só para consulta (`read_only = true`), vê o painel de um colaborador do Staff: o pedido em `staff_id` ou, por
+        omissão, o primeiro (por nome) com paragens nesse dia. Iniciar, concluir e reportar problemas fica para o colaborador atribuído.
       security:
         - BearerAuth: []
       parameters:
+        - name: staff_id
+          in: query
+          required: false
+          description: >
+            Só para o Admin: colaborador do Staff cujo painel se quer ver. O Staff só pode pedir o seu (`staff_id` de outro
+            colaborador dá 403).
+          schema:
+            type: integer
+            format: int64
+            example: 7
         - name: type
           in: query
           required: false
@@ -607,6 +619,15 @@ paths:
               schema:
                 type: object
                 properties:
+                  staff_id:
+                    type: [integer, "null"]
+                    format: int64
+                    description: Colaborador do painel (o próprio, ou o escolhido pelo Admin); null se não houver colaboradores no Staff
+                    example: 7
+                  read_only:
+                    type: boolean
+                    description: true para o Admin (só consulta)
+                    example: false
                   kpis:
                     type: object
                     properties:
@@ -770,12 +791,19 @@ paths:
         '401':
           description: Não autenticado.
         '403':
-          description: Acesso negado (permissões de staff necessárias).
+          description: Acesso negado (permissões de staff necessárias, ou o Staff pediu o painel de outro colaborador).
+        '404':
+          description: Colaborador (`staff_id`) não encontrado ou não é do Staff.
+        '422':
+          description: Parâmetros inválidos.
 
   /staff/entregas/{id}:
     get:
       summary: Obter Detalhes da Entrega (Staff)
-      description: Retorna os dados de uma entrega (`deliveries`) atribuída ao colaborador, os contactos do cliente e os equipamentos da reserva. A navegação é feita no mapa do frontend com as coordenadas.
+      description: >
+        Retorna os dados de uma entrega (`deliveries`) atribuída ao colaborador, os contactos do cliente e os equipamentos da
+        reserva. A navegação é feita no mapa do frontend com as coordenadas. O Admin vê qualquer paragem atribuída, só para
+        consulta, com a ordem do colaborador dela.
       security:
         - BearerAuth: []
       parameters:
@@ -923,7 +951,7 @@ paths:
         '401':
           description: Não autenticado.
         '403':
-          description: Acesso negado (a paragem não está atribuída a este colaborador).
+          description: Acesso negado (a paragem não está atribuída a este colaborador, ou quem pede é o Admin, que só consulta).
         '404':
           description: Entrega não encontrada.
         '422':
@@ -965,7 +993,7 @@ paths:
         '401':
           description: Não autenticado.
         '403':
-          description: Acesso negado (a entrega não está atribuída a este colaborador).
+          description: Acesso negado (a entrega não está atribuída a este colaborador, ou quem pede é o Admin, que só consulta).
         '404':
           description: Entrega não encontrada (ou de uma reserva por pagar ou cancelada).
         '422':
@@ -1017,7 +1045,7 @@ paths:
         '401':
           description: Não autenticado.
         '403':
-          description: Acesso negado (a paragem não está atribuída a este colaborador).
+          description: Acesso negado (a paragem não está atribuída a este colaborador, ou quem pede é o Admin, que só consulta).
         '404':
           description: Entrega não encontrada.
         '422':

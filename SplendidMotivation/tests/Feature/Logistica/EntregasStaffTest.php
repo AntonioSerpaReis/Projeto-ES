@@ -531,4 +531,117 @@ class EntregasStaffTest extends TestCase
         $this->assertNull($expired->fresh()->staff_id);
         $this->assertSame($this->staff->id, $done->fresh()->staff_id); // a que já foi feita fica com quem a fez
     }
+
+    public function test_admin_sees_a_collaborators_panel_read_only(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $semParagens = User::factory()->staff()->create(['name' => 'Ana Sem Paragens']);
+        $this->staff->update(['name' => 'Bruno Com Paragens']);
+        ['longe' => $longe] = $this->threeDeliveries();
+
+        // por omissão, o primeiro colaborador (por nome) com paragens nesse dia
+        $this->actingAs($admin)->getJson('/api/v1/staff/entregas')
+            ->assertOk()
+            ->assertJsonPath('read_only', true)
+            ->assertJsonPath('staff_id', $this->staff->id)
+            ->assertJsonPath('route.total_stops', 3)
+            ->assertJsonPath('route.stops.0.address', $longe->address);
+
+        // o colaborador escolhido
+        $this->actingAs($admin)->getJson("/api/v1/staff/entregas?staff_id={$semParagens->id}")
+            ->assertOk()
+            ->assertJsonPath('staff_id', $semParagens->id)
+            ->assertJsonPath('route.total_stops', 0);
+
+        // quem não é do Staff (cliente ou Admin) não é colaborador
+        $this->actingAs($admin)->getJson('/api/v1/staff/entregas?staff_id='.User::factory()->create()->id)->assertNotFound();
+        $this->actingAs($admin)->getJson("/api/v1/staff/entregas?staff_id={$admin->id}")->assertNotFound();
+        $this->actingAs($admin)->getJson('/api/v1/staff/entregas?staff_id=abc')->assertUnprocessable();
+
+        // o Staff só vê o seu painel
+        $this->actingAs($this->staff)->getJson('/api/v1/staff/entregas')->assertJsonPath('read_only', false);
+        $this->actingAs($this->staff)->getJson("/api/v1/staff/entregas?staff_id={$this->staff->id}")->assertOk();
+        $this->actingAs($this->staff)->getJson("/api/v1/staff/entregas?staff_id={$semParagens->id}")->assertForbidden();
+    }
+
+    public function test_admin_sees_any_stop_but_cannot_act_on_it(): void
+    {
+        $admin = User::factory()->admin()->create();
+        ['perto' => $perto] = $this->threeDeliveries();
+
+        $this->actingAs($admin)->getJson("/api/v1/staff/entregas/{$perto->id}")
+            ->assertOk()
+            ->assertJsonPath('staff_id', $this->staff->id)
+            ->assertJsonPath('address', $perto->address)
+            ->assertJsonPath('stop_info.current_stop', 2);
+
+        foreach (['inicio', 'concluido'] as $action) {
+            $this->actingAs($admin)->postJson("/api/v1/staff/entregas/{$perto->id}/{$action}")
+                ->assertForbidden()
+                ->assertJsonPath('message', 'O Admin só pode consultar as entregas e recolhas: quem as inicia e conclui é o colaborador atribuído.');
+        }
+        $this->actingAs($admin)->postJson("/api/v1/staff/entregas/{$perto->id}/problema", ['issue_description' => 'Cliente ausente na morada.'])
+            ->assertForbidden();
+
+        $fresh = $perto->fresh();
+        $this->assertNull($fresh->started_at);
+        $this->assertFalse($fresh->is_delivered);
+        $this->assertSame($perto->notes, $fresh->notes);
+        $this->assertSame(0, Rental::query()->count());
+    }
+
+    public function test_admin_pages_choose_the_collaborator_and_are_read_only(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $outro = User::factory()->staff()->create(['name' => 'Zé Outro']);
+        $this->staff->update(['name' => 'Bruno Com Paragens']);
+        ['perto' => $perto] = $this->threeDeliveries();
+        $collection = $this->delivery('16:00', -25.60, ['type' => Delivery::TYPE_COLLECTION]);
+
+        $this->actingAs($admin)->get('/ops/entregas')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Staff/Entregas')
+                ->where('read_only', true)
+                ->where('collaborator', ['id' => $this->staff->id, 'name' => 'Bruno Com Paragens'])
+                ->where('collaborators', [
+                    ['id' => $this->staff->id, 'name' => 'Bruno Com Paragens'],
+                    ['id' => $outro->id, 'name' => 'Zé Outro'],
+                ])
+                ->has('stops', 3)
+                ->etc());
+
+        $this->actingAs($admin)->get("/ops/recolhas?colaborador={$this->staff->id}")
+            ->assertInertia(fn (Assert $page) => $page->component('Staff/Recolhas')
+                ->where('collaborator.id', $this->staff->id)
+                ->has('stops', 1)
+                ->where('stops.0.id', $collection->id)
+                ->etc());
+
+        $this->actingAs($admin)->get("/ops/entregas?colaborador={$outro->id}")
+            ->assertInertia(fn (Assert $page) => $page->where('collaborator.id', $outro->id)->has('stops', 0)->etc());
+        $this->actingAs($admin)->get('/ops/entregas?colaborador=999999')->assertNotFound();
+
+        $this->actingAs($admin)->get("/ops/entregas/{$perto->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Staff/EntregaEmCurso')
+                ->where('delivery.read_only', true)
+                ->where('delivery.collaborator', $this->staff->id)
+                ->etc());
+
+        // o Staff continua com o seu painel e com as ações
+        $this->actingAs($this->staff)->get('/ops/entregas')
+            ->assertInertia(fn (Assert $page) => $page->where('read_only', false)->where('collaborators', [])->etc());
+        $this->actingAs($this->staff)->get("/ops/entregas/{$perto->id}")
+            ->assertInertia(fn (Assert $page) => $page->where('delivery.read_only', false)->where('delivery.collaborator', null)->etc());
+        $this->actingAs($this->staff)->get("/ops/entregas?colaborador={$outro->id}")->assertForbidden();
+    }
+
+    public function test_admin_without_staff_sees_an_empty_panel(): void
+    {
+        $this->staff->update(['role' => 'user']);
+
+        $this->actingAs(User::factory()->admin()->create())->get('/ops/entregas')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('collaborator', null)->where('collaborators', [])->has('stops', 0)->etc());
+    }
 }

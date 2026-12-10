@@ -85,6 +85,24 @@ class ProfileService
     }
 
     /**
+     * Colaboradores do Staff ativos, por nome (para o Admin escolher de quem vê as entregas e recolhas).
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function staffMembers(): array
+    {
+        return User::query()
+            ->where('role', 'staff')
+            ->whereNull('anonymized_at')
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'name'])
+            ->map(fn (User $u) => ['id' => (int) $u->id, 'name' => (string) $u->name])
+            ->values()
+            ->all();
+    }
+
+    /**
      * Completa o perfil depois do primeiro login: NIF, telemóvel e aceitação dos termos.
      *
      * @param  array{nif: string, phone: string}  $data

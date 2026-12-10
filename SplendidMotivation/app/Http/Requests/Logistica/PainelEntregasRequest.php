@@ -29,7 +29,18 @@ class PainelEntregasRequest extends FormRequest
             'ordem' => ['sometimes', Rule::in(EntregasStaffService::ORDERS)],
             // só entregas ou só recolhas; sem o parâmetro, todas
             'type' => ['sometimes', Rule::in(['delivery', 'collection'])],
+            // Admin: de que colaborador ver o painel. API: `staff_id`; páginas: `colaborador`.
+            'staff_id' => ['sometimes', 'integer', 'min:1'],
+            'colaborador' => ['sometimes', 'integer', 'min:1'],
         ];
+    }
+
+    /** Colaborador pedido (só o Admin pode escolher outro), ou null. */
+    public function collaboratorId(): ?int
+    {
+        $id = $this->validated('colaborador') ?? $this->validated('staff_id');
+
+        return $id === null ? null : (int) $id;
     }
 
     public function type(): ?string
@@ -55,6 +66,6 @@ class PainelEntregasRequest extends FormRequest
 
     public function attributes(): array
     {
-        return ['date' => 'data', 'order' => 'ordem', 'ordem' => 'ordem'];
+        return ['date' => 'data', 'order' => 'ordem', 'ordem' => 'ordem', 'staff_id' => 'colaborador', 'colaborador' => 'colaborador'];
     }
 }

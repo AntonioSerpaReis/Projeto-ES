@@ -62,7 +62,7 @@ const sections = [
     {
         title: 'Contactos e alterações',
         paragraphs: [
-            'Para qualquer questão sobre uma reserva, contacta-nos por geral@splendimotivation.pt ou +351 296 000 000 (segunda a sexta, 9h00–18h00).',
+            'Para qualquer questão sobre uma reserva, contacta-nos por splendidmotivation.projetoes@gmail.com ou +351 296 000 000 (segunda a sexta, 9h00–18h00).',
             'Podemos atualizar estes Termos. As alterações aplicam-se às reservas feitas depois da data de atualização indicada no topo.',
         ],
     },

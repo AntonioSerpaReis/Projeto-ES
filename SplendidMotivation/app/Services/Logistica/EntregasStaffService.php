@@ -12,6 +12,7 @@ use App\Models\Rental;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\Reservas\ReservaService;
+use App\Services\Utilizadores\ProfileService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -31,7 +32,9 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * Para cada paragem prevê-se a chegada (troços do OpenRouteService + tempo parado) e avisa-se se fica fora
  * da janela. Se o serviço de mapas falhar, as paragens ficam pela hora marcada e sem mapa.
  *
- * RGPD: cada colaborador só vê as paragens atribuídas a ele (`deliveries.staff_id`).
+ * RGPD: cada colaborador só vê as paragens atribuídas a ele (`deliveries.staff_id`). O Admin, em supervisão,
+ * escolhe um colaborador e vê o painel dele tal como ele o vê, mas só para consulta: iniciar, concluir e
+ * reportar problemas fica para o colaborador atribuído.
  *
  * Só contam paragens de reservas pagas (`confirmed`) ou em curso (`in_progress`): a entrega é criada no
  * checkout, antes do pagamento, e uma reserva por pagar ou cancelada nunca sai do armazém.
@@ -52,7 +55,66 @@ class EntregasStaffService
     public function __construct(
         private readonly RouteProvider $routes,
         private readonly ReservaService $reservas,
+        private readonly ProfileService $profiles,
     ) {}
+
+    /** O Admin só consulta as paragens; quem as faz é o Staff. */
+    public static function isReadOnly(User $user): bool
+    {
+        return $user->role === 'admin';
+    }
+
+    /**
+     * Colaboradores que o Admin pode escolher (vazio para o Staff, que só vê as suas paragens).
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function collaborators(User $viewer): array
+    {
+        return self::isReadOnly($viewer) ? $this->profiles->staffMembers() : [];
+    }
+
+    /**
+     * De quem é o painel a mostrar. O Staff vê sempre o seu; o Admin vê o do colaborador pedido ou, por
+     * omissão, o do primeiro (por nome) que tem paragens nesse dia. Null se não houver colaboradores.
+     *
+     * @return array{id: int, name: string}|null
+     *
+     * @throws AccessDeniedHttpException o Staff pediu o painel de outro colaborador (403)
+     * @throws ModelNotFoundException o colaborador pedido não existe ou não é do Staff (404)
+     */
+    public function collaboratorFor(User $viewer, ?int $requested, Carbon $day): ?array
+    {
+        if (! self::isReadOnly($viewer)) {
+            if ($requested !== null && $requested !== (int) $viewer->id) {
+                throw new AccessDeniedHttpException(__('Só podes ver as paragens atribuídas a ti.'));
+            }
+
+            return ['id' => (int) $viewer->id, 'name' => (string) $viewer->name];
+        }
+
+        $staff = collect($this->profiles->staffMembers());
+
+        if ($requested !== null) {
+            return $staff->firstWhere('id', $requested)
+                ?? throw (new ModelNotFoundException)->setModel(User::class, [$requested]);
+        }
+
+        if ($staff->isEmpty()) {
+            return null;
+        }
+
+        $day = $day->copy()->setTimezone((string) config('app.display_timezone'))->startOfDay();
+        $busy = $this->onlyActive(Delivery::query()
+            ->whereIn('staff_id', $staff->pluck('id')->all())
+            ->whereBetween('scheduled_at', [$day->copy()->utc(), $day->copy()->endOfDay()->utc()])
+            ->get(['id', 'staff_id', 'reservations_id']))
+            ->pluck('staff_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique();
+
+        return $staff->first(fn (array $s) => $busy->contains($s['id'])) ?? $staff->first();
+    }
 
     /** "Hoje" no fuso de quem usa o site (as datas na base de dados estão em UTC). */
     public static function today(): Carbon
@@ -61,15 +123,18 @@ class EntregasStaffService
     }
 
     /**
+     * Painel do dia de um colaborador (o próprio, ou o escolhido pelo Admin em `collaboratorFor`).
+     *
+     * @param  int|null  $staffId  colaborador; null = nenhum (painel vazio)
      * @param  string|null  $type  só entregas (`delivery`), só recolhas (`collection`) ou todas (null)
      * @return array<string, mixed>
      */
-    public function dayPlan(User $staff, Carbon $day, string $order = self::ORDER_TIME, bool $refresh = false, ?string $type = null): array
+    public function dayPlan(?int $staffId, Carbon $day, string $order = self::ORDER_TIME, bool $refresh = false, ?string $type = null): array
     {
         $order = in_array($order, self::ORDERS, true) ? $order : self::ORDER_TIME;
         $tz = (string) config('app.display_timezone');
         $day = $day->copy()->setTimezone($tz)->startOfDay();
-        $all = $this->stopsOn($staff, $day);
+        $all = $this->stopsOn($staffId, $day);
         $stops = $type === null ? $all : $all->where('type', $type)->values();
 
         $plan = $this->routePlan($stops, $order, $refresh);
@@ -108,14 +173,15 @@ class EntregasStaffService
             ];
         }
 
-        $next7 = $this->onlyActive(Delivery::query()
-            ->where('staff_id', $staff->id)
+        $next7 = $staffId === null ? collect() : $this->onlyActive(Delivery::query()
+            ->where('staff_id', $staffId)
             ->when($type, fn ($q) => $q->where('type', $type))
             ->whereBetween('scheduled_at', [$day->copy()->addDay()->utc(), $day->copy()->addDays(8)->utc()])
             ->get(['scheduled_at', 'type', 'reservations_id']));
 
         return [
             'date' => $day->toDateString(),
+            'staff_id' => $staffId,
             'type' => $type,
             'kpis' => [
                 // contagens do dia inteiro (entregas e recolhas), mesmo com o filtro
@@ -155,22 +221,26 @@ class EntregasStaffService
      *
      * @return array<string, mixed>
      *
-     * @throws ModelNotFoundException paragem inexistente (404)
+     * O Admin vê qualquer paragem atribuída (só para consulta), com a ordem do colaborador dela.
+     *
+     * @throws ModelNotFoundException paragem inexistente ou sem colaborador (404)
      * @throws AccessDeniedHttpException paragem de outro colaborador (403)
      */
-    public function detail(User $staff, int $deliveryId, string $order = self::ORDER_TIME): array
+    public function detail(User $viewer, int $deliveryId, string $order = self::ORDER_TIME): array
     {
         $delivery = Delivery::query()->findOrFail($deliveryId);
 
-        $this->assertAssigned($staff, $delivery);
+        if (! self::isReadOnly($viewer)) {
+            $this->assertAssigned($viewer, $delivery);
+        }
 
-        // Paragem de uma reserva por pagar ou cancelada: não existe para o Staff.
-        if ($this->onlyActive(collect([$delivery]))->isEmpty()) {
+        // Paragem de uma reserva por pagar ou cancelada, ou ainda sem colaborador: não existe para o Staff.
+        if ($delivery->staff_id === null || $this->onlyActive(collect([$delivery]))->isEmpty()) {
             throw (new ModelNotFoundException)->setModel(Delivery::class, [$deliveryId]);
         }
 
         // a paragem anterior é a da mesma aba (entregas com entregas, recolhas com recolhas)
-        $plan = $this->dayPlan($staff, $delivery->scheduled_at->copy()->setTimezone(config('app.display_timezone')), $order, false, $delivery->type);
+        $plan = $this->dayPlan((int) $delivery->staff_id, $delivery->scheduled_at->copy()->setTimezone(config('app.display_timezone')), $order, false, $delivery->type);
         $stops = collect($plan['route']['stops']);
         $stop = $stops->firstWhere('delivery_id', $delivery->id);
         $previous = $stops->firstWhere('stop_number', $stop['stop_number'] - 1);
@@ -327,8 +397,12 @@ class EntregasStaffService
         return $delivery;
     }
 
+    /** Só o colaborador atribuído mexe na paragem; o Admin só consulta. */
     private function assertAssigned(User $staff, Delivery $delivery): void
     {
+        if (self::isReadOnly($staff)) {
+            throw new AccessDeniedHttpException(__('O Admin só pode consultar as entregas e recolhas: quem as inicia e conclui é o colaborador atribuído.'));
+        }
         if ((int) $delivery->staff_id !== (int) $staff->id) {
             throw new AccessDeniedHttpException(__('Esta paragem está atribuída a outro colaborador.'));
         }
@@ -357,10 +431,14 @@ class EntregasStaffService
      *
      * @return Collection<int, Delivery>
      */
-    private function stopsOn(User $staff, Carbon $day): Collection
+    private function stopsOn(?int $staffId, Carbon $day): Collection
     {
+        if ($staffId === null) {
+            return collect();
+        }
+
         return $this->onlyActive(Delivery::query()
-            ->where('staff_id', $staff->id)
+            ->where('staff_id', $staffId)
             ->whereBetween('scheduled_at', [$day->copy()->utc(), $day->copy()->endOfDay()->utc()])
             ->orderBy('scheduled_at')
             ->orderBy('id')

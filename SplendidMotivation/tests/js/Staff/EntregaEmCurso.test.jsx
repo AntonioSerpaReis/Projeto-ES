@@ -108,4 +108,18 @@ describe('Staff · Entrega em curso', () => {
         expect(screen.getAllByText('Recolhida').length).toBeGreaterThan(0);
         expect(screen.getByRole('link', { name: /Recolhas/ })).toHaveAttribute('href', '/ops.recolhas');
     });
+
+    it('o Admin só consulta: sem iniciar, concluir nem reportar, e volta ao painel do colaborador', () => {
+        render(<EntregaEmCurso delivery={{ ...delivery, started: false, status: 'Agendada', read_only: true, collaborator: 9 }} />);
+
+        expect(screen.getByText('Só consulta: quem inicia e conclui esta recolha é o colaborador atribuído.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Iniciar recolha' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Marcar como recolhida' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Reportar problema na recolha' })).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Coluna ×2')).toBeDisabled();
+        expect(screen.getByRole('link', { name: 'Ver no mapa' })).toHaveAttribute('href', delivery.directions_url);
+        expect(screen.queryByRole('link', { name: 'Iniciar navegação' })).not.toBeInTheDocument();
+        expect(globalThis.route).toHaveBeenCalledWith('ops.recolhas', { ordem: 'hora', colaborador: 9 });
+        expect(api.post).not.toHaveBeenCalled();
+    });
 });

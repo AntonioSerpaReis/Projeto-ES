@@ -13,6 +13,7 @@ import { lazy, Suspense } from 'react';
  * Ordem à escolha: pela hora marcada (por omissão), mais curto respeitando as janelas, ou mais curto
  * ignorando-as (OpenRouteService, sempre a partir do armazém). Se o serviço de mapas falhar, a lista
  * continua pela hora marcada e o mapa dá lugar a um aviso.
+ * O Admin (`read_only`) escolhe um colaborador e vê o painel dele, só para consulta.
  */
 const LeafletRouteMap = lazy(() => import('@/Components/Logistica/LeafletRouteMap'));
 const small = 'px-3.5 py-2 text-xs+';
@@ -66,6 +67,9 @@ function DayMap({ map }) {
 
 export default function Entregas({
     kind = 'entregas',
+    read_only: readOnly = false,
+    collaborators = [],
+    collaborator = null,
     date,
     today,
     order = 'hora',
@@ -80,8 +84,15 @@ export default function Entregas({
     upcoming,
 }) {
     const texts = kinds[kind] ?? kinds.entregas;
-    const goTo = (params) => router.get(route(texts.route), { date, ordem: order, ...params }, { preserveScroll: true });
+    const who = readOnly && collaborator ? { colaborador: collaborator.id } : {};
+    const goTo = (params) => router.get(route(texts.route), { date, ordem: order, ...who, ...params }, { preserveScroll: true });
     const detailHref = (id) => route('ops.entregas.show', { delivery: id, ordem: order });
+    const what = kind === 'recolhas' ? 'recolhas' : 'entregas';
+    const empty = !readOnly
+        ? texts.empty
+        : collaborator
+          ? `${collaborator.name} não tem ${what} atribuídas neste dia.`
+          : 'Ainda não há colaboradores do Staff.';
 
     return (
         <StaffLayout active={kind}>
@@ -92,6 +103,20 @@ export default function Entregas({
                 subtitle={texts.subtitle}
                 actions={
                     <div className="flex flex-wrap gap-3">
+                        {readOnly && collaborators.length > 0 && (
+                            <select
+                                aria-label="Colaborador"
+                                value={collaborator?.id ?? ''}
+                                onChange={(e) => goTo({ colaborador: e.target.value })}
+                                className={selectClasses}
+                            >
+                                {collaborators.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {c.name}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
                         <DayPicker date={date} today={today} onChange={(value) => goTo({ date: value })} />
                         <select aria-label="Ordem das paragens" value={order} onChange={(e) => goTo({ ordem: e.target.value })} className={selectClasses}>
                             {orders.map((o) => (
@@ -103,6 +128,12 @@ export default function Entregas({
                     </div>
                 }
             />
+
+            {readOnly && (
+                <p role="status" className="mb-6 rounded-card border border-border bg-surface px-4 py-3 text-sm text-text-muted">
+                    Só consulta: {collaborator ? `estás a ver as ${what} de ${collaborator.name}` : `estás a ver as ${what} do Staff`}. Quem as inicia e conclui é o colaborador atribuído.
+                </p>
+            )}
 
             <div className="mb-10 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
                 {stats.map((s) => (
@@ -128,7 +159,7 @@ export default function Entregas({
                     )}
                     {stops.length === 0 && (
                         <p className="rounded-frame border border-dashed border-border px-6 py-10 text-center text-sm text-text-muted">
-                            {texts.empty}
+                            {empty}
                         </p>
                     )}
                     <ol className="flex flex-col gap-3.5">
@@ -166,11 +197,11 @@ export default function Entregas({
                                     </div>
                                     <div className="flex gap-2 sm:flex-col">
                                         <Button
-                                            variant={enRoute ? 'primary' : 'outline'}
+                                            variant={enRoute && !readOnly ? 'primary' : 'outline'}
                                             href={detailHref(s.id)}
                                             className={small}
                                         >
-                                            {enRoute ? 'Navegar' : 'Ver rota'}
+                                            {enRoute && !readOnly ? 'Navegar' : 'Ver rota'}
                                         </Button>
                                         <Button variant="outline" href={detailHref(s.id)} className={small}>
                                             Detalhes

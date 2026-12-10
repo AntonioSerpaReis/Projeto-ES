@@ -19,9 +19,20 @@ class EntregasStaffController extends Controller
 {
     public function __construct(private readonly EntregasStaffService $entregas) {}
 
+    /** O Staff vê o seu painel; o Admin, só para consulta, o do colaborador em `staff_id` (por omissão, o primeiro com paragens). */
     public function index(PainelEntregasRequest $request): JsonResponse
     {
-        return response()->json($this->entregas->dayPlan($request->user(), $request->day(), $request->order(), $request->boolean('refresh'), $request->type()));
+        try {
+            $collaborator = $this->entregas->collaboratorFor($request->user(), $request->collaboratorId(), $request->day());
+        } catch (ModelNotFoundException) {
+            return response()->json(['message' => __('Colaborador não encontrado.')], 404);
+        } catch (AccessDeniedHttpException $e) {
+            return response()->json(['message' => $e->getMessage()], 403);
+        }
+
+        return response()->json($this->entregas->dayPlan($collaborator['id'] ?? null, $request->day(), $request->order(), $request->boolean('refresh'), $request->type()) + [
+            'read_only' => EntregasStaffService::isReadOnly($request->user()),
+        ]);
     }
 
     public function inicio(Request $request, int $id): JsonResponse
@@ -57,7 +68,7 @@ class EntregasStaffController extends Controller
         });
     }
 
-    /** 404 se a paragem não existir, 403 se for de outro colaborador. */
+    /** 404 se a paragem não existir, 403 se for de outro colaborador ou se quem pede for o Admin (só consulta). */
     private function guarded(callable $action): JsonResponse
     {
         try {
