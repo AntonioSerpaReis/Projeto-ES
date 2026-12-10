@@ -224,7 +224,7 @@ class AlertarUtilizador implements EventHandler
         );
     }
 
-    /** Levantamento no armazém registado: avisa o cliente até quando devolve. */
+    /** Levantamento no armazém registado: avisa o cliente até quando devolve e a equipa de que foi feito. */
     private function reservationPickedUp(DomainEvent $event): void
     {
         $reservation = $this->reservation($event);
@@ -242,9 +242,21 @@ class AlertarUtilizador implements EventHandler
                 .($end !== null ? ' Devolve-o no armazém até '.$this->day(Carbon::parse($end)->toDateString()).'.' : ''),
             $reservation->id,
         );
+
+        $this->notifyTeam(
+            $event->int('staff_id'),
+            'pickup',
+            'Levantamento registado',
+            array_filter([
+                'Reserva '.ReservaService::reference($reservation->id),
+                $this->clientName($reservation->id, (int) $reservation->user_id),
+                $end !== null ? 'devolve até '.$this->day(Carbon::parse($end)->toDateString()) : null,
+            ]),
+            $reservation->id,
+        );
     }
 
-    /** Devolução registada no armazém: a reserva terminou e a caução está a ser acertada. */
+    /** Devolução registada no armazém: a reserva terminou e a caução está a ser acertada (cliente e equipa). */
     private function reservationCompleted(DomainEvent $event): void
     {
         $reservationId = $event->int('reservation_id');
@@ -260,6 +272,41 @@ class AlertarUtilizador implements EventHandler
             'Recebemos e verificámos o equipamento. Obrigado! O acerto da caução está em processamento.',
             $reservationId,
         );
+
+        $late = (float) ($event->data['late_fee'] ?? 0);
+        $damage = (float) ($event->data['damage_fee'] ?? 0);
+
+        $this->notifyTeam(
+            $event->int('staff_id'),
+            'reservation',
+            'Devolução registada',
+            array_filter([
+                'Reserva '.ReservaService::reference($reservationId),
+                $this->clientName($reservationId, $userId),
+                $late > 0 ? 'atraso '.self::euro($late) : null,
+                $damage > 0 ? 'danos '.self::euro($damage) : null,
+                $late <= 0 && $damage <= 0 ? 'sem atraso nem danos' : null,
+            ]),
+            $reservationId,
+        );
+    }
+
+    /**
+     * Aviso a toda a equipa (Staff e Admin) de uma operação feita por um colaborador, menos a ele próprio
+     * (sem email):
+     * "Reserva #0042 · João Silva · … · por Pedro Costa."
+     *
+     * @param  array<int, string>  $details
+     */
+    private function notifyTeam(?int $actorId, string $type, string $title, array $details, ?int $reservationId): void
+    {
+        $actor = $actorId === null ? null : ($this->perfis->namesFor([$actorId])[$actorId] ?? null);
+        $message = implode(' · ', $details).($actor !== null ? " · por {$actor}" : '').'.';
+
+        foreach (array_diff($this->perfis->teamMemberIds(), $actorId === null ? [] : [$actorId]) as $memberId) {
+            // Só na página e no sino (tempo real): um email por cada operação do armazém seria demais.
+            $this->notificacoes->notify($memberId, $type, $title, $message, $reservationId, email: false);
+        }
     }
 
     /** Acerto da caução: o cliente sabe quanto foi devolvido e cobrado; o Admin sabe do que ficou em dívida. */

@@ -84,7 +84,7 @@ class LevantamentoService
             ]);
 
             // Pedido em simultâneo: só um dos dois passa de `confirmed` a `in_progress`.
-            if (! $this->reservas->markPickedUp($reservation->id)) {
+            if (! $this->reservas->markPickedUp($reservation->id, $staff->id)) {
                 throw ValidationException::withMessages(['reservation' => __('O equipamento desta reserva já foi levantado.')]);
             }
 

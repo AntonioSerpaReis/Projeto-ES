@@ -58,7 +58,9 @@ class PublicarEventosDeDominio
 
     public function handleReservationPickedUp(ReservationPickedUp $event): void
     {
-        $this->publish('reservation.picked_up', $this->reservation($event->reservation->id, $event->reservation->user_id));
+        $this->publish('reservation.picked_up', $this->reservation($event->reservation->id, $event->reservation->user_id) + [
+            'staff_id' => $event->staffId,
+        ]);
     }
 
     public function handleReservationCompleted(ReservationCompleted $event): void
@@ -70,6 +72,7 @@ class PublicarEventosDeDominio
             'damage_fee' => $event->settlement['damage_fee'],
             'deposit_retained_amount' => $event->settlement['deposit_retained_amount'],
             'amount_due' => $event->settlement['amount_due'],
+            'staff_id' => $event->settlement['staff_id'] ?? null,
         ]);
     }
 

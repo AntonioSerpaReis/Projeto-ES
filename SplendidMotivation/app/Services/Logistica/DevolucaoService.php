@@ -142,6 +142,7 @@ class DevolucaoService
                 'damage_fee' => $damageFee,
                 'deposit_retained_amount' => $retained,
                 'amount_due' => $amountDue,
+                'staff_id' => $staff->id,
             ])) {
                 throw ValidationException::withMessages(['reservation' => __('A devolução desta reserva já foi registada.')]);
             }
