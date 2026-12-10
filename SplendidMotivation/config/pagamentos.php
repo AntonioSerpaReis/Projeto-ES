@@ -15,6 +15,10 @@ return [
         // Bloqueio de stock da reserva `pending` enquanto o cliente paga.
         'hold_minutes' => (int) env('CHECKOUT_HOLD_MINUTES', 15),
 
+        // Levantamento na sede: no dia de início do aluguer ou até N dias antes (para o
+        // equipamento não ficar parado e indisponível muito tempo antes do evento).
+        'pickup_days_before' => (int) env('CHECKOUT_PICKUP_DAYS_BEFORE', 2),
+
         // Taxa de entrega ao local (com IVA por cima, como o subtotal).
         'delivery_fee' => (float) env('CHECKOUT_DELIVERY_FEE', 30),
 

@@ -5,7 +5,7 @@ import Button from '@/Components/ui/forms/Button';
 import Card from '@/Components/ui/Card';
 import Input from '@/Components/ui/forms/Input';
 import AppLayout from '@/Layouts/AppLayout';
-import { deliverySlots, loadCheckout, POSTAL_CODE, rentalPeriod, saveCheckout } from '@/lib/reservas/checkout';
+import { deliverySlots, loadCheckout, pickupDateRange, POSTAL_CODE, saveCheckout } from '@/lib/reservas/checkout';
 import { euroCents } from '@/lib/money';
 import { Head, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
@@ -52,9 +52,16 @@ function Field({ label, children }) {
     );
 }
 
-export default function Checkout({ cart, totals_by_method: totalsByMethod, contact: profile, delivery_fee: deliveryFee, pickup_location: pickupLocation }) {
+export default function Checkout({
+    cart,
+    totals_by_method: totalsByMethod,
+    contact: profile,
+    delivery_fee: deliveryFee,
+    pickup_location: pickupLocation,
+    pickup_days_before: pickupDaysBefore = 2,
+}) {
     const saved = useMemo(() => loadCheckout(), []);
-    const period = rentalPeriod(cart.items);
+    const pickupRange = useMemo(() => pickupDateRange(cart.items, pickupDaysBefore, saved?.pickup?.date), [cart.items, pickupDaysBefore, saved]);
     const slots = useMemo(() => deliverySlots(cart.items), [cart.items]);
 
     const [contact, setContact] = useState(() => ({
@@ -64,7 +71,7 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
         nif: saved?.contact?.nif ?? profile.nif ?? '',
     }));
     const [fulfilment, setFulfilment] = useState(saved?.delivery_method ?? 'pickup');
-    const [pickupDate, setPickupDate] = useState(saved?.pickup?.date ?? period.start);
+    const [pickupDate, setPickupDate] = useState(pickupRange.value);
     const [pickupTime, setPickupTime] = useState(saved?.pickup?.time ?? '10:00');
     // Morada escolhida na pesquisa (com coordenadas); volta a aparecer se o cliente regressar do pagamento.
     const [place, setPlace] = useState(() => (saved?.delivery?.latitude ? { ...saved.delivery } : null));
@@ -77,9 +84,10 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
     const totals = totalsByMethod[fulfilment] ?? cart.totals;
     const setField = (field) => (e) => setContact((c) => ({ ...c, [field]: e.target.value }));
     const contactOk = Object.values(contact).every((v) => String(v).trim() !== '');
+    const pickupDateOk = Boolean(pickupDate && pickupDate >= pickupRange.min && pickupDate <= pickupRange.max);
     const fulfilmentOk =
         fulfilment === 'pickup'
-            ? Boolean(pickupDate && pickupTime)
+            ? Boolean(pickupDateOk && pickupTime)
             : Boolean(place && POSTAL_CODE.test(place.postal_code ?? '') && deliverySlot);
     const canContinue = terms && deposit && contactOk && fulfilmentOk;
 
@@ -106,6 +114,8 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
 
     const help = !contactOk
         ? 'Preenche os dados de contacto para continuar.'
+        : fulfilment === 'pickup' && !pickupDateOk
+          ? `Escolhe uma data de levantamento no dia de início do aluguer ou até ${pickupDaysBefore} dias antes.`
         : fulfilment === 'delivery' && !place
           ? 'Procura a morada do evento e escolhe-a na lista para continuar.'
           : fulfilment === 'delivery' && !POSTAL_CODE.test(place.postal_code ?? '')
@@ -150,9 +160,11 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
                                             <input
                                                 type="date"
                                                 value={pickupDate ?? ''}
-                                                max={period.start ?? undefined}
+                                                min={pickupRange.min ?? undefined}
+                                                max={pickupRange.max ?? undefined}
                                                 onChange={(e) => setPickupDate(e.target.value)}
                                                 className={fieldClasses}
+                                                aria-describedby="levantamento-ajuda"
                                             />
                                         </Field>
                                         <Field label="Hora de levantamento">
@@ -167,6 +179,9 @@ export default function Checkout({ cart, totals_by_method: totalsByMethod, conta
                                             />
                                         </Field>
                                     </div>
+                                    <p id="levantamento-ajuda" className="text-xs+ text-text-muted">
+                                        Podes levantar no dia de início do aluguer ou até {pickupDaysBefore} dias antes.
+                                    </p>
                                 </Option>
 
                                 <Option

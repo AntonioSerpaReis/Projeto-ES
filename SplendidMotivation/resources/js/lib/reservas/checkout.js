@@ -65,6 +65,23 @@ function slot(iso, from, to) {
 }
 
 /**
+ * Datas em que o cliente pode levantar na sede: do dia de início do aluguer até `daysBefore` dias
+ * antes (o servidor valida o mesmo), sem dias que já passaram. `value` é a data proposta:
+ * a guardada, se ainda for válida, senão o dia de início.
+ */
+export function pickupDateRange(items, daysBefore, saved = null, now = new Date()) {
+    const { start } = rentalPeriod(items);
+    if (!start) return { min: null, max: null, value: null };
+
+    const today = toIso(now);
+    const earliest = addDays(start, -daysBefore);
+    const min = earliest < today ? today : earliest;
+    const valid = saved && saved >= min && saved <= start;
+
+    return { min, max: start, value: valid ? saved : start };
+}
+
+/**
  * Janelas de entrega (no dia de início ou na véspera) e de recolha (no fim do aluguer), sem as
  * que já passaram. Seguem para a API em `delivery.scheduled_at` e `delivery.collection_scheduled_at`.
  */

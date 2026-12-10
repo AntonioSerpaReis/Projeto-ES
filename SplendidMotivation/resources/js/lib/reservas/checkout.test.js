@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkoutPayload, clearCheckout, deliverySlots, loadCheckout, POSTAL_CODE, rentalPeriod, saveCheckout, toUtcIso } from './checkout';
+import { checkoutPayload, clearCheckout, deliverySlots, loadCheckout, pickupDateRange, POSTAL_CODE, rentalPeriod, saveCheckout, toUtcIso } from './checkout';
 
 const items = [
     { start_date: '2026-12-14', end_date: '2026-12-16' },
@@ -40,6 +40,19 @@ describe('checkout', () => {
 
         const late = deliverySlots(items, new Date('2026-12-12T10:00:00'));
         expect(late.delivery.map((s) => s.value)).toEqual(['2026-12-12T11:00:00']);
+    });
+
+    it('só deixa levantar no dia de início ou até N dias antes', () => {
+        const now = new Date('2026-12-01T10:00:00');
+        expect(pickupDateRange(items, 2, null, now)).toEqual({ min: '2026-12-10', max: '2026-12-12', value: '2026-12-12' });
+
+        // A data guardada só se mantém se ainda estiver dentro do intervalo.
+        expect(pickupDateRange(items, 2, '2026-12-11', now).value).toBe('2026-12-11');
+        expect(pickupDateRange(items, 2, '2026-12-05', now).value).toBe('2026-12-12');
+
+        // Dias que já passaram não contam.
+        expect(pickupDateRange(items, 2, null, new Date('2026-12-11T09:00:00')).min).toBe('2026-12-11');
+        expect(pickupDateRange([], 2)).toEqual({ min: null, max: null, value: null });
     });
 
     it('monta o pedido de levantamento do contrato', () => {

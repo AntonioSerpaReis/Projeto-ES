@@ -62,6 +62,7 @@ class CheckoutController extends Controller
             ],
             'delivery_fee' => (float) config('pagamentos.checkout.delivery_fee'),
             'pickup_location' => (string) config('reservas.pickup_location'),
+            'pickup_days_before' => (int) config('pagamentos.checkout.pickup_days_before'),
         ]);
     }
 

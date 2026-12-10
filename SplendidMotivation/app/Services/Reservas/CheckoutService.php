@@ -14,6 +14,7 @@ use App\Services\Logistica\EntregaService;
 use App\Services\Pagamentos\ReembolsoService;
 use App\Services\Utilizadores\ProfileService;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -102,6 +103,13 @@ class CheckoutService
             $this->assertCheckoutable($items);
 
             $method = $data['delivery_method'];
+            if ($method === 'pickup') {
+                $this->assertPickupWindow(
+                    (string) $data['pickup_datetime'],
+                    $items->min(fn (CartItem $i) => $i->start_date->toDateString()),
+                );
+            }
+
             $summary = CarrinhoService::financialSummary(
                 CarrinhoService::linesFromCart($items),
                 $this->deliveryFee($method),
@@ -301,6 +309,32 @@ class CheckoutService
 
         if ($problems !== []) {
             throw ValidationException::withMessages(['items' => array_values($problems)]);
+        }
+    }
+
+    /**
+     * O levantamento na sede tem de ser no dia de início do aluguer ou até
+     * `pagamentos.checkout.pickup_days_before` dias antes (datas na hora dos Açores).
+     *
+     * @throws ValidationException
+     */
+    private function assertPickupWindow(string $pickupDatetime, string $startDate): void
+    {
+        $tz = (string) config('app.display_timezone');
+        $daysBefore = (int) config('pagamentos.checkout.pickup_days_before');
+
+        $pickupDay = Carbon::parse($pickupDatetime)->setTimezone($tz)->toDateString();
+        $start = Carbon::parse($startDate, $tz);
+        $earliest = $start->copy()->subDays($daysBefore)->toDateString();
+
+        if ($pickupDay < $earliest || $pickupDay > $start->toDateString()) {
+            throw ValidationException::withMessages([
+                'pickup_datetime' => __('O levantamento tem de ser entre :from e :to (dia de início do aluguer ou até :days dias antes).', [
+                    'from' => Carbon::parse($earliest)->format('d/m/Y'),
+                    'to' => $start->format('d/m/Y'),
+                    'days' => $daysBefore,
+                ]),
+            ]);
         }
     }
 

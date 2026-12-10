@@ -100,7 +100,8 @@ class CheckoutPagesTest extends TestCase
                 ->where('totals_by_method.delivery.vat', 172.5) // (720 + 30) × 23%
                 ->where('totals_by_method.delivery.total', 1222.5)
                 ->where('contact.email', $user->email)
-                ->where('delivery_fee', 30));
+                ->where('delivery_fee', 30)
+                ->where('pickup_days_before', 2));
     }
 
     public function test_checkout_and_payment_redirect_to_cart_when_cart_is_empty(): void

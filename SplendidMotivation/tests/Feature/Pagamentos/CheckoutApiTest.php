@@ -234,6 +234,26 @@ class CheckoutApiTest extends TestCase
             ->assertJsonValidationErrors('delivery.collection_scheduled_at');
     }
 
+    public function test_pickup_must_be_on_the_start_day_or_up_to_two_days_before(): void
+    {
+        config(['pagamentos.checkout.pickup_days_before' => 2]);
+        $at = fn (int $day) => Carbon::parse($this->day($day).' 10:00', 'Atlantic/Azores')->utc()->toIso8601String();
+
+        [$user] = $this->userWithCart();
+
+        // 3 dias antes do início (dia 10) e depois do início: recusados, sem criar reserva.
+        foreach ([7, 11] as $day) {
+            $this->actingAs($user)->postJson('/api/v1/checkout', $this->pickupPayload(['pickup_datetime' => $at($day)]))
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('pickup_datetime');
+        }
+        $this->assertSame(0, Reservation::query()->where('user_id', $user->id)->count());
+
+        // 2 dias antes: aceite (o próprio dia de início já é testado nos outros testes).
+        $this->actingAs($user)->postJson('/api/v1/checkout', $this->pickupPayload(['pickup_datetime' => $at(8)]))
+            ->assertCreated();
+    }
+
     public function test_validates_payload(): void
     {
         [$user] = $this->userWithCart();
