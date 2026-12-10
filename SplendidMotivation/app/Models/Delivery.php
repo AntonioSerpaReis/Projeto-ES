@@ -29,6 +29,7 @@ class Delivery extends Model
         'latitude',
         'longitude',
         'scheduled_at',
+        'started_at',
         'completed_at',
         'delivery_fee',
         'notes',
@@ -41,6 +42,7 @@ class Delivery extends Model
             'latitude' => 'float',
             'longitude' => 'float',
             'scheduled_at' => 'datetime',
+            'started_at' => 'datetime',
             'completed_at' => 'datetime',
             'delivery_fee' => 'decimal:2',
         ];

@@ -249,7 +249,6 @@ class OperacoesController extends Controller
         $plan = $this->entregasStaff->dayPlan($request->user(), $request->day(), $order, $request->boolean('refresh'), $type);
         $route = $plan['route'];
         $today = EntregasStaffService::today();
-        $firstPending = collect($route['stops'])->firstWhere('is_delivered', false)['delivery_id'] ?? null;
         $done = $plan['kpis']['deliveries_completed_today'];
 
         return Inertia::render($collections ? 'Staff/Recolhas' : 'Staff/Entregas', [
@@ -280,7 +279,7 @@ class OperacoesController extends Controller
                 'type' => $s['type'] === Delivery::TYPE_COLLECTION ? __('Recolha') : __('Entrega'),
                 'status' => $s['is_delivered']
                     ? ($s['type'] === Delivery::TYPE_COLLECTION ? __('Recolhida') : __('Entregue'))
-                    : ($s['delivery_id'] === $firstPending ? __('Em rota') : __('Agendada')),
+                    : ($s['started_at'] !== null ? __('Em rota') : __('Agendada')),
                 'arrival' => $s['estimated_arrival'] !== null ? __('Chegada prevista às :time', ['time' => Carbon::parse($s['estimated_arrival'])->format('H:i')]) : null,
                 'late' => $s['on_time'] === false,
                 'number' => $s['reference'],
@@ -304,6 +303,7 @@ class OperacoesController extends Controller
                     ])
                     : __('Rota indisponível neste momento: paragens pela hora marcada.')),
             'late_stops' => $route['late_stops'],
+            'order_notice' => $this->orderNotice($order, $route),
             'map' => $route['path'] === null ? null : [
                 'origin' => $route['origin'],
                 'path' => $route['path'],
@@ -353,8 +353,10 @@ class OperacoesController extends Controller
                 'window' => $this->window($d['scheduled_at'], '–'),
                 'place' => trim($d['address'].', '.$d['city'], ', '),
             ]),
-            'status' => $d['is_delivered'] ? ($collection ? __('Recolhida') : __('Entregue')) : __('Em rota'),
+            'status' => $d['is_delivered'] ? ($collection ? __('Recolhida') : __('Entregue')) : ($d['started_at'] !== null ? __('Em rota') : __('Agendada')),
             'done' => $d['is_delivered'],
+            'started' => $d['started_at'] !== null,
+            'start_label' => $collection ? __('Iniciar recolha') : __('Iniciar entrega'),
             'back' => $collection ? 'ops.recolhas' : 'ops.entregas',
             'complete_label' => $collection ? __('Marcar como recolhida') : __('Marcar como entregue'),
             'eta' => $leg !== null
@@ -375,6 +377,32 @@ class OperacoesController extends Controller
             ],
             'directions_url' => sprintf('https://www.google.com/maps/dir/?api=1&destination=%s,%s&travelmode=driving', $d['latitude'], $d['longitude']),
         ]]);
+    }
+
+    /**
+     * Explica porque é que a ordem escolhida não mudou nada: uma só paragem, serviço de mapas em baixo
+     * (paragens pela hora marcada) ou o caminho mais curto coincide com a hora marcada.
+     */
+    private function orderNotice(string $order, array $route): ?string
+    {
+        $stops = $route['stops'];
+
+        if ($order === EntregasStaffService::ORDER_TIME || count($stops) === 0) {
+            return null;
+        }
+        if (count($stops) === 1) {
+            return __('Só há uma paragem neste dia: a ordem é sempre a mesma.');
+        }
+        if ($route['distance_km'] === null) {
+            return __('Não foi possível calcular o caminho mais curto agora (serviço de mapas indisponível): as paragens estão pela hora marcada. Experimenta “Recalcular rota” daqui a pouco.');
+        }
+
+        $byTime = collect($stops)->sortBy('scheduled_at')->pluck('delivery_id')->all();
+        if ($byTime === array_column($stops, 'delivery_id')) {
+            return __('Nesta ordem as paragens ficam iguais às da hora marcada: já é o caminho mais curto.');
+        }
+
+        return null;
     }
 
     /** Percurso inteiro no Google Maps (abre a app de navegação no telemóvel). */

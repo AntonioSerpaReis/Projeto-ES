@@ -59,6 +59,14 @@ class ProfileService
             ->all();
     }
 
+    /** NIF da conta (para confirmar a identidade no levantamento), ou null se não tiver. */
+    public function nifFor(int $userId): ?string
+    {
+        $nif = User::query()->whereKey($userId)->value('nif');
+
+        return blank($nif) ? null : (string) $nif;
+    }
+
     /**
      * Equipa ativa (Staff e Admin, ou só os papéis pedidos), para os avisos de novas reservas e devoluções a vencer.
      *

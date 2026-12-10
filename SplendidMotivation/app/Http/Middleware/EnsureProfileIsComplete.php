@@ -12,8 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnsureProfileIsComplete
 {
-    /** Rotas que continuam acessíveis com o perfil incompleto. */
-    private const ALLOWED = ['completar-perfil', 'completar-perfil.store', 'login', 'logout', 'callback'];
+    /** Rotas que continuam acessíveis com o perfil incompleto (os textos legais estão ligados no próprio Completar perfil). */
+    private const ALLOWED = ['completar-perfil', 'completar-perfil.store', 'login', 'logout', 'callback', 'termos', 'privacidade'];
 
     public function handle(Request $request, Closure $next): Response
     {

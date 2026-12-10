@@ -9,10 +9,13 @@ import { useState } from 'react';
 
 /**
  * Staff · Notificações (ecrã 31, Figma 59:1910). Dados reais; marcar como lida grava na API.
- * `pickup` = recolha (separador Recolhas). As novas chegam em tempo real pelo WebSocket (Reverb).
+ * Separadores por `category` (NotificationPresenter): reservas, entregas e recolhas, devoluções e cauções.
+ * As novas chegam em tempo real pelo WebSocket (Reverb).
  * "Ver encomenda" abre a reserva (ou a paragem atribuída) e marca a notificação como lida.
  */
 const icons = {
+    reservation: CalendarIcon,
+    deposit: CreditCardIcon,
     delivery: TruckIcon,
     pickup: TruckIcon,
     schedule: CalendarIcon,
@@ -23,10 +26,9 @@ const icons = {
 };
 
 const rules = [
-    { title: 'Entrega criada', text: 'Quando o cliente escolhe entrega e o pagamento é confirmado · in-app + email' },
-    { title: 'Véspera da entrega', text: 'Lembrete às 18h com as entregas do dia seguinte e a rota otimizada · in-app + email' },
-    { title: 'Alterações', text: 'Entrega reagendada ou cancelada pelo cliente ou pelo Admin · in-app' },
-    { title: 'Preferências', text: 'Canais configuráveis em Conta › Notificações' },
+    { title: 'Reservas', text: 'Nova reserva paga e levantamento registado no armazém por um colega · in-app (nova reserva também por email)' },
+    { title: 'Entregas e recolhas', text: 'Paragem atribuída a ti, entrega ou recolha iniciada por um colega e, às 18h, as tuas paragens de amanhã · in-app + email' },
+    { title: 'Devoluções e cauções', text: 'Devolução a vencer hoje, devolução registada e, para o Admin, danos para aprovar, contestações e dívidas · in-app' },
 ];
 
 export default function Notificacoes({ notifications = [] }) {
@@ -39,8 +41,9 @@ export default function Notificacoes({ notifications = [] }) {
     const tabs = [
         { key: 'all', label: 'Todas', filter: () => true },
         { key: 'unread', label: `Não lidas · ${unread}`, filter: (n) => !n.read },
-        { key: 'entregas', label: 'Entregas', filter: (n) => n.category === 'entregas' },
-        { key: 'recolhas', label: 'Recolhas', filter: (n) => n.category === 'recolhas' },
+        { key: 'reservas', label: 'Reservas', filter: (n) => n.category === 'reservas' },
+        { key: 'entregas', label: 'Entregas e recolhas', filter: (n) => n.category === 'entregas' },
+        { key: 'devolucoes', label: 'Devoluções e cauções', filter: (n) => n.category === 'devolucoes' },
     ];
     const visible = items.filter(tabs.find((t) => t.key === tab).filter);
 
@@ -82,7 +85,11 @@ export default function Notificacoes({ notifications = [] }) {
 
             <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
                 <ul className="min-w-0 flex-1 overflow-hidden rounded-frame border border-border">
-                    {visible.length === 0 && <li className="px-6 py-12 text-center text-sm+ text-text-muted">Sem notificações.</li>}
+                    {visible.length === 0 && (
+                        <li className="px-6 py-12 text-center text-sm+ text-text-muted">
+                            {tab === 'unread' ? 'Não tens notificações por ler.' : 'Sem notificações neste separador.'}
+                        </li>
+                    )}
                     {visible.map((n) => {
                         const Icon = icons[n.type] ?? CheckIcon;
 

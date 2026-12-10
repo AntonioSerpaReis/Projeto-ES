@@ -5,6 +5,7 @@ namespace App\Listeners\Eventos;
 use App\Events\Equipamentos\MaintenanceCompleted;
 use App\Events\Logistica\DeliveryCompleted;
 use App\Events\Logistica\DeliveryProblemReported;
+use App\Events\Logistica\DeliveryStarted;
 use App\Events\Logistica\EquipmentDamaged;
 use App\Events\Pagamentos\DebtPaid;
 use App\Events\Pagamentos\DepositHoldLost;
@@ -58,7 +59,9 @@ class PublicarEventosDeDominio
 
     public function handleReservationPickedUp(ReservationPickedUp $event): void
     {
-        $this->publish('reservation.picked_up', $this->reservation($event->reservation->id, $event->reservation->user_id));
+        $this->publish('reservation.picked_up', $this->reservation($event->reservation->id, $event->reservation->user_id) + [
+            'staff_id' => $event->staffId,
+        ]);
     }
 
     public function handleReservationCompleted(ReservationCompleted $event): void
@@ -70,6 +73,7 @@ class PublicarEventosDeDominio
             'damage_fee' => $event->settlement['damage_fee'],
             'deposit_retained_amount' => $event->settlement['deposit_retained_amount'],
             'amount_due' => $event->settlement['amount_due'],
+            'staff_id' => $event->settlement['staff_id'] ?? null,
         ]);
     }
 
@@ -154,6 +158,18 @@ class PublicarEventosDeDominio
             'reservation_id' => $event->reservationId,
             'amount' => $event->amount,
             'reason' => $event->reason,
+        ]);
+    }
+
+    public function handleDeliveryStarted(DeliveryStarted $event): void
+    {
+        $this->publish('delivery.started', [
+            'delivery_id' => $event->delivery->id,
+            'reservation_id' => (int) $event->delivery->reservations_id,
+            'type' => (string) $event->delivery->type,
+            'staff_id' => $event->delivery->staff_id === null ? null : (int) $event->delivery->staff_id,
+            'city' => (string) $event->delivery->city,
+            'scheduled_at' => $event->delivery->scheduled_at?->toIso8601String(),
         ]);
     }
 

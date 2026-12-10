@@ -6,8 +6,10 @@ use App\Events\Logistica\DeliveryCompleted;
 use App\Events\Pagamentos\DepositHoldLost;
 use App\Events\Pagamentos\PaymentFailed;
 use App\Events\Reservas\ReservationCancelled;
+use App\Events\Reservas\ReservationCompleted;
 use App\Events\Reservas\ReservationConfirmed;
 use App\Events\Reservas\ReservationExpired;
+use App\Events\Reservas\ReservationPickedUp;
 use App\Listeners\Notificacoes\AlertarUtilizador;
 use App\Models\Delivery;
 use App\Models\Notification;
@@ -132,6 +134,33 @@ class AlertarUtilizadorTest extends TestCase
 
         $this->assertDatabaseHas('notifications', ['users_id' => $this->client->id, 'title' => 'Equipamento entregue']);
         $this->assertDatabaseHas('notifications', ['users_id' => $this->client->id, 'title' => 'Equipamento recolhido']);
+    }
+
+    public function test_pickup_and_return_notify_the_team_except_who_registered_them(): void
+    {
+        $worker = User::factory()->staff()->create(['name' => 'Pedro Costa']);
+        $colleague = User::factory()->staff()->create();
+        $admin = User::factory()->admin()->create();
+
+        ReservationPickedUp::dispatch($this->reservation, $worker->id);
+
+        foreach ([$colleague, $admin] as $member) {
+            $this->assertDatabaseHas('notifications', [
+                'users_id' => $member->id, 'type' => 'reservation', 'title' => 'Levantamento registado',
+                'message' => "Reserva {$this->ref()} · João Silva · devolve até 15 dez · por Pedro Costa.",
+            ]);
+        }
+        $this->assertDatabaseMissing('notifications', ['users_id' => $worker->id, 'title' => 'Levantamento registado']);
+
+        ReservationCompleted::dispatch($this->reservation, [
+            'devolution_id' => 1, 'late_fee' => 0.0, 'damage_fee' => 40.0, 'deposit_retained_amount' => 40.0, 'amount_due' => 40.0, 'staff_id' => $worker->id,
+        ]);
+
+        $this->assertDatabaseHas('notifications', [
+            'users_id' => $admin->id, 'type' => 'deposit', 'title' => 'Devolução registada',
+            'message' => "Reserva {$this->ref()} · João Silva · danos 40,00 € · por Pedro Costa.",
+        ]);
+        $this->assertDatabaseMissing('notifications', ['users_id' => $worker->id, 'title' => 'Devolução registada']);
     }
 
     public function test_unknown_reservation_creates_nothing(): void

@@ -14,5 +14,6 @@ class ReservationPickedUp implements ShouldDispatchAfterCommit
 {
     use Dispatchable, SerializesModels;
 
-    public function __construct(public Reservation $reservation) {}
+    /** @param  int|null  $staffId  quem registou o levantamento */
+    public function __construct(public Reservation $reservation, public ?int $staffId = null) {}
 }

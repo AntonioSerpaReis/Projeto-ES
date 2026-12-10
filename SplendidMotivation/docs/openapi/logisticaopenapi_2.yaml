@@ -10,7 +10,7 @@ info:
     e consome `reservation.*`. O mapa e a rota são desenhados no frontend (Leaflet + OpenStreetMap), mas as moradas e as rotas
     vêm de `/mapas/*`: o browser nunca chama o Nominatim nem o OpenRouteService (a chave fica no servidor).
     As entregas são criadas no `POST /checkout` (API de Pagamentos); aqui é feita a sua gestão pelo Staff.
-  version: 1.7.0
+  version: 1.8.0
 
 servers:
   - url: http://localhost:8000/api/v1
@@ -458,7 +458,15 @@ paths:
                 id_document_number:
                   type: string
                   maxLength: 50
+                  description: Cartão de Cidadão no formato `12345678 9 ZZ1`; passaporte com 6 a 9 letras ou algarismos.
                   example: "12345678 9 ZZ1"
+                client_nif:
+                  type: string
+                  pattern: '^\d{9}$'
+                  description: >
+                    NIF dito pelo cliente no balcão (9 algarismos, com dígito de controlo). Tem de ser o NIF da conta do
+                    cliente (422 se não for); não é guardado.
+                  example: "123456789"
                 pickup_notes:
                   type: [string, "null"]
                   example: "Estado visual do equipamento, acessórios entregues..."
@@ -466,6 +474,7 @@ paths:
                 - items_verification
                 - id_document_type
                 - id_document_number
+                - client_nif
       responses:
         '200':
           description: Levantamento registado com sucesso.
@@ -880,6 +889,47 @@ paths:
           description: Acesso negado (permissões de staff necessárias).
         '404':
           description: Entrega não encontrada.
+
+  /staff/entregas/{id}/inicio:
+    post:
+      summary: Iniciar Entrega ou Recolha (Staff)
+      description: >
+        O colaborador sai para a paragem: preenche `started_at` com a data/hora atual (a paragem passa a "Em rota") e
+        publica `delivery.started`; o Alertar Utilizador avisa o resto do Staff e o Admin. Mesmas regras de estado que
+        concluir: a entrega só de reservas pagas e a recolha só depois de o equipamento estar com o cliente.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID da entrega (`deliveries.id`)
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Paragem iniciada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Entrega iniciada."
+                  delivery:
+                    $ref: '#/components/schemas/Delivery'
+        '401':
+          description: Não autenticado.
+        '403':
+          description: Acesso negado (a paragem não está atribuída a este colaborador).
+        '404':
+          description: Entrega não encontrada.
+        '422':
+          description: >
+            A paragem já foi iniciada ou concluída, a reserva não está paga ou foi cancelada, ou é uma recolha e a
+            entrega ainda não foi feita.
 
   /staff/entregas/{id}/concluido:
     post:
@@ -1397,6 +1447,11 @@ components:
           type: string
           format: date-time
           example: "2026-12-12T09:00:00Z"
+        started_at:
+          type: [string, "null"]
+          format: date-time
+          description: Quando o colaborador iniciou a paragem (`POST /staff/entregas/{id}/inicio`); preenchido = "Em rota".
+          example: null
         completed_at:
           type: [string, "null"]
           format: date-time

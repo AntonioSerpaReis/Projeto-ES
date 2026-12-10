@@ -21,6 +21,7 @@ export default function RegistarLevantamento({ pickup }) {
     const [checked, setChecked] = useState(() => pickup.items.map(() => done));
     const [docType, setDocType] = useState('cc');
     const [docNumber, setDocNumber] = useState('');
+    const [nif, setNif] = useState('');
     const [notes, setNotes] = useState('');
     const [sending, setSending] = useState(false);
     const [error, setError] = useState(null);
@@ -28,7 +29,8 @@ export default function RegistarLevantamento({ pickup }) {
     const verified = checked.filter(Boolean).length;
     const period = periodLabel(pickup.start_date, pickup.end_date);
     const locked = done || Boolean(pickup.blocker);
-    const canSubmit = !locked && !sending && verified === pickup.items.length && docNumber.trim() !== '';
+    const nifOk = /^\d{9}$/.test(nif);
+    const canSubmit = !locked && !sending && verified === pickup.items.length && docNumber.trim() !== '' && nifOk;
 
     async function submit(e) {
         e.preventDefault();
@@ -41,6 +43,7 @@ export default function RegistarLevantamento({ pickup }) {
                 items_verification: pickup.items.map((item, i) => ({ equipment_id: item.equipment_id, checked: checked[i] })),
                 id_document_type: docType,
                 id_document_number: docNumber.trim(),
+                client_nif: nif,
                 pickup_notes: notes.trim() || null,
             });
             router.reload({ only: ['pickup'] });
@@ -118,13 +121,29 @@ export default function RegistarLevantamento({ pickup }) {
                                 </label>
                                 <Input
                                     label="Nº do documento"
-                                    placeholder="12345678 9 ZZ1"
+                                    placeholder={docType === 'cc' ? '12345678 9 ZZ1' : 'CA123456'}
                                     autoComplete="off"
                                     maxLength={50}
                                     required
                                     disabled={locked}
                                     value={docNumber}
                                     onChange={(e) => setDocNumber(e.target.value)}
+                                />
+                                <Input
+                                    label="NIF do cliente"
+                                    placeholder="123456789"
+                                    inputMode="numeric"
+                                    autoComplete="off"
+                                    maxLength={9}
+                                    required
+                                    disabled={locked}
+                                    value={nif}
+                                    onChange={(e) => setNif(e.target.value.replace(/\D/g, '').slice(0, 9))}
+                                    hint={
+                                        nif !== '' && !nifOk
+                                            ? `Faltam ${9 - nif.length} ${9 - nif.length === 1 ? 'algarismo' : 'algarismos'}: o NIF tem 9.`
+                                            : `Pede o NIF a ${pickup.customer}: tem de ser o da conta.`
+                                    }
                                 />
                             </div>
                         )}

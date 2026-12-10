@@ -86,13 +86,13 @@ export default function Footer() {
                 <div className="flex flex-col gap-3 text-sm text-text-muted sm:flex-row sm:items-center sm:justify-between">
                     <p>© 2026 Splendid Motivation. Todos os direitos reservados.</p>
                     <p className="whitespace-pre">
-                        <a href="#" className="hover:text-text">
+                        <Link href={route('termos')} className="hover:text-text">
                             Termos e Condições
-                        </a>
+                        </Link>
                         {'    ·    '}
-                        <a href="#" className="hover:text-text">
+                        <Link href={route('privacidade')} className="hover:text-text">
                             Política de Privacidade
-                        </a>
+                        </Link>
                     </p>
                 </div>
             </div>

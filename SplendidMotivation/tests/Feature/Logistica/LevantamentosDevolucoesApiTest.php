@@ -103,9 +103,25 @@ class LevantamentosDevolucoesApiTest extends TestCase
         ];
     }
 
+    /** NIF válido (dígito de controlo certo) e único por reserva, gravado na conta do cliente. */
+    private function clientNif(Reservation $reservation): string
+    {
+        $base = '2'.str_pad((string) $reservation->id, 7, '0', STR_PAD_LEFT);
+        $sum = 0;
+        foreach (str_split($base) as $i => $digit) {
+            $sum += (int) $digit * (9 - $i);
+        }
+        $check = 11 - $sum % 11;
+        $nif = $base.($check >= 10 ? 0 : $check);
+        User::query()->whereKey($reservation->user_id)->update(['nif' => $nif]);
+
+        return $nif;
+    }
+
     private function pickupPayload(Reservation $reservation, bool $allChecked = true): array
     {
         return [
+            'client_nif' => $this->clientNif($reservation),
             'items_verification' => [
                 ['equipment_id' => $this->mixer->id, 'checked' => true],
                 ['equipment_id' => $this->mics->id, 'checked' => $allChecked],
@@ -163,7 +179,20 @@ class LevantamentosDevolucoesApiTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('items_verification');
 
         $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/levantamento", ['id_document_type' => 'bi'])
-            ->assertUnprocessable()->assertJsonValidationErrors(['items_verification', 'id_document_type', 'id_document_number']);
+            ->assertUnprocessable()->assertJsonValidationErrors(['items_verification', 'id_document_type', 'id_document_number', 'client_nif']);
+
+        // NIF só com 9 algarismos e dígito de controlo; n.º do CC no formato do cartão.
+        foreach (['12345', '1234567890', '123456780', 'abcdefghi'] as $nif) {
+            $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/levantamento", ['client_nif' => $nif] + $this->pickupPayload($reservation))
+                ->assertUnprocessable()->assertJsonValidationErrors('client_nif');
+        }
+        $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/levantamento", ['id_document_number' => 'qualquer coisa'] + $this->pickupPayload($reservation))
+            ->assertUnprocessable()->assertJsonValidationErrors('id_document_number');
+
+        // NIF válido mas de outra pessoa: não é o da conta.
+        $this->actingAs($this->staff)->postJson("/api/v1/reservas/{$reservation->id}/levantamento", ['client_nif' => '501 964 843'] + $this->pickupPayload($reservation))
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.client_nif.0', 'O NIF não corresponde ao da conta de Ana Ribeiro. Confirma a identidade do cliente.');
 
         $this->assertSame('confirmed', $reservation->fresh()->status);
         $this->assertDatabaseCount('rentals', 0);

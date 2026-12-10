@@ -17,6 +17,7 @@ test.describe('Staff no armazém', () => {
             await box.check();
         }
         await page.getByLabel('Nº do documento').fill('12345678 9 ZZ1');
+        await page.getByLabel('NIF do cliente').fill('123456789'); // NIF do Cliente E2E (E2eSeeder)
         await confirm.click();
 
         await expect(page.getByRole('status')).toContainText('Levantamento registado');

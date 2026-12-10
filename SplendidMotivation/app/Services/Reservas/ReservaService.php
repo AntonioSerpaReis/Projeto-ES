@@ -109,13 +109,13 @@ class ReservaService
      *
      * @return bool false se a reserva já não estava `confirmed` (levantada entretanto, cancelada, ...)
      */
-    public function markPickedUp(int $id): bool
+    public function markPickedUp(int $id, ?int $staffId = null): bool
     {
         if (! $this->markInProgress($id)) {
             return false;
         }
 
-        ReservationPickedUp::dispatch(Reservation::query()->findOrFail($id));
+        ReservationPickedUp::dispatch(Reservation::query()->findOrFail($id), $staffId);
 
         return true;
     }
@@ -124,7 +124,7 @@ class ReservaService
      * Devolução registada pelo Staff: `in_progress` → `completed`. Publica `reservation.completed` com o
      * acerto decidido na devolução (a Pagamentos API trata da caução ao consumir o evento).
      *
-     * @param  array{devolution_id: int, late_fee: float, damage_fee: float, deposit_retained_amount: float, amount_due: float}  $settlement
+     * @param  array{devolution_id: int, late_fee: float, damage_fee: float, deposit_retained_amount: float, amount_due: float, staff_id?: int}  $settlement
      * @return bool false se a reserva não estava `in_progress`
      */
     public function markCompleted(int $id, array $settlement): bool

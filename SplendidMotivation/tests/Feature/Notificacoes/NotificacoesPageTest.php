@@ -42,21 +42,25 @@ class NotificacoesPageTest extends TestCase
                 ->where('notifications_unread', 1));
     }
 
-    public function test_staff_page_splits_deliveries_and_collections(): void
+    public function test_staff_page_puts_every_notification_in_a_tab(): void
     {
         $staff = User::factory()->staff()->create();
-        Notification::factory()->create(['users_id' => $staff->id, 'type' => 'delivery', 'reservations_id' => null, 'created_at' => now()]);
-        Notification::factory()->create(['users_id' => $staff->id, 'type' => 'pickup', 'reservations_id' => null, 'created_at' => now()->subMinute()]);
-        Notification::factory()->create(['users_id' => $staff->id, 'type' => 'reservation', 'created_at' => now()->subMinutes(2)]);
+        $types = ['delivery', 'pickup', 'reservation', 'deposit', 'reminder', 'catalog'];
+        foreach ($types as $i => $type) {
+            Notification::factory()->create(['users_id' => $staff->id, 'type' => $type, 'reservations_id' => null, 'created_at' => now()->subMinutes($i)]);
+        }
 
         $this->actingAs($staff)->get('/ops/notificacoes')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Staff/Notificacoes')
-                ->has('notifications', 3)
+                ->has('notifications', 6)
                 ->where('notifications.0.category', 'entregas')
-                ->where('notifications.1.category', 'recolhas')
-                ->where('notifications.2.category', null));
+                ->where('notifications.1.category', 'entregas')   // recolha
+                ->where('notifications.2.category', 'reservas')
+                ->where('notifications.3.category', 'devolucoes') // acertos e devoluções registadas
+                ->where('notifications.4.category', 'devolucoes') // devolução a vencer
+                ->where('notifications.5.category', null));      // só em "Todas"
     }
 
     public function test_staff_notifications_link_to_the_order(): void

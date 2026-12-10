@@ -24,6 +24,18 @@ class EntregasStaffController extends Controller
         return response()->json($this->entregas->dayPlan($request->user(), $request->day(), $request->order(), $request->boolean('refresh'), $request->type()));
     }
 
+    public function inicio(Request $request, int $id): JsonResponse
+    {
+        return $this->guarded(function () use ($request, $id) {
+            $delivery = $this->entregas->start($request->user(), $id);
+
+            return response()->json([
+                'message' => $delivery->type === 'collection' ? __('Recolha iniciada.') : __('Entrega iniciada.'),
+                'delivery' => $delivery->only(['id', 'reservations_id', 'staff_id', 'type', 'is_delivered', 'address', 'postal_code', 'city', 'latitude', 'longitude', 'scheduled_at', 'started_at', 'completed_at', 'notes']),
+            ]);
+        });
+    }
+
     public function concluido(Request $request, int $id): JsonResponse
     {
         return $this->guarded(function () use ($request, $id) {
@@ -31,7 +43,7 @@ class EntregasStaffController extends Controller
 
             return response()->json([
                 'message' => $delivery->type === 'collection' ? __('Recolha concluída.') : __('Entrega concluída.'),
-                'delivery' => $delivery->only(['id', 'reservations_id', 'staff_id', 'type', 'is_delivered', 'address', 'postal_code', 'city', 'latitude', 'longitude', 'scheduled_at', 'completed_at', 'notes']),
+                'delivery' => $delivery->only(['id', 'reservations_id', 'staff_id', 'type', 'is_delivered', 'address', 'postal_code', 'city', 'latitude', 'longitude', 'scheduled_at', 'started_at', 'completed_at', 'notes']),
             ]);
         });
     }
