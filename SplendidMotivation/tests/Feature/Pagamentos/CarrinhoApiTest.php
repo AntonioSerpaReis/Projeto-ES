@@ -70,7 +70,7 @@ class CarrinhoApiTest extends TestCase
         $equipment = $this->equipment();
         CartItem::factory()->create([
             'user_id' => $user->id, 'equipment_id' => $equipment->id, 'quantity' => 2,
-            'start_date' => $this->day(10), 'end_date' => $this->day(13), // 3 dias
+            'start_date' => $this->day(10), 'end_date' => $this->day(12), // 3 dias
         ]);
         CartItem::factory()->create(); // de outro utilizador
 

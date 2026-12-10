@@ -76,8 +76,8 @@ class AvisosReservaTest extends TestCase
 
     public function test_payment_confirmed_sends_the_receipt_to_the_client(): void
     {
-        // Aluguer 2 × €50 × 3 dias = €300 + IVA €69 + caução €100 = €469 pagos.
-        $reservation = $this->reservation();
+        // Aluguer 2 × €50 × 3 dias (12, 13 e 14) = €300 + IVA €69 + caução €100 = €469 pagos.
+        $reservation = $this->reservation(end: '2026-12-14');
         $reservation->update(['total_amount' => 469]);
         Bill::factory()->create([
             'reservations_id' => $reservation->id, 'status' => 'paid', 'invoice_number' => 'FT 2026/000042',

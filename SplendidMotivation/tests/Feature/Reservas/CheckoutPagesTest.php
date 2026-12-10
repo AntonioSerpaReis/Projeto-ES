@@ -36,7 +36,7 @@ class CheckoutPagesTest extends TestCase
         ]);
         $item = CartItem::factory()->create([
             'user_id' => $user->id, 'equipment_id' => $equipment->id, 'quantity' => 2,
-            'start_date' => $this->day(10), 'end_date' => $this->day(13),
+            'start_date' => $this->day(10), 'end_date' => $this->day(12),
         ]);
 
         return [$user, $equipment, $item];
@@ -52,7 +52,7 @@ class CheckoutPagesTest extends TestCase
         ]);
         ReservationItem::factory()->create([
             'reservation_id' => $reservation->id, 'equipment_id' => $equipment->id, 'quantity' => 1,
-            'price_per_day' => 100, 'start_date' => $this->day(10), 'end_date' => $this->day(13),
+            'price_per_day' => 100, 'start_date' => $this->day(10), 'end_date' => $this->day(12),
         ]);
 
         return $reservation;

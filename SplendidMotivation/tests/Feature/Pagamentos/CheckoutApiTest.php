@@ -42,7 +42,7 @@ class CheckoutApiTest extends TestCase
         ]);
         CartItem::factory()->create([
             'user_id' => $user->id, 'equipment_id' => $equipment->id, 'quantity' => 2,
-            'start_date' => $this->day(10), 'end_date' => $this->day(13),
+            'start_date' => $this->day(10), 'end_date' => $this->day(12),
         ]);
 
         return [$user, $equipment];
@@ -338,7 +338,7 @@ class CheckoutApiTest extends TestCase
 
     public function test_delivery_and_collection_must_fit_the_rental_dates_and_shop_hours(): void
     {
-        [$user] = $this->userWithCart(); // aluguer do dia 10 ao dia 13
+        [$user] = $this->userWithCart(); // aluguer do dia 10 ao dia 12
         User::factory()->staff()->create();
         $tz = config('app.display_timezone');
         $at = fn (int $day, string $time) => Carbon::parse($this->day($day).' '.$time, $tz)->toIso8601String();
@@ -348,7 +348,7 @@ class CheckoutApiTest extends TestCase
             'entrega dois dias antes' => ['scheduled_at', $at(8, '16:00'), null],
             'entrega de madrugada' => ['scheduled_at', $at(10, '03:00'), null],
             'recolha um mês depois' => ['collection_scheduled_at', $at(10, '09:00'), $at(40, '10:00')],
-            'recolha antes do fim' => ['collection_scheduled_at', $at(10, '09:00'), $at(12, '10:00')],
+            'recolha antes do fim' => ['collection_scheduled_at', $at(10, '09:00'), $at(11, '10:00')],
         ];
 
         foreach ($cases as [$field, $delivery, $collection]) {
@@ -363,7 +363,7 @@ class CheckoutApiTest extends TestCase
 
         $payload = $this->deliveryPayload();
         $payload['delivery']['scheduled_at'] = $at(9, '16:00'); // véspera, 16:00
-        $payload['delivery']['collection_scheduled_at'] = $at(14, '10:00'); // dia seguinte ao fim
+        $payload['delivery']['collection_scheduled_at'] = $at(13, '10:00'); // dia seguinte ao fim
         $this->actingAs($user)->postJson('/api/v1/checkout', $payload)->assertCreated();
         $this->assertSame(0, Reservation::query()->where('status', 'cancelled')->count());
     }

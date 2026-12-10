@@ -8,6 +8,7 @@ use App\Models\ReservationItem;
 use App\Services\Pagamentos\AcertoCaucaoService;
 use App\Services\Pagamentos\FaturaService;
 use App\Services\Pagamentos\PagamentoQueryService;
+use App\Services\Reservas\CarrinhoService;
 use App\Services\Reservas\ReservaService;
 use App\Services\Reservas\ReservationQueryService;
 use Illuminate\Http\Request;
@@ -85,7 +86,7 @@ class HistoricoController extends Controller
                 'name' => $i->getAttribute('equipment_name') ?? __('Equipamento'),
                 'quantity' => (int) $i->quantity,
                 // dias cobrados (fim − início); uma reserva de um só dia conta 1
-                'days' => max(1, (int) $i->start_date?->diffInDays($i->end_date)),
+                'days' => CarrinhoService::rentalDays($i->start_date, $i->end_date),
             ])->values()->all(),
         ];
     }

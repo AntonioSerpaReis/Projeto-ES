@@ -49,7 +49,7 @@ class CaucaoEReembolsosTest extends TestCase
         ]);
         ReservationItem::factory()->create([
             'reservation_id' => $reservation->id, 'equipment_id' => $equipment->id, 'quantity' => 2, 'price_per_day' => 100,
-            'start_date' => now()->addDays($startsInDays)->toDateString(), 'end_date' => now()->addDays($startsInDays + 3)->toDateString(),
+            'start_date' => now()->addDays($startsInDays)->toDateString(), 'end_date' => now()->addDays($startsInDays + 2)->toDateString(),
         ]);
 
         return $reservation;

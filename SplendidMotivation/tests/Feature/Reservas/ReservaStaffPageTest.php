@@ -32,7 +32,7 @@ class ReservaStaffPageTest extends TestCase
             'user_id' => $client->id, 'status' => 'confirmed', 'expires_at' => null, 'total_amount' => 469,
         ]);
         ReservationItem::factory()->create([
-            'reservation_id' => $this->reservation->id, 'start_date' => '2026-12-12', 'end_date' => '2026-12-15',
+            'reservation_id' => $this->reservation->id, 'start_date' => '2026-12-12', 'end_date' => '2026-12-14',
             'quantity' => 2, 'price_per_day' => 50,
         ]);
         Delivery::factory()->create([
@@ -53,7 +53,7 @@ class ReservaStaffPageTest extends TestCase
                 ->where('reservation.customer', 'Ana Ribeiro')
                 ->where('reservation.status', 'confirmed')
                 ->where('reservation.start_date', '2026-12-12')
-                ->where('reservation.end_date', '2026-12-15')
+                ->where('reservation.end_date', '2026-12-14')
                 ->has('reservation.items', 1)
                 ->where('reservation.items.0.subtotal', 300)
                 ->where('reservation.totals.subtotal', 300)

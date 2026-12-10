@@ -39,12 +39,12 @@ export function monthTitle(year, monthIndex) {
     return `${MONTHS_LONG[monthIndex]} ${year}`;
 }
 
-/** Nº de dias de aluguer entre início e fim (inclusive: 12→15 dez = 3 dias, como no mockup). */
+/** Nº de dias de aluguer, incluindo o primeiro e o último (12→14 dez = 3 dias; um só dia = 1), como o servidor. */
 export function rentalDays(startIso, endIso) {
     if (!startIso || !endIso) return 0;
     const diff = Math.round((parseIso(endIso) - parseIso(startIso)) / 86400000);
 
-    return Math.max(diff, 0);
+    return diff < 0 ? 0 : diff + 1;
 }
 
 /** "05 jun 2026" (dia com 2 algarismos, como nas listas do mockup). */

@@ -175,8 +175,8 @@ k8s/                                 manifests Kubernetes (base + overlays)
 
 ## Regras de negócio críticas
 
-- **Total do aluguer** = `daily_rate × dias × quantidade`, calculado sempre no servidor. `reservation_items` guarda o preço diário do momento.
-- **Anti double-booking:** a criação de reserva corre numa transação com `SELECT ... FOR UPDATE`; há conflito quando `start_date <= fim_pedido AND end_date >= inicio_pedido` e a soma das quantidades ultrapassa `stock_total` menos as manutenções. O intervalo é **inclusivo**: o último dia de uma reserva fica ocupado (margem para atrasos na devolução), mesmo que o preço conte só `fim − início` dias. Usa sempre `ReservedStockQueryService`. Mantém um teste de concorrência.
+- **Total do aluguer** = `daily_rate × dias × quantidade`, calculado sempre no servidor. Os dias contam o primeiro e o último (12→14 dez = 3 dias; um só dia = 1), em `CarrinhoService::rentalDays` e `rentalDays` de `lib/dates.js`. `reservation_items` guarda o preço diário do momento.
+- **Anti double-booking:** a criação de reserva corre numa transação com `SELECT ... FOR UPDATE`; há conflito quando `start_date <= fim_pedido AND end_date >= inicio_pedido` e a soma das quantidades ultrapassa `stock_total` menos as manutenções. O intervalo é **inclusivo**: o último dia de uma reserva fica ocupado, tal como é cobrado. Usa sempre `ReservedStockQueryService`. Mantém um teste de concorrência.
 - **Bloqueio de checkout:** reserva `pending` com `expires_at` = +15 min; job agendado liberta as expiradas.
 - **Estados da reserva:** `pending` → `confirmed` → `in_progress` → `completed`, ou `cancelled`. `in_progress` = equipamento com o cliente (levantado no armazém ou entregue no local) até à devolução; existe na BD desde a migration `2026_12_05_020808`.
 - **Equipamentos:** DELETE só desativa (`is_active = 0`). Categoria com equipamentos → 409.

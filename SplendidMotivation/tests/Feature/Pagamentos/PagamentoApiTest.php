@@ -49,7 +49,7 @@ class PagamentoApiTest extends TestCase
         ], $attributes));
         ReservationItem::factory()->create([
             'reservation_id' => $reservation->id, 'equipment_id' => $equipment->id, 'quantity' => 2, 'price_per_day' => 100,
-            'start_date' => now()->addDays(10)->toDateString(), 'end_date' => now()->addDays(13)->toDateString(),
+            'start_date' => now()->addDays(10)->toDateString(), 'end_date' => now()->addDays(12)->toDateString(),
         ]);
 
         return $reservation;
@@ -326,7 +326,7 @@ class PagamentoApiTest extends TestCase
             ->assertJsonPath('order_reference', '#'.str_pad((string) $reservation->id, 4, '0', STR_PAD_LEFT))
             ->assertJsonPath('payment_method', 'credit_card')
             ->assertJsonPath('start_date', now()->addDays(10)->toDateString())
-            ->assertJsonPath('end_date', now()->addDays(13)->toDateString())
+            ->assertJsonPath('end_date', now()->addDays(12)->toDateString())
             ->assertJsonPath('reservation.status', 'confirmed');
         $this->assertStringStartsWith('Reserva confirmada.', $response->json('status_message'));
         $this->assertStringNotContainsString('joao@exemplo.pt', $response->json('status_message'));
