@@ -70,6 +70,17 @@ export default function CompletarPerfil({ profile }) {
                         onChange={(e) => setData('terms', e.target.checked)}
                         error={errors.terms}
                     />
+                    <p className="-mt-3 text-xs+ text-text-muted">
+                        Lê os{' '}
+                        <a href={route('termos')} target="_blank" rel="noopener noreferrer" className="underline hover:text-text">
+                            Termos e Condições
+                        </a>{' '}
+                        e a{' '}
+                        <a href={route('privacidade')} target="_blank" rel="noopener noreferrer" className="underline hover:text-text">
+                            Política de Privacidade
+                        </a>{' '}
+                        (abrem num novo separador).
+                    </p>
 
                     <Button type="submit" className="w-full" disabled={processing}>
                         Guardar e continuar
