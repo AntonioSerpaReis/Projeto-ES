@@ -12,6 +12,7 @@ import { lazy, Suspense, useState } from 'react';
  * armazém, na 1.ª paragem) e as indicações do OpenRouteService. RGPD: contacto e morada do cliente
  * só são mostrados ao colaborador atribuído (o servidor devolve 403 aos outros).
  * "Marcar como entregue/recolhida" e "Reportar problema" usam POST /api/v1/staff/entregas/{id}/concluido e /problema.
+ * O Admin (`read_only`) vê a paragem só para consulta: sem iniciar, concluir nem reportar problemas.
  */
 const LeafletRouteMap = lazy(() => import('@/Components/Logistica/LeafletRouteMap'));
 const arrows = { up: '↑', right: '→', left: '←', flag: '⚑' };
@@ -86,7 +87,9 @@ export default function EntregaEmCurso({ delivery: d }) {
     const [notice, setNotice] = useState(null);
     const [reporting, setReporting] = useState(false);
     const back = d.back ?? 'ops.entregas';
+    const readOnly = Boolean(d.read_only);
     const allChecked = items.every((x) => x.checked);
+    const backParams = { ordem: d.order, ...(d.collaborator ? { colaborador: d.collaborator } : {}) };
 
     const complete = async () => {
         setCompleting(true);
@@ -122,7 +125,7 @@ export default function EntregaEmCurso({ delivery: d }) {
             <Head title={`${d.type ?? 'Entrega'} ${d.number}`} />
 
             <PageHeader
-                back={{ href: route(back, { ordem: d.order }), label: back === 'ops.recolhas' ? 'Recolhas' : 'Entregas' }}
+                back={{ href: route(back, backParams), label: back === 'ops.recolhas' ? 'Recolhas' : 'Entregas' }}
                 title={`${d.type ?? 'Entrega'} ${d.number} · ${d.customer}`}
                 subtitle={d.stop}
                 actions={<StatusBadge label={d.status} variant="outline" />}
@@ -180,7 +183,7 @@ export default function EntregaEmCurso({ delivery: d }) {
                             <label key={item.name} className="flex cursor-pointer items-center gap-3">
                                 <input
                                     type="checkbox"
-                                    disabled={d.done}
+                                    disabled={d.done || readOnly}
                                     checked={d.done || item.checked}
                                     onChange={(e) =>
                                         setItems((list) => list.map((x, j) => (j === i ? { ...x, checked: e.target.checked } : x)))
