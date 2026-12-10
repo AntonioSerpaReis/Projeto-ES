@@ -82,6 +82,7 @@ function ProblemModal({ show, onClose, deliveryId }) {
 export default function EntregaEmCurso({ delivery: d }) {
     const [items, setItems] = useState(d.items);
     const [completing, setCompleting] = useState(false);
+    const [starting, setStarting] = useState(false);
     const [notice, setNotice] = useState(null);
     const [reporting, setReporting] = useState(false);
     const back = d.back ?? 'ops.entregas';
@@ -98,6 +99,21 @@ export default function EntregaEmCurso({ delivery: d }) {
             setNotice({ ok: false, text: errorMessage(err, 'Não foi possível concluir a paragem.') });
         } finally {
             setCompleting(false);
+        }
+    };
+
+    // Sair para a paragem: fica "Em rota" e o resto da equipa é avisado.
+    const start = async () => {
+        setStarting(true);
+        setNotice(null);
+        try {
+            const { data } = await api.post(`/staff/entregas/${d.id}/inicio`);
+            setNotice({ ok: true, text: data.message });
+            router.reload({ only: ['delivery'] });
+        } catch (err) {
+            setNotice({ ok: false, text: errorMessage(err, 'Não foi possível iniciar a paragem.') });
+        } finally {
+            setStarting(false);
         }
     };
 
@@ -176,7 +192,13 @@ export default function EntregaEmCurso({ delivery: d }) {
                         ))}
                     </section>
 
+                    {!d.done && !d.started && (
+                        <Button className="w-full" onClick={start} disabled={starting}>
+                            {d.start_label ?? 'Iniciar entrega'}
+                        </Button>
+                    )}
                     <Button
+                        variant={!d.done && !d.started ? 'outline' : 'primary'}
                         href={d.directions_url}
                         external
                         target="_blank"

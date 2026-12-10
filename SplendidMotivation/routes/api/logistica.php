@@ -19,6 +19,7 @@ Route::middleware(['auth:api,web', 'throttle:30,1'])->prefix('mapas')->group(fun
 Route::middleware(['auth:api,web', 'role:staff,admin', 'throttle:60,1'])->prefix('staff/entregas')->group(function () {
     Route::get('/', [EntregasStaffController::class, 'index'])->name('api.staff.entregas.index');
     Route::get('/{id}', [EntregasStaffController::class, 'show'])->whereNumber('id')->name('api.staff.entregas.show');
+    Route::post('/{id}/inicio', [EntregasStaffController::class, 'inicio'])->whereNumber('id')->name('api.staff.entregas.inicio');
     Route::post('/{id}/concluido', [EntregasStaffController::class, 'concluido'])->whereNumber('id')->name('api.staff.entregas.concluido');
     Route::post('/{id}/problema', [EntregasStaffController::class, 'problema'])->whereNumber('id')->name('api.staff.entregas.problema');
 });

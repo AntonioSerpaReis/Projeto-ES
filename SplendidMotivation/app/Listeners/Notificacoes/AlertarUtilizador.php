@@ -52,6 +52,7 @@ class AlertarUtilizador implements EventHandler
             'reservation.expired' => $this->reservationExpired($event),
             'payment.failed' => $this->paymentFailed($event),
             'payment.deposit_failed' => $this->depositFailed($event),
+            'delivery.started' => $this->deliveryStarted($event),
             'delivery.completed' => $this->deliveryCompleted($event),
             'reservation.picked_up' => $this->reservationPickedUp($event),
             'reservation.completed' => $this->reservationCompleted($event),
@@ -198,6 +199,31 @@ class AlertarUtilizador implements EventHandler
             'deposit',
             'Caução não cativada',
             "Não foi possível cativar a caução de €{$amount} da reserva {$ref} no cartão. Contacta-nos para regularizar antes do início do aluguer.",
+            $reservation->id,
+        );
+    }
+
+    /** O colaborador saiu para uma entrega ou recolha: avisa o resto da equipa (Staff e Admin). */
+    private function deliveryStarted(DomainEvent $event): void
+    {
+        $reservation = $this->reservation($event);
+        if ($reservation === null) {
+            return;
+        }
+
+        $isCollection = $event->string('type') === Delivery::TYPE_COLLECTION;
+        $at = $event->string('scheduled_at');
+
+        $this->notifyTeam(
+            $event->int('staff_id'),
+            $isCollection ? 'pickup' : 'delivery',
+            $isCollection ? 'Recolha iniciada' : 'Entrega iniciada',
+            array_filter([
+                ($isCollection ? 'Recolha ' : 'Entrega ').ReservaService::reference($reservation->id),
+                $this->clientName($reservation->id, (int) $reservation->user_id),
+                $event->string('city'),
+                $at !== null ? 'marcada para '.$this->dateTime(Carbon::parse($at)) : null,
+            ]),
             $reservation->id,
         );
     }

@@ -221,6 +221,35 @@ class EntregasStaffTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('type');
     }
 
+    public function test_starting_a_stop_puts_it_en_route_and_tells_the_team(): void
+    {
+        $delivery = $this->delivery('09:00', -25.68);
+        $admin = User::factory()->admin()->create();
+
+        $this->postJson("/api/v1/staff/entregas/{$delivery->id}/inicio")->assertUnauthorized();
+        $this->actingAs(User::factory()->staff()->create())->postJson("/api/v1/staff/entregas/{$delivery->id}/inicio")->assertForbidden();
+        $this->actingAs($this->staff)->postJson('/api/v1/staff/entregas/9999/inicio')->assertNotFound();
+
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$delivery->id}/inicio")
+            ->assertOk()
+            ->assertJsonPath('message', 'Entrega iniciada.')
+            ->assertJsonPath('delivery.is_delivered', false);
+
+        $this->assertNotNull($delivery->fresh()->started_at);
+        $this->assertDatabaseHas('notifications', ['users_id' => $admin->id, 'type' => 'delivery', 'title' => 'Entrega iniciada']);
+        $this->assertDatabaseMissing('notifications', ['users_id' => $this->staff->id, 'title' => 'Entrega iniciada']);
+
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$delivery->id}/inicio")
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Esta entrega já foi iniciada.');
+
+        // Recolha antes de o equipamento estar com o cliente: não pode começar.
+        $collection = $this->delivery('18:00', -25.60, ['type' => 'collection', 'delivery_fee' => 0]);
+        $this->actingAs($this->staff)->postJson("/api/v1/staff/entregas/{$collection->id}/inicio")
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'O equipamento ainda não foi entregue: conclua primeiro a entrega.');
+    }
+
     public function test_completing_a_delivery_starts_the_rental(): void
     {
         $delivery = $this->delivery('09:00', -25.68);
@@ -382,6 +411,7 @@ class EntregasStaffTest extends TestCase
     public function test_deliveries_page_follows_the_chosen_order(): void
     {
         ['perto' => $perto] = $this->threeDeliveries();
+        $perto->update(['started_at' => now()]); // só fica "Em rota" depois de o colaborador a iniciar
 
         $this->actingAs($this->staff)->get('/ops/entregas')
             ->assertInertia(fn (Assert $page) => $page->where('order', 'hora')->has('orders', 3)->etc());

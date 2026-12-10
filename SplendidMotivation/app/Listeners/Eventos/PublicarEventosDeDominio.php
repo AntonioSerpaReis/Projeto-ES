@@ -5,6 +5,7 @@ namespace App\Listeners\Eventos;
 use App\Events\Equipamentos\MaintenanceCompleted;
 use App\Events\Logistica\DeliveryCompleted;
 use App\Events\Logistica\DeliveryProblemReported;
+use App\Events\Logistica\DeliveryStarted;
 use App\Events\Logistica\EquipmentDamaged;
 use App\Events\Pagamentos\DebtPaid;
 use App\Events\Pagamentos\DepositHoldLost;
@@ -157,6 +158,18 @@ class PublicarEventosDeDominio
             'reservation_id' => $event->reservationId,
             'amount' => $event->amount,
             'reason' => $event->reason,
+        ]);
+    }
+
+    public function handleDeliveryStarted(DeliveryStarted $event): void
+    {
+        $this->publish('delivery.started', [
+            'delivery_id' => $event->delivery->id,
+            'reservation_id' => (int) $event->delivery->reservations_id,
+            'type' => (string) $event->delivery->type,
+            'staff_id' => $event->delivery->staff_id === null ? null : (int) $event->delivery->staff_id,
+            'city' => (string) $event->delivery->city,
+            'scheduled_at' => $event->delivery->scheduled_at?->toIso8601String(),
         ]);
     }
 

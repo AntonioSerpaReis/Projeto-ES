@@ -34,6 +34,8 @@ const delivery = {
     note: '',
     stop: 'Recolha · paragem 1 de 2 · janela 18:00–20:00 · Lagoa',
     status: 'Em rota',
+    started: true,
+    start_label: 'Iniciar recolha',
     eta: { minutes: '12 min', detail: '9 km · chegada às 18:12' },
     items: [
         { name: 'Coluna ×2', checked: false },
@@ -66,6 +68,24 @@ describe('Staff · Entrega em curso', () => {
         expect(api.post).toHaveBeenCalledWith('/staff/entregas/42/concluido');
         expect(await screen.findByText('Recolha concluída.')).toBeInTheDocument();
         expect(router.reload).toHaveBeenCalledWith({ only: ['delivery'] });
+    });
+
+    it('antes de sair, inicia a recolha (fica "Em rota" e a equipa é avisada)', async () => {
+        api.post.mockResolvedValueOnce({ data: { message: 'Recolha iniciada.' } });
+        const user = userEvent.setup();
+        render(<EntregaEmCurso delivery={{ ...delivery, started: false, status: 'Agendada' }} />);
+
+        await user.click(screen.getByRole('button', { name: 'Iniciar recolha' }));
+
+        expect(api.post).toHaveBeenCalledWith('/staff/entregas/42/inicio');
+        expect(await screen.findByText('Recolha iniciada.')).toBeInTheDocument();
+        expect(router.reload).toHaveBeenCalledWith({ only: ['delivery'] });
+    });
+
+    it('depois de iniciada já não mostra o botão de iniciar', () => {
+        render(<EntregaEmCurso delivery={delivery} />);
+
+        expect(screen.queryByRole('button', { name: 'Iniciar recolha' })).not.toBeInTheDocument();
     });
 
     it('reporta um problema ao administrador', async () => {

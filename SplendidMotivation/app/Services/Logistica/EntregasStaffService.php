@@ -5,6 +5,7 @@ namespace App\Services\Logistica;
 use App\Contracts\RouteProvider;
 use App\Events\Logistica\DeliveryCompleted;
 use App\Events\Logistica\DeliveryProblemReported;
+use App\Events\Logistica\DeliveryStarted;
 use App\Exceptions\Logistica\MapasUnavailableException;
 use App\Models\Delivery;
 use App\Models\Rental;
@@ -90,6 +91,7 @@ class EntregasStaffService
                 'reservations_id' => $delivery->reservations_id,
                 'reference' => ReservaService::reference($delivery->reservations_id),
                 'is_delivered' => (bool) $delivery->is_delivered,
+                'started_at' => $delivery->started_at?->toIso8601String(),
                 'scheduled_at' => $delivery->scheduled_at?->toIso8601String(),
                 'completed_at' => $delivery->completed_at?->toIso8601String(),
                 'client_name' => $reservation?->user?->name ?? __('Cliente'),
@@ -199,6 +201,7 @@ class EntregasStaffService
             'reservations_id' => $delivery->reservations_id,
             'staff_id' => $delivery->staff_id,
             'is_delivered' => (bool) $delivery->is_delivered,
+            'started_at' => $delivery->started_at?->toIso8601String(),
             'address' => $delivery->address,
             'postal_code' => $delivery->postal_code,
             'city' => $delivery->city,
@@ -238,6 +241,37 @@ class EntregasStaffService
      * @throws AccessDeniedHttpException paragem de outro colaborador (403)
      * @throws ValidationException já estava concluída (422)
      */
+    /**
+     * O colaborador sai para a paragem: guarda `started_at` ("Em rota") e publica `delivery.started`, que
+     * avisa o resto da equipa. Mesmas regras de estado da reserva que concluir.
+     *
+     * @throws AccessDeniedHttpException|ModelNotFoundException|ValidationException
+     */
+    public function start(User $staff, int $deliveryId): Delivery
+    {
+        return DB::transaction(function () use ($staff, $deliveryId) {
+            /** @var Delivery $delivery */
+            $delivery = Delivery::query()->lockForUpdate()->findOrFail($deliveryId);
+            $this->assertAssigned($staff, $delivery);
+            $collection = $delivery->type === Delivery::TYPE_COLLECTION;
+
+            if ($delivery->is_delivered) {
+                throw ValidationException::withMessages(['delivery' => $collection ? __('Esta recolha já está concluída.') : __('Esta entrega já está concluída.')]);
+            }
+            if ($delivery->started_at !== null) {
+                throw ValidationException::withMessages(['delivery' => $collection ? __('Esta recolha já foi iniciada.') : __('Esta entrega já foi iniciada.')]);
+            }
+            $this->assertReservationAllows($delivery);
+
+            $delivery->started_at = now();
+            $delivery->save();
+
+            DeliveryStarted::dispatch($delivery);
+
+            return $delivery;
+        });
+    }
+
     public function complete(User $staff, int $deliveryId): Delivery
     {
         return DB::transaction(function () use ($staff, $deliveryId) {
@@ -251,16 +285,7 @@ class EntregasStaffService
                     : __('Esta entrega já está concluída.')]);
             }
 
-            // Entrega só de reservas pagas; recolha só depois de o equipamento estar com o cliente.
-            $status = $this->reservas->statusesByIds([(int) $delivery->reservations_id])[$delivery->reservations_id] ?? null;
-            $allowed = $delivery->type === Delivery::TYPE_COLLECTION ? ['in_progress'] : ['confirmed', 'in_progress'];
-
-            if (! in_array($status, $allowed, true)) {
-                throw ValidationException::withMessages(['delivery' => match (true) {
-                    in_array($status, ['pending', 'cancelled', null], true) => __('Esta reserva não está paga ou foi cancelada: o equipamento não sai do armazém.'),
-                    default => __('O equipamento ainda não foi entregue: conclua primeiro a entrega.'),
-                }]);
-            }
+            $this->assertReservationAllows($delivery);
 
             $delivery->is_delivered = true;
             $delivery->completed_at = now();
@@ -306,6 +331,24 @@ class EntregasStaffService
     {
         if ((int) $delivery->staff_id !== (int) $staff->id) {
             throw new AccessDeniedHttpException(__('Esta paragem está atribuída a outro colaborador.'));
+        }
+    }
+
+    /**
+     * Entrega só de reservas pagas; recolha só depois de o equipamento estar com o cliente.
+     *
+     * @throws ValidationException
+     */
+    private function assertReservationAllows(Delivery $delivery): void
+    {
+        $status = $this->reservas->statusesByIds([(int) $delivery->reservations_id])[$delivery->reservations_id] ?? null;
+        $allowed = $delivery->type === Delivery::TYPE_COLLECTION ? ['in_progress'] : ['confirmed', 'in_progress'];
+
+        if (! in_array($status, $allowed, true)) {
+            throw ValidationException::withMessages(['delivery' => match (true) {
+                in_array($status, ['pending', 'cancelled', null], true) => __('Esta reserva não está paga ou foi cancelada: o equipamento não sai do armazém.'),
+                default => __('O equipamento ainda não foi entregue: conclua primeiro a entrega.'),
+            }]);
         }
     }
 

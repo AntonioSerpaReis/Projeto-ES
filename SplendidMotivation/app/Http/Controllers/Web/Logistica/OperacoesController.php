@@ -249,7 +249,6 @@ class OperacoesController extends Controller
         $plan = $this->entregasStaff->dayPlan($request->user(), $request->day(), $order, $request->boolean('refresh'), $type);
         $route = $plan['route'];
         $today = EntregasStaffService::today();
-        $firstPending = collect($route['stops'])->firstWhere('is_delivered', false)['delivery_id'] ?? null;
         $done = $plan['kpis']['deliveries_completed_today'];
 
         return Inertia::render($collections ? 'Staff/Recolhas' : 'Staff/Entregas', [
@@ -280,7 +279,7 @@ class OperacoesController extends Controller
                 'type' => $s['type'] === Delivery::TYPE_COLLECTION ? __('Recolha') : __('Entrega'),
                 'status' => $s['is_delivered']
                     ? ($s['type'] === Delivery::TYPE_COLLECTION ? __('Recolhida') : __('Entregue'))
-                    : ($s['delivery_id'] === $firstPending ? __('Em rota') : __('Agendada')),
+                    : ($s['started_at'] !== null ? __('Em rota') : __('Agendada')),
                 'arrival' => $s['estimated_arrival'] !== null ? __('Chegada prevista às :time', ['time' => Carbon::parse($s['estimated_arrival'])->format('H:i')]) : null,
                 'late' => $s['on_time'] === false,
                 'number' => $s['reference'],
@@ -353,8 +352,10 @@ class OperacoesController extends Controller
                 'window' => $this->window($d['scheduled_at'], '–'),
                 'place' => trim($d['address'].', '.$d['city'], ', '),
             ]),
-            'status' => $d['is_delivered'] ? ($collection ? __('Recolhida') : __('Entregue')) : __('Em rota'),
+            'status' => $d['is_delivered'] ? ($collection ? __('Recolhida') : __('Entregue')) : ($d['started_at'] !== null ? __('Em rota') : __('Agendada')),
             'done' => $d['is_delivered'],
+            'started' => $d['started_at'] !== null,
+            'start_label' => $collection ? __('Iniciar recolha') : __('Iniciar entrega'),
             'back' => $collection ? 'ops.recolhas' : 'ops.entregas',
             'complete_label' => $collection ? __('Marcar como recolhida') : __('Marcar como entregue'),
             'eta' => $leg !== null
