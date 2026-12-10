@@ -408,6 +408,24 @@ class EntregasStaffTest extends TestCase
         $this->actingAs(User::factory()->create())->getJson("/api/v1/staff/entregas/{$other->id}")->assertForbidden();
     }
 
+    public function test_deliveries_page_explains_when_the_order_cannot_change(): void
+    {
+        $this->threeDeliveries();
+
+        $this->actingAs($this->staff)->get('/ops/entregas?ordem=distancia')
+            ->assertInertia(fn (Assert $page) => $page->where('order_notice', null)->etc());
+
+        $this->routes->fail = true;
+        $this->actingAs($this->staff)->get('/ops/entregas?ordem=otimizada&refresh=1')
+            ->assertInertia(fn (Assert $page) => $page->where('order', 'otimizada')
+                ->where('order_notice', fn ($notice) => str_starts_with($notice, 'Não foi possível calcular o caminho mais curto agora'))
+                ->etc());
+
+        // Por hora marcada não há nada a explicar.
+        $this->actingAs($this->staff)->get('/ops/entregas')
+            ->assertInertia(fn (Assert $page) => $page->where('order_notice', null)->etc());
+    }
+
     public function test_deliveries_page_follows_the_chosen_order(): void
     {
         ['perto' => $perto] = $this->threeDeliveries();

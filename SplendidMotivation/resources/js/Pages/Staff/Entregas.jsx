@@ -74,6 +74,7 @@ export default function Entregas({
     stops,
     route: routeInfo,
     late_stops: lateStops = 0,
+    order_notice: orderNotice = null,
     map = null,
     directions_url: directionsUrl = null,
     upcoming,
@@ -114,6 +115,11 @@ export default function Entregas({
                     <h2 id="paragens-titulo" className="text-[20px] font-semibold text-text">
                         {titles[order] ?? titles.hora}
                     </h2>
+                    {orderNotice && (
+                        <p role="status" className="rounded-card border border-border bg-surface px-4 py-3 text-sm text-text-muted">
+                            {orderNotice}
+                        </p>
+                    )}
                     {lateStops > 0 && (
                         <p role="status" className="rounded-card border border-red-500/60 bg-surface px-4 py-3 text-sm text-text">
                             {lateStops === 1 ? '1 paragem fica' : `${lateStops} paragens ficam`} fora da janela combinada com o cliente

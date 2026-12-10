@@ -303,6 +303,7 @@ class OperacoesController extends Controller
                     ])
                     : __('Rota indisponível neste momento: paragens pela hora marcada.')),
             'late_stops' => $route['late_stops'],
+            'order_notice' => $this->orderNotice($order, $route),
             'map' => $route['path'] === null ? null : [
                 'origin' => $route['origin'],
                 'path' => $route['path'],
@@ -376,6 +377,32 @@ class OperacoesController extends Controller
             ],
             'directions_url' => sprintf('https://www.google.com/maps/dir/?api=1&destination=%s,%s&travelmode=driving', $d['latitude'], $d['longitude']),
         ]]);
+    }
+
+    /**
+     * Explica porque é que a ordem escolhida não mudou nada: uma só paragem, serviço de mapas em baixo
+     * (paragens pela hora marcada) ou o caminho mais curto coincide com a hora marcada.
+     */
+    private function orderNotice(string $order, array $route): ?string
+    {
+        $stops = $route['stops'];
+
+        if ($order === EntregasStaffService::ORDER_TIME || count($stops) === 0) {
+            return null;
+        }
+        if (count($stops) === 1) {
+            return __('Só há uma paragem neste dia: a ordem é sempre a mesma.');
+        }
+        if ($route['distance_km'] === null) {
+            return __('Não foi possível calcular o caminho mais curto agora (serviço de mapas indisponível): as paragens estão pela hora marcada. Experimenta “Recalcular rota” daqui a pouco.');
+        }
+
+        $byTime = collect($stops)->sortBy('scheduled_at')->pluck('delivery_id')->all();
+        if ($byTime === array_column($stops, 'delivery_id')) {
+            return __('Nesta ordem as paragens ficam iguais às da hora marcada: já é o caminho mais curto.');
+        }
+
+        return null;
     }
 
     /** Percurso inteiro no Google Maps (abre a app de navegação no telemóvel). */
