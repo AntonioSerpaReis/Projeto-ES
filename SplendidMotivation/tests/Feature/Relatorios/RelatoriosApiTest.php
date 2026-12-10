@@ -57,7 +57,7 @@ class RelatoriosApiTest extends TestCase
             $from = Carbon::parse($start ?? $createdAt)->addDays(10);
             ReservationItem::factory()->create([
                 'reservation_id' => $reservation->id, 'equipment_id' => $equipment->id, 'quantity' => $qty,
-                'price_per_day' => $equipment->daily_rate, 'start_date' => $from->toDateString(), 'end_date' => $from->copy()->addDays($days)->toDateString(),
+                'price_per_day' => $equipment->daily_rate, 'start_date' => $from->toDateString(), 'end_date' => $from->copy()->addDays($days - 1)->toDateString(),
             ]);
             $rental += (float) $equipment->daily_rate * $qty * $days * 1.23;
         }

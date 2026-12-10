@@ -203,13 +203,13 @@ class CarrinhoService
         ];
     }
 
-    /** Dias faturados: fim − início, no mínimo 1 (levantar e devolver no mesmo dia conta 1 dia). */
+    /** Dias faturados: todos os dias escolhidos, incluindo o primeiro e o último (12→14 dez = 3 dias; um só dia = 1). */
     public static function rentalDays(CarbonInterface|string $start, CarbonInterface|string $end): int
     {
         $start = Carbon::parse($start)->startOfDay();
         $end = Carbon::parse($end)->startOfDay();
 
-        return max(1, (int) $start->diffInDays($end));
+        return max(1, (int) $start->diffInDays($end) + 1);
     }
 
     /**

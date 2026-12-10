@@ -1,3 +1,4 @@
+import DayPicker from '@/Components/Logistica/DayPicker';
 import Button from '@/Components/ui/forms/Button';
 import { MapPinIcon } from '@/Components/ui/Icons';
 import PageHeader from '@/Components/ui/layout/PageHeader';
@@ -66,7 +67,7 @@ function DayMap({ map }) {
 export default function Entregas({
     kind = 'entregas',
     date,
-    days = [],
+    today,
     order = 'hora',
     orders = [],
     stats,
@@ -90,13 +91,7 @@ export default function Entregas({
                 subtitle={texts.subtitle}
                 actions={
                     <div className="flex flex-wrap gap-3">
-                        <select aria-label="Dia" value={date} onChange={(e) => goTo({ date: e.target.value })} className={selectClasses}>
-                            {days.map((d) => (
-                                <option key={d.value} value={d.value}>
-                                    {d.label}
-                                </option>
-                            ))}
-                        </select>
+                        <DayPicker date={date} today={today} onChange={(value) => goTo({ date: value })} />
                         <select aria-label="Ordem das paragens" value={order} onChange={(e) => goTo({ ordem: e.target.value })} className={selectClasses}>
                             {orders.map((o) => (
                                 <option key={o.value} value={o.value}>

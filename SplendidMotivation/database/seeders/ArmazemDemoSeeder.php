@@ -13,6 +13,7 @@ use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\User;
 use App\Services\Pagamentos\FaturaService;
+use App\Services\Reservas\CarrinhoService;
 use App\Services\Reservas\CheckoutService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -88,7 +89,7 @@ class ArmazemDemoSeeder extends Seeder
     /** @param  array<int, array{0: Equipment, 1: int}>  $items */
     private function reservation(User $client, array $items, string $status, Carbon $start, Carbon $end, string $pickupTime): Reservation
     {
-        $days = max(1, (int) $start->diffInDays($end));
+        $days = CarrinhoService::rentalDays($start, $end);
         $rental = collect($items)->sum(fn ($i) => (float) $i[0]->daily_rate * $i[1] * $days);
         $deposit = round((float) collect($items)->sum(fn ($i) => (float) $i[0]->security_deposit * $i[1]), 2);
 

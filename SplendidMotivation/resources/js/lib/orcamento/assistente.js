@@ -19,7 +19,7 @@ export function packageUnits(pkg) {
     return (pkg?.items ?? []).reduce((sum, item) => sum + item.quantity, 0);
 }
 
-/** Dias cobrados (fim − início, no mínimo 1), como no servidor. */
+/** Dias cobrados (incluindo o primeiro e o último, no mínimo 1), como no servidor. */
 export function packageDays(pkg) {
     if (!pkg) return 0;
 

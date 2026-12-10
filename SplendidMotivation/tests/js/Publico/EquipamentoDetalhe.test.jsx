@@ -97,7 +97,7 @@ describe('EquipamentoDetalhe · datas no calendário', () => {
         await screen.findByText(/3 unidades em stock/);
 
         expect(screen.getByText('Datas do aluguer')).toBeInTheDocument();
-        expect(screen.getByText(/· 2 dias$/)).toBeInTheDocument();
+        expect(screen.getByText(/· 3 dias$/)).toBeInTheDocument();
         expect(screen.queryByLabelText('Data de início')).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('button', { name: 'Limpar datas' }));

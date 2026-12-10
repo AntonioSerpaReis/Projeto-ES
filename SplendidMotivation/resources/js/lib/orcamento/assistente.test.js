@@ -23,7 +23,7 @@ describe('assistente', () => {
     it('conta unidades, dias e o total por dia do pacote', () => {
         expect(packageUnits(pkg)).toBe(5);
         expect(packageDays(pkg)).toBe(1); // um só dia conta 1
-        expect(packageDays({ ...pkg, end_date: '2026-12-15' })).toBe(3);
+        expect(packageDays({ ...pkg, end_date: '2026-12-15' })).toBe(4); // 12, 13, 14 e 15
         expect(perDayTotal(pkg)).toBe(575);
         expect(packageUnits(null)).toBe(0);
     });

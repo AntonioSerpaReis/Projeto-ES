@@ -15,7 +15,8 @@ describe('money', () => {
 describe('dates', () => {
     it('formata e conta dias', () => {
         expect(shortDate('2026-12-12')).toBe('12 dez 2026');
-        expect(rentalDays('2026-12-12', '2026-12-15')).toBe(3);
+        expect(rentalDays('2026-12-12', '2026-12-15')).toBe(4);
+        expect(rentalDays('2026-12-12', '2026-12-12')).toBe(1);
         expect(rentalDays('2026-12-15', '2026-12-12')).toBe(0);
         expect(periodLabel('2026-12-12', '2026-12-15')).toBe('12 – 15 dez 2026');
         expect(periodLabel('2026-11-08', '2026-11-10')).toBe('08 – 10 nov 2026');

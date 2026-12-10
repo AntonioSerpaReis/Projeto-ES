@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,10 +33,7 @@ const props = {
         { value: 'distancia', label: 'Mais curto (ignora horários)' },
     ],
     late_stops: 0,
-    days: [
-        { value: '2026-12-12', label: 'Hoje · 12 dez' },
-        { value: '2026-12-13', label: 'Amanhã · 13 dez' },
-    ],
+    today: '2026-12-12',
     stats: [{ label: 'Entregas hoje', value: '2', hint: '2 paragens' }],
     stops: [
         { id: 7, order: 1, window: '11:00 – 13:00', type: 'Entrega', status: 'Em rota', number: '#0007', customer: 'Ana', place: 'Portas da Cidade, Ponta Delgada', equipment: 'Coluna ×2', arrival: 'Chegada prevista às 11:00', late: false, leg: '4,9 km · ~10 min desde a paragem anterior' },
@@ -78,8 +75,16 @@ describe('Staff · Entregas', () => {
         const user = userEvent.setup();
         render(<Entregas {...props} />);
 
-        await user.selectOptions(screen.getByLabelText('Dia'), '2026-12-13');
+        await user.click(screen.getByRole('button', { name: 'Dia seguinte' }));
         expect(router.get).toHaveBeenCalledWith('/ops.entregas', { date: '2026-12-13', ordem: 'hora' }, { preserveScroll: true });
+
+        await user.click(screen.getByRole('button', { name: 'Dia anterior' }));
+        expect(router.get).toHaveBeenLastCalledWith('/ops.entregas', { date: '2026-12-11', ordem: 'hora' }, { preserveScroll: true });
+
+        // Qualquer dia no calendário; "Hoje" fica desativado porque já é hoje.
+        fireEvent.change(screen.getByLabelText('Dia'), { target: { value: '2027-01-20' } });
+        expect(router.get).toHaveBeenLastCalledWith('/ops.entregas', { date: '2027-01-20', ordem: 'hora' }, { preserveScroll: true });
+        expect(screen.getByRole('button', { name: 'Hoje' })).toBeDisabled();
 
         await user.selectOptions(screen.getByLabelText('Ordem das paragens'), 'otimizada');
         expect(router.get).toHaveBeenLastCalledWith('/ops.entregas', { date: '2026-12-12', ordem: 'otimizada' }, { preserveScroll: true });

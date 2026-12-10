@@ -29,7 +29,7 @@ class HistoricoPageTest extends TestCase
         ]);
         ReservationItem::factory()->create([
             'reservation_id' => $confirmed->id, 'equipment_id' => $equipment->id, 'quantity' => 2,
-            'start_date' => '2026-12-12', 'end_date' => '2026-12-15',
+            'start_date' => '2026-12-12', 'end_date' => '2026-12-14',
         ]);
         Payment::factory()->create([
             'reservations_id' => $confirmed->id, 'type' => 'deposit', 'amount' => 300,
@@ -67,7 +67,7 @@ class HistoricoPageTest extends TestCase
 
         $this->assertSame($number, $row['number']);
         $this->assertSame('2026-12-12', $row['start_date']);
-        $this->assertSame('2026-12-15', $row['end_date']);
+        $this->assertSame('2026-12-14', $row['end_date']);
         $this->assertEquals(300, $row['deposit']);
         $this->assertSame('Retida até à devolução', $row['deposit_status']);
         $this->assertEquals(2643.15, $row['total']);

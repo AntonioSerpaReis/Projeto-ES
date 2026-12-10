@@ -11,7 +11,7 @@ test('o cliente reserva, paga e encontra a reserva no histórico', async ({ page
     const start = inDays(40);
     const end = inDays(42);
     await pickDates(page, start, end);
-    await expect(page.getByText(/· 2 dias$/)).toBeVisible();
+    await expect(page.getByText(/· 3 dias$/)).toBeVisible();
     await expect(page.getByText(/Disponível nestas datas/)).toBeVisible();
     await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
     await expect(page.getByText('Equipamento adicionado ao carrinho', { exact: false })).toBeVisible();

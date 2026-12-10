@@ -7,6 +7,7 @@ use App\Models\Equipment;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\User;
+use App\Services\Reservas\CarrinhoService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -77,7 +78,9 @@ class EntregasDemoSeeder extends Seeder
         [$address, $postal, $city, $lat, $lng] = $place;
         $scheduled = Carbon::parse($day->toDateString().' '.$time, config('app.display_timezone'))->utc();
         $quantity = 2;
-        $total = round((float) $equipment->daily_rate * $quantity * 1.23 + (float) $equipment->security_deposit * $quantity, 2);
+        $end = $day->copy()->addDay();
+        $days = CarrinhoService::rentalDays($day, $end);
+        $total = round((float) $equipment->daily_rate * $quantity * $days * 1.23 + (float) $equipment->security_deposit * $quantity, 2);
 
         $reservation = Reservation::query()->create([
             'user_id' => $client->id,
@@ -95,7 +98,7 @@ class EntregasDemoSeeder extends Seeder
             'quantity' => $quantity,
             'price_per_day' => $equipment->daily_rate,
             'start_date' => $day->toDateString(),
-            'end_date' => $day->copy()->addDay()->toDateString(),
+            'end_date' => $end->toDateString(),
         ]);
 
         Delivery::query()->create([

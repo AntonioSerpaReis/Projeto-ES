@@ -51,7 +51,7 @@ class AssistenteApiTest extends TestCase
     {
         return array_replace([
             'data_inicio' => $this->day(10),
-            'data_fim' => $this->day(12),
+            'data_fim' => $this->day(11), // 2 dias (10 e 11)
             'itens' => [
                 ['id_equipamento' => $this->speaker->id, 'quantidade' => 4],
                 ['id_equipamento' => $this->mixer->id, 'quantidade' => 1],
