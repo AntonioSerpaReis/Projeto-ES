@@ -271,7 +271,7 @@ class AlertarUtilizador implements EventHandler
 
         $this->notifyTeam(
             $event->int('staff_id'),
-            'pickup',
+            'reservation',
             'Levantamento registado',
             array_filter([
                 'Reserva '.ReservaService::reference($reservation->id),
@@ -304,7 +304,7 @@ class AlertarUtilizador implements EventHandler
 
         $this->notifyTeam(
             $event->int('staff_id'),
-            'reservation',
+            'deposit',
             'Devolução registada',
             array_filter([
                 'Reserva '.ReservaService::reference($reservationId),

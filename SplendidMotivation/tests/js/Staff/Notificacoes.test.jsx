@@ -25,11 +25,15 @@ import Notificacoes from '@/Pages/Staff/Notificacoes';
 const notifications = [
     {
         id: 1, type: 'reservation', title: 'Nova reserva', body: 'Reserva #0048 · 7 a 9 dez.', when: 'Agora', read: false,
-        category: null, action: { label: 'Ver encomenda', href: '/ops/reservas/48' },
+        category: 'reservas', action: { label: 'Ver encomenda', href: '/ops/reservas/48' },
     },
     {
         id: 2, type: 'pickup', title: 'Nova recolha atribuída', body: 'Recolha #0047.', when: 'Há 1 h', read: false,
-        category: 'recolhas', action: { label: 'Ver encomenda', href: '/ops/entregas/12' },
+        category: 'entregas', action: { label: 'Ver encomenda', href: '/ops/entregas/12' },
+    },
+    {
+        id: 3, type: 'deposit', title: 'Devolução registada', body: 'Reserva #0040 · Ana · sem atraso nem danos · por Pedro.', when: 'Ontem', read: true,
+        category: 'devolucoes', action: { label: 'Ver encomenda', href: '/ops/reservas/40' },
     },
 ];
 
@@ -56,6 +60,21 @@ describe('Staff · Notificações', () => {
         await userEvent.click(screen.getAllByRole('link', { name: 'Ver encomenda' })[1]);
 
         await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/ops/entregas/12'));
+    });
+
+    it('cada separador mostra as suas notificações', async () => {
+        render(<Notificacoes notifications={notifications} />);
+
+        await userEvent.click(screen.getByRole('tab', { name: 'Reservas' }));
+        expect(screen.getByText('Nova reserva')).toBeInTheDocument();
+        expect(screen.queryByText('Nova recolha atribuída')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('tab', { name: 'Entregas e recolhas' }));
+        expect(screen.getByText('Nova recolha atribuída')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('tab', { name: 'Devoluções e cauções' }));
+        expect(screen.getByText('Devolução registada')).toBeInTheDocument();
+        expect(screen.queryByText('Nova reserva')).not.toBeInTheDocument();
     });
 
     it('carregar no texto da notificação marca-a como lida', async () => {

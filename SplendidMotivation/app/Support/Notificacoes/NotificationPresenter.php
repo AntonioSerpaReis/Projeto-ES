@@ -23,7 +23,7 @@ class NotificationPresenter
     }
 
     /**
-     * Staff e Admin: separadores Entregas / Recolhas e botão para o painel.
+     * Staff e Admin: separadores Reservas / Entregas e recolhas / Devoluções e cauções e botão para a encomenda.
      *
      * @param  Collection<int, Notification>  $notifications
      * @param  array<int, array{label: string, href: string}>  $links  botão de cada notificação (NotificationLinkService)
@@ -33,10 +33,11 @@ class NotificationPresenter
     {
         return $notifications->map(function (Notification $n) use ($links) {
             return self::base($n) + [
-                // Novas reservas e devoluções a vencer só aparecem em "Todas" e "Não lidas".
+                // Separador de cada notificação; as do catálogo (manutenção concluída) só aparecem em "Todas".
                 'category' => match ($n->type) {
-                    'delivery' => 'entregas',
-                    'pickup' => 'recolhas',
+                    'reservation' => 'reservas',
+                    'delivery', 'pickup' => 'entregas',
+                    'deposit', 'reminder' => 'devolucoes',
                     default => null,
                 },
                 // Abre a encomenda; carregar nele marca a notificação como lida.

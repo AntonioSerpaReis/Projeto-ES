@@ -146,7 +146,7 @@ class AlertarUtilizadorTest extends TestCase
 
         foreach ([$colleague, $admin] as $member) {
             $this->assertDatabaseHas('notifications', [
-                'users_id' => $member->id, 'type' => 'pickup', 'title' => 'Levantamento registado',
+                'users_id' => $member->id, 'type' => 'reservation', 'title' => 'Levantamento registado',
                 'message' => "Reserva {$this->ref()} · João Silva · devolve até 15 dez · por Pedro Costa.",
             ]);
         }
@@ -157,7 +157,7 @@ class AlertarUtilizadorTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('notifications', [
-            'users_id' => $admin->id, 'type' => 'reservation', 'title' => 'Devolução registada',
+            'users_id' => $admin->id, 'type' => 'deposit', 'title' => 'Devolução registada',
             'message' => "Reserva {$this->ref()} · João Silva · danos 40,00 € · por Pedro Costa.",
         ]);
         $this->assertDatabaseMissing('notifications', ['users_id' => $worker->id, 'title' => 'Devolução registada']);
